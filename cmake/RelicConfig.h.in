@@ -1,0 +1,21 @@
+#pragma once
+
+// Generated from cmake/RelicConfig.h.in — do not edit the generated copy.
+// Values come from cmake/Version.cmake.
+
+namespace relic
+{
+
+constexpr int kVersionMajor = @RELIC_VERSION_MAJOR@;
+constexpr int kVersionMinor = @RELIC_VERSION_MINOR@;
+constexpr int kVersionPatch = @RELIC_VERSION_PATCH@;
+constexpr const char* kVersionString = "@RELIC_VERSION@";
+
+/** Version of the serialized state/preset format. Incremented only when a migration is added;
+    see source/core/params/Migrations.h. */
+constexpr int kStateSchemaVersion = @RELIC_STATE_SCHEMA_VERSION@;
+
+constexpr const char* kCompanyName = "@RELIC_COMPANY_NAME@";
+constexpr const char* kClapId = "@RELIC_CLAP_ID@";
+
+} // namespace relic

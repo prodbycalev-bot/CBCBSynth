@@ -1,0 +1,81 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CPM_SOURCE_CACHE": "${sourceDir}/.cpm-cache",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
+      "name": "dev-debug",
+      "displayName": "Dev (Debug, RT checks on)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "RELIC_BUILD_TESTS": "ON",
+        "RELIC_RT_CHECKS": "ON"
+      }
+    },
+    {
+      "name": "dev-release",
+      "displayName": "Dev (Release, for benchmarks)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "RELIC_BUILD_TESTS": "ON",
+        "RELIC_RT_CHECKS": "OFF"
+      }
+    },
+    {
+      "name": "ci-release",
+      "displayName": "CI release build",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "RELIC_BUILD_TESTS": "ON",
+        "RELIC_RT_CHECKS": "OFF",
+        "RELIC_WERROR": "ON"
+      }
+    },
+    {
+      "name": "ci-linux-asan",
+      "displayName": "CI Linux ASan + UBSan",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "RELIC_BUILD_TESTS": "ON",
+        "RELIC_RT_CHECKS": "ON",
+        "RELIC_WERROR": "ON",
+        "RELIC_BUILD_CLAP": "OFF",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined",
+        "CMAKE_SHARED_LINKER_FLAGS": "-fsanitize=address,undefined"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "dev-debug", "configurePreset": "dev-debug" },
+    { "name": "dev-release", "configurePreset": "dev-release" },
+    { "name": "ci-release", "configurePreset": "ci-release" },
+    { "name": "ci-linux-asan", "configurePreset": "ci-linux-asan" }
+  ],
+  "testPresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "output": { "outputOnFailure": true, "verbosity": "default" },
+      "execution": { "noTestsAction": "error", "stopOnFailure": false }
+    },
+    { "name": "dev-debug", "inherits": "base", "configurePreset": "dev-debug" },
+    { "name": "dev-release", "inherits": "base", "configurePreset": "dev-release" },
+    { "name": "ci-release", "inherits": "base", "configurePreset": "ci-release" },
+    { "name": "ci-linux-asan", "inherits": "base", "configurePreset": "ci-linux-asan" }
+  ]
+}

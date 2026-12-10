@@ -6,7 +6,8 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and verified · `[!
 Each phase ends with: build green on all CI platforms, tests green, pluginval 10 green, docs updated, a
 commit, and a short written status (done / measured numbers / known issues / next).
 
-Current position: **Phase 1, documentation step complete. Awaiting review before writing source.**
+Current position: **Phase 1 in progress.** Build system and `relic_util` are green on Linux
+(23 tests, zero warnings). Next: parameter registry (1d), then the plugin shell (1c), then CI (1f).
 
 ---
 
@@ -22,15 +23,19 @@ Current position: **Phase 1, documentation step complete. Awaiting review before
 - [x] `docs/PROJECT_BRIEF.md` — the brief, kept in-repo for future sessions
 
 ### 1b. Build system
-- [ ] `CMakeLists.txt` root: C++20, project version from `cmake/Version.cmake`
-- [ ] `cmake/CPM.cmake` pinned; dependency pins in `cmake/Dependencies.cmake` (JUCE 8, Catch2 v3,
-      clap-juce-extensions, xsimd, melatonin_blur, melatonin_inspector)
+- [x] `CMakeLists.txt` root: C++20, project version from `cmake/Version.cmake`
+- [x] `cmake/CPM.cmake` vendored (v0.43.2); exact pins in `cmake/Dependencies.cmake` — JUCE
+      8.0.18-security, Catch2 v3.16.1, xsimd 14.3.0, clap-juce-extensions 0.26.0; melatonin
+      blur/inspector pinned but gated behind `RELIC_WITH_GUI_TOOLING` until Phase 5
 - [ ] `juce_add_plugin` targets: VST3, AU (macOS), Standalone; CLAP via `clap_juce_extensions_plugin`
 - [ ] AAX-ready structure: target stanza present, guarded off, documented (no SDK committed)
-- [ ] Per-module static library targets exactly as `ARCHITECTURE.md` §2 lists
-- [ ] Warning policy: `-Wall -Wextra -Wpedantic`, `-Werror` in CI only (not in dev builds)
-- [ ] `.clang-format`, `.clang-tidy`, `.gitignore`, `.gitattributes`
-- [ ] `cmake --preset` set: `dev-debug`, `dev-release`, `ci-linux-asan`, `ci-release`
+- [~] Per-module static library targets as `ARCHITECTURE.md` §2 lists — `relic_util` done,
+      helper `relic_add_module` enforces the dependency rules
+- [x] Warning policy: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion`
+      (+ `-Wfloat-equal` on non-test targets), `-Werror` in CI only
+- [x] `.clang-format`, `.clang-tidy`, `.gitignore`
+- [x] `cmake --preset` set: `dev-debug`, `dev-release`, `ci-release`, `ci-linux-asan`
+- [x] `scripts/setup-linux.sh` — the X11/ALSA/freetype packages JUCE's configure step needs
 
 ### 1c. Plugin shell
 - [ ] `RelicProcessor` : `juce::AudioProcessor` — buses (stereo out + optional sidechain in), no DSP yet
@@ -46,11 +51,13 @@ Current position: **Phase 1, documentation step complete. Awaiting review before
 - [ ] `migrations.cpp` scaffold with the table and a passing no-op migration test
 
 ### 1e. RT-safety tooling
-- [ ] `RtGuard`: thread-local audio-thread flag, scope marker installed in `processBlock`
-- [ ] Debug/test global `operator new` / `delete` that assert under the flag
-- [ ] `RtMutex` wrappers that assert on lock from the audio thread
-- [ ] `relic_util` primitives: SPSC FIFO, `ReleasePool`, denormal guard, RT-safe logger (FIFO + drain thread)
-- [ ] Unit tests: FIFO under concurrent load, `RtGuard` fires on a deliberate violation
+- [x] `RtGuard`: thread-local audio-thread depth, `Scope`, `ScopedBypass`, violation counter
+- [x] Debug/test global `operator new` / `delete` replacements that report under the flag
+- [x] `RtMutex` / `ScopedRtLock` that report on a lock taken from the audio thread
+- [x] `relic_util` primitives: `SpscFifo`, `ReleasePool`, `Denormals`, `RtLog`, `Rng` (xoshiro128+)
+- [x] Unit tests: 23 tests passing — FIFO under concurrent load, `ReleasePool` no-leak-when-full,
+      RNG known-answer vectors, `RtGuard` fires on a deliberate violation and stays silent otherwise
+- [ ] `Scope` marker installed in `processBlock` (needs the processor — roadmap 1c)
 
 ### 1f. CI
 - [ ] `.github/workflows/ci.yml` matrix: macOS universal, Windows x64, Linux x64
@@ -200,7 +207,7 @@ Every `// TODO(phase-N):` in the source must have a line here. Empty while no so
 
 | ID | Item | Deferred to | Reason |
 |---|---|---|---|
-| — | — | — | — |
+| RELIC-001 | Melatonin Blur / Inspector are pinned in `Dependencies.cmake` but not fetched (`RELIC_WITH_GUI_TOOLING=OFF`) | Phase 5 | No GUI target exists yet; fetching them would add configure time for nothing |
 
 ---
 
