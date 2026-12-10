@@ -105,7 +105,7 @@ add_subdirectory(source/plugin)
 # TODO(phase-3): source/core/modulation, source/core/voice
 # TODO(phase-5): source/gui
 # TODO(phase-6): source/core/fx
-# TODO(phase-7): source/core/presets
+# source/core/presets already exists (StateStore); Phase 7 adds preset files and metadata to it.
 # Engines are added in Phase 4 via source/engines/engines.cmake.
 
 add_subdirectory(tools)

@@ -73,6 +73,7 @@ void RelicProcessor::prepareToPlay(double sampleRate, int maximumExpectedSamples
     peakLevel.store(0.0f, std::memory_order_relaxed);
 
     // TODO(phase-4): prepare the active engine here (sample rate, block size, oversampling).
+    // Tracked as RELIC-006 in docs/ROADMAP.md.
 }
 
 void RelicProcessor::releaseResources()
@@ -104,7 +105,7 @@ void RelicProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
     const RtGuard::Scope rtScope;
     const juce::ScopedNoDenormals noDenormals;
 
-    juce::ignoreUnused(midi); // TODO(phase-3): route to the voice allocator
+    juce::ignoreUnused(midi); // TODO(phase-3): route to the voice allocator (RELIC-006)
 
     const auto numSamples = buffer.getNumSamples();
     const auto numOutputChannels = getMainBusNumOutputChannels();
@@ -116,7 +117,8 @@ void RelicProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
         buffer.clear(channel, 0, numSamples);
 
     // TODO(phase-4): render the active engine into the output bus here. Until then the output is
-    // silence, and what follows is the real output stage operating on it.
+    // silence, and what follows is the real output stage operating on it. Silence is the honest
+    // answer for an instrument with no engine; nothing here fakes a signal. Tracked as RELIC-006.
 
     globalFrame.snapshotTargets(registry);
 
@@ -202,7 +204,7 @@ bool RelicProcessor::isMidiEffect() const
 double RelicProcessor::getTailLengthSeconds() const
 {
     // TODO(phase-6): report the FX rack's longest tail (reverb and delay dominate). Zero is honest
-    // while there is nothing in the signal path that rings on.
+    // while there is nothing in the signal path that rings on. Tracked as RELIC-006.
     return 0.0;
 }
 

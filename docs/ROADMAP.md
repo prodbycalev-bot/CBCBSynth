@@ -6,8 +6,12 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and verified · `[!
 Each phase ends with: build green on all CI platforms, tests green, pluginval 10 green, docs updated, a
 commit, and a short written status (done / measured numbers / known issues / next).
 
-Current position: **Phase 1 in progress.** Build system, `relic_util` and `relic_params` are green
-on Linux (61 tests, zero warnings). Next: the plugin shell (1c), then CI (1f).
+Current position: **Phase 1 complete on Linux; its exit criterion is partly unverifiable from
+here.** 70 tests pass, the build is warning-free, clang-tidy and clang-format are clean, the suite
+passes under ASan+UBSan, and pluginval at strictness 10 reports SUCCESS on the Linux VST3 across 25
+test sections. The three-platform CI matrix is written but has never run: this container is Linux
+only, and nothing has been pushed to GitHub, so macOS and Windows — and therefore the AU format and
+the clap-validator step — remain unverified. See ADR-013. Next: Phase 2, the core DSP library.
 
 ---
 
@@ -27,10 +31,11 @@ on Linux (61 tests, zero warnings). Next: the plugin shell (1c), then CI (1f).
 - [x] `cmake/CPM.cmake` vendored (v0.43.2); exact pins in `cmake/Dependencies.cmake` — JUCE
       8.0.18-security, Catch2 v3.16.1, xsimd 14.3.0, clap-juce-extensions 0.26.0; melatonin
       blur/inspector pinned but gated behind `RELIC_WITH_GUI_TOOLING` until Phase 5
-- [ ] `juce_add_plugin` targets: VST3, AU (macOS), Standalone; CLAP via `clap_juce_extensions_plugin`
-- [ ] AAX-ready structure: target stanza present, guarded off, documented (no SDK committed)
-- [~] Per-module static library targets as `ARCHITECTURE.md` §2 lists — `relic_util` done,
-      helper `relic_add_module` enforces the dependency rules
+- [x] `juce_add_plugin` targets: VST3, AU (macOS), Standalone; CLAP via `clap_juce_extensions_plugin`
+- [x] AAX-ready structure: target stanza present, guarded off, documented (no SDK committed)
+- [x] Per-module static library targets as `ARCHITECTURE.md` §2 lists — `relic_util`,
+      `relic_params`, `relic_presets`; helper `relic_add_module` enforces the dependency rules
+- [x] `.gitattributes` — eol=lf, binary markers so no text filter touches a byte-compared file
 - [x] Warning policy: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion`
       (+ `-Wfloat-equal` on non-test targets), `-Werror` in CI only
 - [x] `.clang-format`, `.clang-tidy`, `.gitignore`
@@ -38,10 +43,14 @@ on Linux (61 tests, zero warnings). Next: the plugin shell (1c), then CI (1f).
 - [x] `scripts/setup-linux.sh` — the X11/ALSA/freetype packages JUCE's configure step needs
 
 ### 1c. Plugin shell
-- [ ] `RelicProcessor` : `juce::AudioProcessor` — buses (stereo out + optional sidechain in), no DSP yet
-- [ ] `RelicEditor` — placeholder, correct resize constraints
-- [ ] `get/setStateInformation` round-trip through `StateStore` (schema v1, params only)
-- [ ] Standalone app launches and passes audio silently
+- [x] `RelicProcessor` : `juce::AudioProcessor` — buses (stereo out + optional sidechain in), no DSP yet
+- [x] `RelicEditor` — placeholder, correct resize constraints (ADR-015 geometry)
+- [x] `get/setStateInformation` round-trip through `StateStore` (schema v1, params only), with 9
+      tests. These found a real bug: `writeToBlock` truncated its payload to the 8-byte header, and
+      pluginval's own state test passed over it both before and after the fix
+- [x] `HostParameter` — the only class aware of JUCE parameter types; its `NormalisableRange`
+      delegates to `ParamRange` so "normalised" has one definition
+- [x] Standalone app launches and stays up (verified headless under Xvfb)
 
 ### 1d. Parameters
 - [x] `ParamSpec`, `ParamRange` (linear / centred-skew / integral), formatter + parser pairs
@@ -62,13 +71,21 @@ on Linux (61 tests, zero warnings). Next: the plugin shell (1c), then CI (1f).
 - [x] `relic_util` primitives: `SpscFifo`, `ReleasePool`, `Denormals`, `RtLog`, `Rng` (xoshiro128+)
 - [x] Unit tests: 23 tests passing — FIFO under concurrent load, `ReleasePool` no-leak-when-full,
       RNG known-answer vectors, `RtGuard` fires on a deliberate violation and stays silent otherwise
-- [ ] `Scope` marker installed in `processBlock` (needs the processor — roadmap 1c)
+- [x] `Scope` marker installed in `processBlock`
 
 ### 1f. CI
-- [ ] `.github/workflows/ci.yml` matrix: macOS universal, Windows x64, Linux x64
-- [ ] Steps: configure, build, ctest, pluginval 10 (VST3/AU), clap-validator (CLAP), upload artifacts
-- [ ] Linux extra jobs: ASan+UBSan, clang-tidy, clang-format check
-- [ ] Caches for CPM downloads and build trees
+- [x] `.github/workflows/ci.yml` matrix: macOS universal, Windows x64, Linux x64
+- [x] Steps: configure, build, ctest, pluginval 10 (VST3/AU), clap-validator (CLAP), upload artifacts
+- [x] Linux extra jobs: ASan+UBSan, clang-tidy, clang-format check
+- [x] Caches for CPM downloads
+- [x] Two gates the brief implies but did not list: parameter-manifest drift, and the ADR-001
+      trademark grep (`scripts/check_naming.sh`)
+- [x] `scripts/validate.sh` — the validator runner, shared by CI and local use, which exits
+      non-zero if no validator ran at all rather than reporting a pass
+- [!] **Never executed.** Written against the documented runner images and verified only as far as
+      Linux allows. The macOS and Windows legs, the AU format and the clap-validator step are
+      unverified until this is pushed to GitHub and Actions runs. Build-tree caching was left out
+      deliberately: a stale CMake tree across a dependency bump is a worse failure than a slow job
 
 ---
 
@@ -208,11 +225,21 @@ on Linux (61 tests, zero warnings). Next: the plugin shell (1c), then CI (1f).
 
 ## Deferred / TODO log
 
-Every `// TODO(phase-N):` in the source must have a line here. Empty while no source exists.
+Every `// TODO(phase-N):` that defers work on code which already exists must have a row here, with
+its ID named in the comment. Markers that only reserve a future directory or test target
+(`// TODO(phase-2): source/core/dsp`) need no row: the phase's own section above is the record.
 
 | ID | Item | Deferred to | Reason |
 |---|---|---|---|
 | RELIC-001 | Melatonin Blur / Inspector are pinned in `Dependencies.cmake` but not fetched (`RELIC_WITH_GUI_TOOLING=OFF`) | Phase 5 | No GUI target exists yet; fetching them would add configure time for nothing |
+| RELIC-002 | ~~`StateStore` JSON encoding lives in `source/plugin`~~ **Closed in Phase 1.** Moved to `source/core/presets` as `relic_presets` | — | It only ever needed `juce_core`, and moving it made the round-trip gate testable without an `AudioProcessor` |
+| RELIC-003 | `ReleasePool` is constructed in `RelicProcessor` but has no users | Phase 3 | Nothing structural is swapped yet; it exists so the swap protocol has somewhere to retire objects when engines arrive |
+| RELIC-004 | Only the 6 global parameters are registered; mod, macro, engine and FX parameters are absent | Phases 3, 4, 6 | Each block registers its own; the union in ADR-002 is assembled as they land |
+| RELIC-005 | No AAX target. The stanza and docs are in place but guarded off | Phase 10 | Avid's SDK cannot be committed and needs a developer account (ADR-017) |
+| RELIC-006 | `preparePlayback`/`processBlock` render nothing; `getTailLengthSeconds` returns 0 | Phases 4, 6 | No engine and no FX exist yet. `processBlock` clears its output rather than returning a plausible-looking signal |
+| RELIC-007 | CI has never executed. The macOS and Windows legs, the AU format and the clap-validator step are unverified | When a GitHub remote exists | This container is Linux only and nothing has been pushed; see ADR-013 |
+| RELIC-008 | `clap-validator` was not run locally against the built `.clap` | When a validator binary is available | Building it from source in this session was declined by the sandbox; CI installs it from a pinned tag |
+| RELIC-009 | No test instantiates `RelicProcessor`, so `processBlock` never runs under ASan/UBSan or in the unit suite | Phase 3 | The processor's code is in the plugin target, which is not linkable by a test. A `relic_plugin_core` library, or a processor-level fixture, lands with the voice system |
 
 ---
 
@@ -225,3 +252,5 @@ Every `// TODO(phase-N):` in the source must have a line here. Empty while no so
 | Union parameter list grows large with 8 engines | Host parameter list bloat, DAW UI noise | ADR-002 records the trade-off and the rejected alternatives; measure count at Phase 8 and revisit if it exceeds a host-practical ceiling |
 | Faithfulness claims ("sounds like the original") are subjective | Can't be unit-tested | Listening checklists in DSP_NOTES + golden-file renders to catch regressions, not to prove authenticity |
 | pluginval 10 is strict about state/automation edge cases | Late CI surprises | Run it from Phase 1 on the empty shell, not at the end |
+| pluginval can pass over a broken state path | False confidence in the gate that matters most for user projects | Demonstrated in Phase 1: a save that lost its entire payload passed strictness 10, because pluginval sets values, saves, restores and compares, and a restore that silently fails leaves the values already in place. Our own round-trip tests scramble the registry between save and load. Keep both |
+| clang-tidy explanations written inside a folded YAML `Checks: >` block are read as check globs, not comments | Checks silently not applied; a gate that reports clean while doing less than it says | Both `.clang-tidy` files carry a warning above the key, and the config is asserted to contain no entry with whitespace or `#` |
