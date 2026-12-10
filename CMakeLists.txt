@@ -63,6 +63,37 @@ add_library(relic_config INTERFACE)
 target_include_directories(relic_config INTERFACE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
 # ---------------------------------------------------------------------------------------------
+# Shared sanitizer runtime
+# ---------------------------------------------------------------------------------------------
+# The ci-linux-asan preset builds with -shared-libasan, and it has to: JUCE links plugin modules
+# with -Wl,--no-undefined, which forbids leaving ASan's __asan_* symbols to be resolved from the
+# host process at load time, so the static runtime cannot be used for a VST3 or CLAP module.
+#
+# clang does not add an rpath for the shared runtime, so without this every test executable builds
+# and then dies at startup with "libclang_rt.asan-x86_64.so: cannot open shared object file" — which
+# looks like a broken build rather than a missing search path. Ask the compiler where the runtime
+# is and record it, so the answer follows the compiler rather than a hardcoded version directory.
+if(CMAKE_CXX_FLAGS MATCHES "-shared-libasan")
+    execute_process(
+        COMMAND "${CMAKE_CXX_COMPILER}" -print-file-name=libclang_rt.asan-x86_64.so
+        OUTPUT_VARIABLE relic_asan_runtime
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET)
+
+    if(relic_asan_runtime AND EXISTS "${relic_asan_runtime}")
+        get_filename_component(relic_asan_dir "${relic_asan_runtime}" DIRECTORY)
+        add_link_options("-Wl,-rpath,${relic_asan_dir}")
+        message(STATUS "Relic: ASan shared runtime at ${relic_asan_dir}")
+    else()
+        # Failing loudly here beats a successful build whose every binary refuses to start.
+        message(FATAL_ERROR
+            "-shared-libasan was requested but libclang_rt.asan-x86_64.so was not found.\n"
+            "On Debian/Ubuntu install the matching runtime package, e.g. libclang-rt-18-dev "
+            "(scripts/setup-linux.sh lists it).")
+    endif()
+endif()
+
+# ---------------------------------------------------------------------------------------------
 # Modules, in dependency order (docs/ARCHITECTURE.md §2)
 # ---------------------------------------------------------------------------------------------
 add_subdirectory(source/core/util)

@@ -32,6 +32,12 @@ PACKAGES=(
     # Audio device backends for the standalone app
     libasound2-dev
     libjack-jackd2-dev
+    # Sanitizer runtimes for the ci-linux-asan preset. Without this, clang accepts
+    # -fsanitize=address,undefined and then fails at link with "cannot find
+    # libclang_rt.asan-x86_64.a", which reads like a broken compiler rather than a missing package.
+    libclang-rt-18-dev
+    # Headless display for pluginval and clap-validator, which open an editor.
+    xvfb
 )
 
 SUDO=""
