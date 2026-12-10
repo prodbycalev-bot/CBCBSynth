@@ -1,0 +1,121 @@
+#pragma once
+
+#include "ParamRange.h"
+
+#include <cstdint>
+#include <span>
+#include <string_view>
+
+namespace relic
+{
+
+enum class ParamType : std::uint8_t
+{
+    Float,   ///< continuous
+    Int,     ///< integer steps, shown as a number
+    Choice,  ///< integer steps, shown as a name from `choices`
+    Bool     ///< two steps, shown as Off/On
+};
+
+enum class ParamUnit : std::uint8_t
+{
+    None,
+    Hertz,
+    Semitones,
+    Cents,
+    Seconds,
+    Milliseconds,
+    Decibels,
+    Percent,
+    Ratio,
+    Beats
+};
+
+/** Whether a modulation destination is evaluated once globally or once per voice. */
+enum class ModScope : std::uint8_t
+{
+    Global,
+    PerVoice
+};
+
+/** How often a destination needs a new modulated value.
+
+    `Audio` destinations get a value per sample — pitch, FM index, filter cutoff, amplitude, i.e.
+    anything where a stepped value is audible as a zipper or as sidebands. Everything else is
+    evaluated at control rate (`global.modDivisor` samples) and interpolated, which is where most of
+    the modulation CPU saving comes from.
+*/
+enum class ModRate : std::uint8_t
+{
+    Control,
+    Audio
+};
+
+enum class SmoothMode : std::uint8_t
+{
+    None,                   ///< switches and choices: a jump is correct
+    Block,                  ///< one value per block; fine for anything not in the signal path
+    SampleLinear,           ///< per-sample linear ramp
+    SampleMultiplicative    ///< per-sample exponential ramp; right for gain and frequency
+};
+
+/** Formats a plain value as display text. Writes at most @p capacity bytes including the
+    terminator and returns the number of characters written (excluding it). Must not allocate.
+*/
+using FormatFn = int (*) (float plain, char* out, int capacity) noexcept;
+
+/** Parses display text back to a plain value. Returns false if the text is not a value.
+    Must not allocate.
+*/
+using ParseFn = bool (*) (const char* text, float& plainOut) noexcept;
+
+/** Everything the rest of the system needs to know about one parameter.
+
+    A literal type so that spec tables are `constexpr` arrays in the engine or module that owns
+    them. The registry copies these; the string_views and the `choices` span must therefore point
+    at static storage (string literals and static arrays), never at temporaries.
+
+    `id` is the contract with the host. Once released it is never renamed, reordered, reused or
+    retyped — see CLAUDE.md §"Parameters — the rules that bite".
+*/
+struct ParamSpec
+{
+    std::string_view id;
+    std::string_view name;
+
+    ParamRange range {};
+    float defaultPlain = 0.0f;
+
+    ParamType type = ParamType::Float;
+    ParamUnit unit = ParamUnit::None;
+
+    SmoothMode smoothing = SmoothMode::Block;
+    float smoothingMs = 5.0f;
+
+    bool isModDestination = false;
+    ModScope modScope = ModScope::Global;
+    ModRate modRate = ModRate::Control;
+
+    /** False for parameters the host should not expose as automation lanes. */
+    bool automatable = true;
+
+    /** Display names for ParamType::Choice, in step order. Empty otherwise. */
+    std::span<const std::string_view> choices {};
+
+    /** Optional overrides; when null the default formatter for `unit` is used. */
+    FormatFn format = nullptr;
+    ParseFn parse = nullptr;
+
+    [[nodiscard]] constexpr bool isDiscrete() const noexcept
+    {
+        return type != ParamType::Float;
+    }
+
+    /** Normalised default, which is what hosts actually ask for. */
+    [[nodiscard]] float defaultNormalised() const noexcept
+    {
+        return range.toNormalised (defaultPlain);
+    }
+};
+
+} // namespace relic

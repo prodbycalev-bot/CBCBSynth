@@ -115,7 +115,11 @@ function(relic_add_test name)
     target_link_libraries(${name} PRIVATE ${ARG_DEPS} Catch2::Catch2WithMain)
     target_include_directories(${name} PRIVATE "${RELIC_SOURCE_ROOT}" "${RELIC_TESTS_ROOT}")
     target_compile_features(${name} PRIVATE cxx_std_20)
-    target_compile_definitions(${name} PRIVATE RELIC_TESTING=1)
+    # Tests read fixtures and the parameter manifest from the source tree.
+    target_compile_definitions(${name} PRIVATE
+        RELIC_TESTING=1
+        RELIC_RESOURCE_DIR="${RELIC_RESOURCE_ROOT}"
+        RELIC_TESTS_DIR="${RELIC_TESTS_ROOT}")
     relic_set_warnings(${name} TESTING)
     set_target_properties(${name} PROPERTIES FOLDER "tests")
 

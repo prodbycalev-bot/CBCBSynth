@@ -66,7 +66,7 @@ target_include_directories(relic_config INTERFACE "${CMAKE_CURRENT_BINARY_DIR}/g
 # Modules, in dependency order (docs/ARCHITECTURE.md §2)
 # ---------------------------------------------------------------------------------------------
 add_subdirectory(source/core/util)
-# TODO(phase-1): source/core/params — parameter registry (roadmap 1d)
+add_subdirectory(source/core/params)
 # TODO(phase-1): source/plugin — AudioProcessor shell (roadmap 1c)
 
 # TODO(phase-2): source/core/dsp
@@ -75,6 +75,8 @@ add_subdirectory(source/core/util)
 # TODO(phase-6): source/core/fx
 # TODO(phase-7): source/core/presets
 # Engines are added in Phase 4 via source/engines/engines.cmake.
+
+add_subdirectory(tools)
 
 if(RELIC_BUILD_TESTS)
     enable_testing()

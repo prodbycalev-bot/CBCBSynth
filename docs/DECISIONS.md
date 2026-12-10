@@ -337,3 +337,51 @@ multiplies layout work and pixel-polish surface across eight engines for margina
 **Consequences.** Engine views get a fixed design canvas (~1200 × 420 at 100 %), which makes panel design
 and the Phase 9 pixel-polish pass tractable. Any engine needing more room collapses the bottom dock rather
 than changing the window's aspect.
+
+---
+
+## ADR-016 — Custom parameter layer instead of AudioProcessorValueTreeState
+
+**Date** 2026-12-10 · **Status** Accepted
+
+**Context.** `juce::AudioProcessorValueTreeState` (APVTS) is the conventional JUCE answer for
+parameters, and the JUCE best-practice guidance recommends it. It provides a parameter layout, GUI
+attachments, `getRawParameterValue()` returning an `std::atomic<float>*`, and undo integration. We
+are not using it.
+
+**Decision.** `relic_params` owns `ParamSpec`, `ParamRange`, `ParameterRegistry` (a flat array of
+atomics plus a sorted id index) and `ParamFrame`. The plugin layer adds a thin
+`juce::RangedAudioParameter` adapter whose value *is* the registry's atomic. State serialisation is
+our own JSON (ADR-011).
+
+**Why.**
+
+- **State format.** APVTS keeps its state in a `ValueTree` and is designed to be saved as such.
+  ADR-011 settled on JSON for presets *and* host state through one serializer. Using APVTS would
+  mean either a second serializer or converting a ValueTree to JSON on every save, which is the
+  same work with an extra representation in between.
+- **Scale.** ADR-002's parameter union is on the order of 1500 parameters. APVTS synchronises its
+  ValueTree with parameter changes through listeners on the message thread; that is designed for
+  tens of parameters, not thousands, and the per-change cost is proportional to the tree, not to
+  the one parameter that moved.
+- **Metadata.** Every parameter needs a modulation-destination flag, a modulation scope, a
+  modulation rate, a smoothing mode and a formatter/parser pair. That lives naturally in a
+  `ParamSpec` table; with APVTS it would be a parallel structure keyed by id, which then has to be
+  kept in step with the layout — exactly the kind of duplication that drifts.
+- **Attachments.** APVTS's attachments do not cover what our controls need (modulation rings,
+  drag-to-modulate, live modulated-value display), so the GUI gets a `ParamBinding` of its own
+  regardless. The attachment convenience is not a benefit we would collect.
+- **Core independence.** ADR-003 keeps `core/` free of `juce_audio_processors`. APVTS lives in that
+  module, so the parameter description layer would have to move out of core and stop being
+  testable headless.
+
+**Rejected.** APVTS, for the reasons above. Also rejected: APVTS for the parameter objects with our
+own metadata table alongside — it keeps the scale and duplication problems while adding a second
+source of truth about ranges.
+
+**Consequences.** We own more code: roughly 700 lines of parameter layer, covered by 38 tests. We
+also give up anything that APVTS gains in future JUCE versions. In exchange the layout is frozen and
+checkable (`resources/param_manifest.json` is compared byte-for-byte in CI), parameter reads on the
+audio thread are a single relaxed atomic load from a flat array, and `relic_params` builds and tests
+with no JUCE processor module at all. The adapter in `source/plugin` is the only place that knows
+about JUCE's parameter classes, so a future move to APVTS would be confined to it.

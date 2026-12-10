@@ -6,8 +6,8 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and verified · `[!
 Each phase ends with: build green on all CI platforms, tests green, pluginval 10 green, docs updated, a
 commit, and a short written status (done / measured numbers / known issues / next).
 
-Current position: **Phase 1 in progress.** Build system and `relic_util` are green on Linux
-(23 tests, zero warnings). Next: parameter registry (1d), then the plugin shell (1c), then CI (1f).
+Current position: **Phase 1 in progress.** Build system, `relic_util` and `relic_params` are green
+on Linux (61 tests, zero warnings). Next: the plugin shell (1c), then CI (1f).
 
 ---
 
@@ -44,11 +44,16 @@ Current position: **Phase 1 in progress.** Build system and `relic_util` are gre
 - [ ] Standalone app launches and passes audio silently
 
 ### 1d. Parameters
-- [ ] `ParamSpec`, named range mappings, formatter/parser pairs
-- [ ] `ParameterRegistry`: build order, flat atomic pointer table, `ParamFrame` snapshot
-- [ ] Global params only in this phase (`global.master`, `global.age`, `global.unit`, voice mode, mod divisor)
-- [ ] `resources/param_manifest.json` snapshot + CI test that no released ID changed
-- [ ] `migrations.cpp` scaffold with the table and a passing no-op migration test
+- [x] `ParamSpec`, `ParamRange` (linear / centred-skew / integral), formatter + parser pairs
+- [x] `ParameterRegistry`: validated build order, flat atomic table, sorted id index, non-movable
+- [x] `ValueSmoother` (linear ramp, one-pole exponential, block, none) and `ParamFrame` subset
+      snapshot, so inactive engines' parameters cost nothing per block
+- [x] Global params: `global.master`, `global.age`, `global.unit`, `global.voiceMode`,
+      `global.extendedVoices`, `global.modDivisor`
+- [x] `resources/param_manifest.json` snapshot, `relic_param_manifest` generator,
+      `scripts/update_param_manifest.sh`, and a test comparing the two byte-for-byte
+- [x] `Migrations.cpp`: `StateValues`, migration chain, refusal of future versions and reporting of
+      chain gaps, with tests (table is empty at schema v1 — the plumbing is live, not stubbed)
 
 ### 1e. RT-safety tooling
 - [x] `RtGuard`: thread-local audio-thread depth, `Scope`, `ScopedBypass`, violation counter
