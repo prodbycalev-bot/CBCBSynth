@@ -1,5 +1,22 @@
 # Checks chosen for an audio plugin: correctness and RT-safety relevant, minus the noise.
 # Must pass clean in Linux CI. Suppress with // NOLINT(check-name) and a real reason, never blanket.
+#
+# Careful: '#' inside the folded "Checks: >" block below is NOT a comment — YAML keeps it as part of
+# the string, and clang-tidy then reads the prose as check globs and silently ignores the disable
+# that follows it. Every explanation belongs here, above the key.
+#
+# Why the non-obvious entries are off:
+#   -readability-uppercase-literal-suffix     Wants 1.0F. Lowercase f is the convention in JUCE, in
+#                                             every audio DSP codebase worth reading, and in the
+#                                             papers this code is written from.
+#   -performance-enum-size                    Wants narrower enum base types. Ours map to parameter
+#                                             choice indices, stored and compared as int; narrowing
+#                                             adds casts at every use and saves nothing measurable.
+#   -clang-analyzer-optin.performance.Padding Fires on the deliberate alignas(64) in SpscFifo, which
+#                                             exists precisely to spend the rest of the cache line
+#                                             so the producer and consumer indices never share one.
+#   -bugprone-narrowing-conversions           -Wconversion already covers this, with better
+#                                             locations and without flagging every int-to-float.
 ---
 Checks: >
   clang-analyzer-*,
@@ -25,7 +42,10 @@ Checks: >
   -readability-magic-numbers,
   -readability-function-cognitive-complexity,
   -readability-braces-around-statements,
-  -readability-named-parameter
+  -readability-named-parameter,
+  -readability-uppercase-literal-suffix,
+  -performance-enum-size,
+  -clang-analyzer-optin.performance.Padding
 
 WarningsAsErrors: ''
 HeaderFilterRegex: 'source/.*\.(h|hpp)$'

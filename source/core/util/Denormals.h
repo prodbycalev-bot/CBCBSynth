@@ -36,33 +36,32 @@ constexpr float kDenormalFloor = 1.0e-25f;
 constexpr float kAntiDenormalDc = 1.0e-20f;
 
 /** Returns x, or 0 if |x| is below the denormal floor. */
-[[nodiscard]] inline float flushDenormal (float x) noexcept
+[[nodiscard]] inline float flushDenormal(float x) noexcept
 {
-    return std::fabs (x) < kDenormalFloor ? 0.0f : x;
+    return std::fabs(x) < kDenormalFloor ? 0.0f : x;
 }
 
-[[nodiscard]] inline double flushDenormal (double x) noexcept
+[[nodiscard]] inline double flushDenormal(double x) noexcept
 {
-    return std::fabs (x) < static_cast<double> (kDenormalFloor) ? 0.0 : x;
+    return std::fabs(x) < static_cast<double>(kDenormalFloor) ? 0.0 : x;
 }
 
 /** Flushes an array of filter state in place. */
-inline void flushDenormals (float* values, int numValues) noexcept
+inline void flushDenormals(float* values, int numValues) noexcept
 {
     for (int i = 0; i < numValues; ++i)
-        values[i] = flushDenormal (values[i]);
+        values[i] = flushDenormal(values[i]);
 }
 
 /** True if x is finite and not denormal — i.e. a value a filter can safely hold.
     Used by the fuzz suite and by debug assertions, not in release signal paths.
 */
-[[nodiscard]] inline bool isHealthy (float x) noexcept
+[[nodiscard]] inline bool isHealthy(float x) noexcept
 {
     // fpclassify rather than `x == 0.0f`: same meaning, no float-equality comparison, and it
     // names the subnormal case explicitly.
-    const auto classification = std::fpclassify (x);
-    return classification == FP_ZERO
-        || (classification == FP_NORMAL && std::fabs (x) >= kDenormalFloor);
+    const auto classification = std::fpclassify(x);
+    return classification == FP_ZERO || (classification == FP_NORMAL && std::fabs(x) >= kDenormalFloor);
 }
 
 } // namespace relic

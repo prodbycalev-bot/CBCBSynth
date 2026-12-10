@@ -21,33 +21,26 @@ namespace relic
 class StateValues
 {
 public:
+    void set(std::string_view id, double value);
 
-    void set (std::string_view id, double value);
+    [[nodiscard]] std::optional<double> get(std::string_view id) const;
 
-    [[nodiscard]] std::optional<double> get (std::string_view id) const;
-
-    [[nodiscard]] bool contains (std::string_view id) const;
+    [[nodiscard]] bool contains(std::string_view id) const;
 
     /** Moves a value to a new id, keeping its position. No-op if @p oldId is absent.
         @returns true if something was renamed.
     */
-    bool rename (std::string_view oldId, std::string_view newId);
+    bool rename(std::string_view oldId, std::string_view newId);
 
     /** @returns true if something was removed. */
-    bool remove (std::string_view id);
+    bool remove(std::string_view id);
 
     /** Applies @p transform to the value at @p id, if present. */
-    bool transform (std::string_view id, double (*transform) (double));
+    bool transform(std::string_view id, double (*transform)(double));
 
-    [[nodiscard]] std::size_t size() const noexcept
-    {
-        return entries.size();
-    }
+    [[nodiscard]] std::size_t size() const noexcept { return entries.size(); }
 
-    [[nodiscard]] bool empty() const noexcept
-    {
-        return entries.empty();
-    }
+    [[nodiscard]] bool empty() const noexcept { return entries.empty(); }
 
     struct Entry
     {
@@ -55,15 +48,11 @@ public:
         double value;
     };
 
-    [[nodiscard]] std::span<const Entry> all() const noexcept
-    {
-        return { entries.data(), entries.size() };
-    }
+    [[nodiscard]] std::span<const Entry> all() const noexcept { return { entries.data(), entries.size() }; }
 
 private:
-
-    [[nodiscard]] Entry* find (std::string_view id);
-    [[nodiscard]] const Entry* find (std::string_view id) const;
+    [[nodiscard]] Entry* find(std::string_view id);
+    [[nodiscard]] const Entry* find(std::string_view id) const;
 
     std::vector<Entry> entries;
 };
@@ -72,7 +61,7 @@ private:
 struct Migration
 {
     int fromVersion;
-    void (*apply) (StateValues&);
+    void (*apply)(StateValues&);
     std::string_view description;
 };
 
@@ -86,10 +75,10 @@ struct Migration
 
 enum class MigrationOutcome
 {
-    upToDate,        ///< already at the target version; nothing was changed
-    migrated,        ///< one or more steps were applied
-    futureVersion,   ///< state is newer than this build understands — refused, nothing changed
-    missingStep      ///< the chain has a gap; a programming error, refused rather than guessed at
+    upToDate,      ///< already at the target version; nothing was changed
+    migrated,      ///< one or more steps were applied
+    futureVersion, ///< state is newer than this build understands — refused, nothing changed
+    missingStep    ///< the chain has a gap; a programming error, refused rather than guessed at
 };
 
 struct MigrationResult
@@ -111,9 +100,9 @@ struct MigrationResult
     A state from a *newer* version is refused rather than loaded partially: silently dropping
     parameters a newer build added would turn "open an old session in an old build" into data loss.
 */
-[[nodiscard]] MigrationResult migrate (StateValues& values, int fromVersion, int toVersion);
+[[nodiscard]] MigrationResult migrate(StateValues& values, int fromVersion, int toVersion);
 
 /** Overload targeting this build's current schema version. */
-[[nodiscard]] MigrationResult migrate (StateValues& values, int fromVersion);
+[[nodiscard]] MigrationResult migrate(StateValues& values, int fromVersion);
 
 } // namespace relic

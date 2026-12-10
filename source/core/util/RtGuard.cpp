@@ -14,8 +14,8 @@ namespace
 thread_local int audioThreadDepth = 0;
 thread_local int bypassDepth = 0;
 
-std::atomic<std::size_t> violations { 0 };
-std::atomic<bool> abortOnViolation { true };
+std::atomic<std::size_t> violations{ 0 };
+std::atomic<bool> abortOnViolation{ true };
 
 /** True when an allocation on this thread should be reported. */
 bool allocationIsForbiddenHere() noexcept
@@ -49,40 +49,42 @@ RtGuard::ScopedBypass::~ScopedBypass() noexcept
     --bypassDepth;
 }
 
-void RtGuard::reportViolation (const char* what) noexcept
+void RtGuard::reportViolation(const char* what) noexcept
 {
-    violations.fetch_add (1, std::memory_order_relaxed);
+    violations.fetch_add(1, std::memory_order_relaxed);
 
-    if (! abortOnViolation.load (std::memory_order_relaxed))
+    if (!abortOnViolation.load(std::memory_order_relaxed))
         return;
 
     // We are already in violation of the RT rules by definition, so the I/O here costs nothing we
     // still care about — and a silent violation is far worse than a noisy one.
-    std::fputs ("\n*** Relic RT-safety violation on the audio thread: ", stderr);
-    std::fputs (what != nullptr ? what : "(unknown)", stderr);
-    std::fputs ("\n    See CLAUDE.md -> Rules of the audio thread.\n", stderr);
-    std::fflush (stderr);
+    // Return values discarded deliberately: we abort on the next line, so a failed write to
+    // stderr leaves nothing to fall back on or report.
+    (void)std::fputs("\n*** Relic RT-safety violation on the audio thread: ", stderr);
+    (void)std::fputs(what != nullptr ? what : "(unknown)", stderr);
+    (void)std::fputs("\n    See CLAUDE.md -> Rules of the audio thread.\n", stderr);
+    (void)std::fflush(stderr);
     std::abort();
 }
 
 std::size_t RtGuard::violationCount() noexcept
 {
-    return violations.load (std::memory_order_relaxed);
+    return violations.load(std::memory_order_relaxed);
 }
 
 std::size_t RtGuard::resetViolationCount() noexcept
 {
-    return violations.exchange (0, std::memory_order_relaxed);
+    return violations.exchange(0, std::memory_order_relaxed);
 }
 
-void RtGuard::setAbortOnViolation (bool shouldAbort) noexcept
+void RtGuard::setAbortOnViolation(bool shouldAbort) noexcept
 {
-    abortOnViolation.store (shouldAbort, std::memory_order_relaxed);
+    abortOnViolation.store(shouldAbort, std::memory_order_relaxed);
 }
 
 bool RtGuard::abortsOnViolation() noexcept
 {
-    return abortOnViolation.load (std::memory_order_relaxed);
+    return abortOnViolation.load(std::memory_order_relaxed);
 }
 
 } // namespace relic
@@ -105,80 +107,80 @@ namespace relic
 {
 namespace
 {
-void reportIfForbidden (const char* what) noexcept
+void reportIfForbidden(const char* what) noexcept
 {
     if (allocationIsForbiddenHere())
-        RtGuard::reportViolation (what);
+        RtGuard::reportViolation(what);
 }
 } // namespace
 } // namespace relic
 
-void* operator new (std::size_t size)
+void* operator new(std::size_t size)
 {
-    relic::reportIfForbidden ("memory allocation (operator new)");
+    relic::reportIfForbidden("memory allocation (operator new)");
 
-    if (void* p = std::malloc (size != 0 ? size : 1))
+    if (void* p = std::malloc(size != 0 ? size : 1))
         return p;
 
     throw std::bad_alloc();
 }
 
-void* operator new[] (std::size_t size)
+void* operator new[](std::size_t size)
 {
-    relic::reportIfForbidden ("memory allocation (operator new[])");
+    relic::reportIfForbidden("memory allocation (operator new[])");
 
-    if (void* p = std::malloc (size != 0 ? size : 1))
+    if (void* p = std::malloc(size != 0 ? size : 1))
         return p;
 
     throw std::bad_alloc();
 }
 
-void* operator new (std::size_t size, const std::nothrow_t&) noexcept
+void* operator new(std::size_t size, const std::nothrow_t&) noexcept
 {
-    relic::reportIfForbidden ("memory allocation (nothrow operator new)");
-    return std::malloc (size != 0 ? size : 1);
+    relic::reportIfForbidden("memory allocation (nothrow operator new)");
+    return std::malloc(size != 0 ? size : 1);
 }
 
-void* operator new[] (std::size_t size, const std::nothrow_t&) noexcept
+void* operator new[](std::size_t size, const std::nothrow_t&) noexcept
 {
-    relic::reportIfForbidden ("memory allocation (nothrow operator new[])");
-    return std::malloc (size != 0 ? size : 1);
+    relic::reportIfForbidden("memory allocation (nothrow operator new[])");
+    return std::malloc(size != 0 ? size : 1);
 }
 
-void operator delete (void* p) noexcept
+void operator delete(void* p) noexcept
 {
-    relic::reportIfForbidden ("memory deallocation (operator delete)");
-    std::free (p);
+    relic::reportIfForbidden("memory deallocation (operator delete)");
+    std::free(p);
 }
 
-void operator delete[] (void* p) noexcept
+void operator delete[](void* p) noexcept
 {
-    relic::reportIfForbidden ("memory deallocation (operator delete[])");
-    std::free (p);
+    relic::reportIfForbidden("memory deallocation (operator delete[])");
+    std::free(p);
 }
 
-void operator delete (void* p, std::size_t) noexcept
+void operator delete(void* p, std::size_t) noexcept
 {
-    relic::reportIfForbidden ("memory deallocation (sized operator delete)");
-    std::free (p);
+    relic::reportIfForbidden("memory deallocation (sized operator delete)");
+    std::free(p);
 }
 
-void operator delete[] (void* p, std::size_t) noexcept
+void operator delete[](void* p, std::size_t) noexcept
 {
-    relic::reportIfForbidden ("memory deallocation (sized operator delete[])");
-    std::free (p);
+    relic::reportIfForbidden("memory deallocation (sized operator delete[])");
+    std::free(p);
 }
 
-void operator delete (void* p, const std::nothrow_t&) noexcept
+void operator delete(void* p, const std::nothrow_t&) noexcept
 {
-    relic::reportIfForbidden ("memory deallocation (nothrow operator delete)");
-    std::free (p);
+    relic::reportIfForbidden("memory deallocation (nothrow operator delete)");
+    std::free(p);
 }
 
-void operator delete[] (void* p, const std::nothrow_t&) noexcept
+void operator delete[](void* p, const std::nothrow_t&) noexcept
 {
-    relic::reportIfForbidden ("memory deallocation (nothrow operator delete[])");
-    std::free (p);
+    relic::reportIfForbidden("memory deallocation (nothrow operator delete[])");
+    std::free(p);
 }
 
 #endif // RELIC_RT_CHECKS

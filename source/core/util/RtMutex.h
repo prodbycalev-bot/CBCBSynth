@@ -20,27 +20,23 @@ namespace relic
 class RtMutex
 {
 public:
-
     RtMutex() = default;
 
-    RtMutex (const RtMutex&) = delete;
-    RtMutex& operator= (const RtMutex&) = delete;
+    RtMutex(const RtMutex&) = delete;
+    RtMutex& operator=(const RtMutex&) = delete;
 
     /** Blocking lock. Reports an RT violation if called from the audio thread. */
     void lock() noexcept
     {
-       #if RELIC_RT_CHECKS
+#if RELIC_RT_CHECKS
         if (RtGuard::isOnAudioThread())
-            RtGuard::reportViolation ("mutex lock (RtMutex::lock)");
-       #endif
+            RtGuard::reportViolation("mutex lock (RtMutex::lock)");
+#endif
 
         mutex.lock();
     }
 
-    void unlock() noexcept
-    {
-        mutex.unlock();
-    }
+    void unlock() noexcept { mutex.unlock(); }
 
     /** Non-blocking attempt.
 
@@ -51,16 +47,15 @@ public:
     */
     [[nodiscard]] bool tryLock() noexcept
     {
-       #if RELIC_RT_CHECKS
+#if RELIC_RT_CHECKS
         if (RtGuard::isOnAudioThread())
-            RtGuard::reportViolation ("mutex try-lock (RtMutex::tryLock)");
-       #endif
+            RtGuard::reportViolation("mutex try-lock (RtMutex::tryLock)");
+#endif
 
         return mutex.try_lock();
     }
 
 private:
-
     std::mutex mutex;
 };
 
@@ -68,23 +63,18 @@ private:
 class ScopedRtLock
 {
 public:
-
-    explicit ScopedRtLock (RtMutex& m) noexcept
-        : mutex (m)
+    explicit ScopedRtLock(RtMutex& m) noexcept
+        : mutex(m)
     {
         mutex.lock();
     }
 
-    ~ScopedRtLock() noexcept
-    {
-        mutex.unlock();
-    }
+    ~ScopedRtLock() noexcept { mutex.unlock(); }
 
-    ScopedRtLock (const ScopedRtLock&) = delete;
-    ScopedRtLock& operator= (const ScopedRtLock&) = delete;
+    ScopedRtLock(const ScopedRtLock&) = delete;
+    ScopedRtLock& operator=(const ScopedRtLock&) = delete;
 
 private:
-
     RtMutex& mutex;
 };
 

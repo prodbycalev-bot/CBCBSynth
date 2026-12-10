@@ -23,13 +23,12 @@ namespace relic
 class ReleasePool
 {
 public:
-
     /** @param capacity  how many retirements can be queued before retire() starts refusing.
                          Retirements are rare — an engine switch, a preset load — so a small
                          queue is plenty, but drain() must actually be called.
     */
-    explicit ReleasePool (std::size_t capacity = 64)
-        : queue (capacity)
+    explicit ReleasePool(std::size_t capacity = 64)
+        : queue(capacity)
     {
     }
 
@@ -41,19 +40,19 @@ public:
 
         @returns true if the object was accepted.
     */
-    template <typename T>
-    [[nodiscard]] bool retire (std::unique_ptr<T>&& object) noexcept
+    template<typename T>
+    [[nodiscard]] bool retire(std::unique_ptr<T>&& object) noexcept
     {
         if (object == nullptr)
             return true; // nothing to do
 
-        const Retired entry { static_cast<void*> (object.get()), &destroyAs<T> };
+        const Retired entry{ static_cast<void*>(object.get()), &destroyAs<T> };
 
-        if (! queue.push (entry))
+        if (!queue.push(entry))
             return false; // caller keeps ownership
 
         // Only release once the push succeeded, so a full queue can never leak.
-        (void) object.release();
+        (void)object.release();
         return true;
     }
 
@@ -63,12 +62,12 @@ public:
     std::size_t drain() noexcept
     {
         std::size_t count = 0;
-        Retired entry {};
+        Retired entry{};
 
-        while (queue.pop (entry))
+        while (queue.pop(entry))
         {
             if (entry.ptr != nullptr && entry.destroy != nullptr)
-                entry.destroy (entry.ptr);
+                entry.destroy(entry.ptr);
 
             ++count;
         }
@@ -77,19 +76,12 @@ public:
     }
 
     /** Approximate number of objects awaiting destruction. */
-    [[nodiscard]] std::size_t pending() const noexcept
-    {
-        return queue.sizeApprox();
-    }
+    [[nodiscard]] std::size_t pending() const noexcept { return queue.sizeApprox(); }
 
-    [[nodiscard]] std::size_t capacity() const noexcept
-    {
-        return queue.capacity();
-    }
+    [[nodiscard]] std::size_t capacity() const noexcept { return queue.capacity(); }
 
 private:
-
-    using DestroyFn = void (*) (void*) noexcept;
+    using DestroyFn = void (*)(void*) noexcept;
 
     struct Retired
     {
@@ -97,11 +89,11 @@ private:
         DestroyFn destroy = nullptr;
     };
 
-    template <typename T>
-    static void destroyAs (void* p) noexcept
+    template<typename T>
+    static void destroyAs(void* p) noexcept
     {
-        static_assert (! std::is_void_v<T>, "cannot delete void*");
-        delete static_cast<T*> (p);
+        static_assert(!std::is_void_v<T>, "cannot delete void*");
+        delete static_cast<T*>(p);
     }
 
     SpscFifo<Retired> queue;

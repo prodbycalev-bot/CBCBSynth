@@ -61,10 +61,10 @@
     }
   ],
   "buildPresets": [
-    { "name": "dev-debug", "configurePreset": "dev-debug" },
-    { "name": "dev-release", "configurePreset": "dev-release" },
-    { "name": "ci-release", "configurePreset": "ci-release" },
-    { "name": "ci-linux-asan", "configurePreset": "ci-linux-asan" }
+    { "name": "dev-debug", "configurePreset": "dev-debug", "configuration": "Debug" },
+    { "name": "dev-release", "configurePreset": "dev-release", "configuration": "RelWithDebInfo" },
+    { "name": "ci-release", "configurePreset": "ci-release", "configuration": "Release" },
+    { "name": "ci-linux-asan", "configurePreset": "ci-linux-asan", "configuration": "Debug" }
   ],
   "testPresets": [
     {
@@ -73,9 +73,9 @@
       "output": { "outputOnFailure": true, "verbosity": "default" },
       "execution": { "noTestsAction": "error", "stopOnFailure": false }
     },
-    { "name": "dev-debug", "inherits": "base", "configurePreset": "dev-debug" },
-    { "name": "dev-release", "inherits": "base", "configurePreset": "dev-release" },
-    { "name": "ci-release", "inherits": "base", "configurePreset": "ci-release" },
-    { "name": "ci-linux-asan", "inherits": "base", "configurePreset": "ci-linux-asan" }
+    { "name": "dev-debug", "inherits": "base", "configurePreset": "dev-debug", "configuration": "Debug" },
+    { "name": "dev-release", "inherits": "base", "configurePreset": "dev-release", "configuration": "RelWithDebInfo" },
+    { "name": "ci-release", "inherits": "base", "configurePreset": "ci-release", "configuration": "Release" },
+    { "name": "ci-linux-asan", "inherits": "base", "configurePreset": "ci-linux-asan", "configuration": "Debug" }
   ]
 }

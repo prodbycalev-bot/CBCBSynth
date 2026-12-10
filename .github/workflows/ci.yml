@@ -1,0 +1,252 @@
+name: CI
+
+# Phase 1 exit criterion: the plugin builds and passes pluginval at strictness 10 on all three
+# desktop platforms. The container this repo is developed in is Linux only, so macOS and Windows
+# are verified here and nowhere else — see docs/DECISIONS.md ADR-013.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
+  # JUCE is a large shallow clone and the dependency set is pinned, so the cache key only needs to
+  # change when the pins do.
+  PLUGINVAL_STRICTNESS: 10
+
+jobs:
+  # ---------------------------------------------------------------------------------------------
+  # Cheap gates first: a formatting or manifest problem should not wait on three platform builds.
+  # ---------------------------------------------------------------------------------------------
+  format:
+    name: clang-format
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install clang-format
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-format-18
+          sudo update-alternatives --install /usr/bin/clang-format clang-format \
+            /usr/bin/clang-format-18 100
+
+      - name: Check formatting
+        run: |
+          # Our own sources only: .cpm-cache holds third-party code we do not reformat.
+          mapfile -t files < <(git ls-files '*.cpp' '*.h' | grep -v '^cmake/CPM.cmake')
+          printf 'checking %d files\n' "${#files[@]}"
+          clang-format --dry-run --Werror "${files[@]}"
+
+  # ---------------------------------------------------------------------------------------------
+  # Build, test and validate on each platform.
+  # ---------------------------------------------------------------------------------------------
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x64
+            os: ubuntu-24.04
+            pluginval_asset: pluginval_Linux.zip
+          - name: macOS universal
+            os: macos-14
+            pluginval_asset: pluginval_macOS.zip
+          - name: Windows x64
+            os: windows-2022
+            pluginval_asset: pluginval_Windows.zip
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: ./scripts/setup-linux.sh
+
+      - name: Cache CPM downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CPM_SOURCE_CACHE }}
+          key: cpm-${{ runner.os }}-${{ hashFiles('cmake/Dependencies.cmake') }}
+          restore-keys: cpm-${{ runner.os }}-
+
+      - name: Configure
+        run: cmake --preset ci-release
+
+      - name: Build
+        run: cmake --build --preset ci-release --parallel
+
+      - name: Test
+        run: ctest --preset ci-release
+
+      # Validators are fetched rather than built: pluginval publishes per-platform binaries, and
+      # clap-validator is a Rust tool whose release asset names are not stable, so it is built from
+      # a pinned tag. Both are best-effort on a platform where they are unavailable, and
+      # validate.sh reports a skip rather than passing silently.
+      - name: Install pluginval
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "${{ runner.temp }}/pluginval"
+          cd "${{ runner.temp }}/pluginval"
+          curl -sSL -o pv.zip \
+            "https://github.com/Tracktion/pluginval/releases/latest/download/${{ matrix.pluginval_asset }}"
+          unzip -q pv.zip
+          # macOS ships it as an .app bundle; the others as a bare executable.
+          if [[ -d pluginval.app ]]; then
+            echo "PLUGINVAL=${{ runner.temp }}/pluginval/pluginval.app/Contents/MacOS/pluginval" >> "$GITHUB_ENV"
+          elif [[ -f pluginval.exe ]]; then
+            echo "PLUGINVAL=${{ runner.temp }}/pluginval/pluginval.exe" >> "$GITHUB_ENV"
+          else
+            chmod +x pluginval
+            echo "PLUGINVAL=${{ runner.temp }}/pluginval/pluginval" >> "$GITHUB_ENV"
+          fi
+
+      - name: Install clap-validator
+        shell: bash
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          cargo install clap-validator \
+            --git https://github.com/free-audio/clap-validator \
+            --tag 0.4.1 --locked --root "${{ runner.temp }}/cv"
+          echo "CLAP_VALIDATOR=${{ runner.temp }}/cv/bin/clap-validator" >> "$GITHUB_ENV"
+
+      - name: Validate (pluginval strictness 10, clap-validator)
+        shell: bash
+        run: |
+          STRICTNESS="${PLUGINVAL_STRICTNESS}" ./scripts/validate.sh build/ci-release
+
+      - name: Upload artefacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relic-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            build/ci-release/source/plugin/Relic_artefacts/**/*.vst3
+            build/ci-release/source/plugin/Relic_artefacts/**/*.clap
+            build/ci-release/source/plugin/Relic_artefacts/**/*.component
+            build/ci-release/source/plugin/Relic_artefacts/**/Relic
+            build/ci-release/source/plugin/Relic_artefacts/**/Relic.exe
+            build/ci-release/source/plugin/Relic_artefacts/**/Relic.app
+
+  # ---------------------------------------------------------------------------------------------
+  # Linux-only deeper checks (ADR-013: these run on one platform because they are about the code,
+  # not the platform, and three copies would only slow the queue).
+  # ---------------------------------------------------------------------------------------------
+  sanitizers:
+    name: ASan + UBSan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        run: ./scripts/setup-linux.sh
+
+      - name: Cache CPM downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CPM_SOURCE_CACHE }}
+          key: cpm-Linux-${{ hashFiles('cmake/Dependencies.cmake') }}
+          restore-keys: cpm-Linux-
+
+      - name: Configure
+        run: cmake --preset ci-linux-asan
+
+      - name: Build
+        run: cmake --build --preset ci-linux-asan --parallel
+
+      - name: Test
+        env:
+          # halt_on_error keeps a report from being buried under later output; detect_leaks is on by
+          # default on Linux and we want it.
+          ASAN_OPTIONS: halt_on_error=1:abort_on_error=1:detect_leaks=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: ctest --preset ci-linux-asan
+
+  tidy:
+    name: clang-tidy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        run: ./scripts/setup-linux.sh
+
+      - name: Install clang-tidy
+        run: |
+          sudo apt-get install -y clang-tidy-18
+          sudo update-alternatives --install /usr/bin/clang-tidy clang-tidy \
+            /usr/bin/clang-tidy-18 100
+
+      - name: Cache CPM downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CPM_SOURCE_CACHE }}
+          key: cpm-Linux-${{ hashFiles('cmake/Dependencies.cmake') }}
+          restore-keys: cpm-Linux-
+
+      - name: Configure
+        run: cmake --preset dev-debug
+
+      # The compilation database covers JUCE's translation units too. Only our own sources are
+      # linted: JUCE is not clang-tidy clean and is not ours to fix.
+      - name: Run clang-tidy on our sources
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(git ls-files 'source/*.cpp' 'tools/*.cpp' 'tests/*.cpp')
+          printf 'linting %d files\n' "${#files[@]}"
+          clang-tidy -p build/dev-debug --warnings-as-errors='*' "${files[@]}"
+
+  # ---------------------------------------------------------------------------------------------
+  # The parameter manifest is the append-only contract with host automation. If the registry and
+  # the manifest disagree, a released parameter id has been changed.
+  # ---------------------------------------------------------------------------------------------
+  manifest:
+    name: Parameter manifest
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        run: ./scripts/setup-linux.sh
+
+      - name: Cache CPM downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CPM_SOURCE_CACHE }}
+          key: cpm-Linux-${{ hashFiles('cmake/Dependencies.cmake') }}
+          restore-keys: cpm-Linux-
+
+      - name: Configure and regenerate
+        run: |
+          cmake --preset dev-debug
+          ./scripts/update_param_manifest.sh
+
+      - name: Fail if the manifest changed
+        run: |
+          if ! git diff --exit-code -- resources/param_manifest.json; then
+            echo "::error::resources/param_manifest.json is out of date, or a released parameter" \
+                 "id changed. Parameter IDs are append-only (see CLAUDE.md)."
+            exit 1
+          fi
+
+  # ---------------------------------------------------------------------------------------------
+  # Trademark guard (ADR-001): shipped UI, presets and resources carry codenames only.
+  # ---------------------------------------------------------------------------------------------
+  naming:
+    name: Trademark guard
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check shipped text for manufacturer names
+        run: ./scripts/check_naming.sh

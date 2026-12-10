@@ -7,13 +7,13 @@ RtLog& RtLog::instance() noexcept
 {
     // Function-local static: constructed on first use (always from the message thread during
     // plugin construction, never from the audio thread) and never destroyed before exit.
-    static RtLog log { 256 };
+    static RtLog log{ 256 };
     return log;
 }
 
-bool RtLog::log (const char* message) noexcept
+bool RtLog::log(const char* message) noexcept
 {
-    RtLogMessage entry {};
+    RtLogMessage entry{};
 
     if (message != nullptr)
     {
@@ -24,9 +24,9 @@ bool RtLog::log (const char* message) noexcept
         entry.text[i] = '\0';
     }
 
-    if (! queue.push (entry))
+    if (!queue.push(entry))
     {
-        dropped.fetch_add (1, std::memory_order_relaxed);
+        dropped.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
 
@@ -35,7 +35,7 @@ bool RtLog::log (const char* message) noexcept
 
 std::size_t RtLog::droppedCount() const noexcept
 {
-    return dropped.load (std::memory_order_relaxed);
+    return dropped.load(std::memory_order_relaxed);
 }
 
 } // namespace relic

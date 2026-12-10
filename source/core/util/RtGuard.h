@@ -32,7 +32,6 @@ namespace relic
 class RtGuard
 {
 public:
-
     /** True if the calling thread is currently inside an RtGuard::Scope. */
     [[nodiscard]] static bool isOnAudioThread() noexcept;
 
@@ -40,12 +39,11 @@ public:
     class Scope
     {
     public:
-
         Scope() noexcept;
         ~Scope() noexcept;
 
-        Scope (const Scope&) = delete;
-        Scope& operator= (const Scope&) = delete;
+        Scope(const Scope&) = delete;
+        Scope& operator=(const Scope&) = delete;
     };
 
     /** Temporarily suspends violation reporting on this thread.
@@ -58,12 +56,11 @@ public:
     class ScopedBypass
     {
     public:
-
         ScopedBypass() noexcept;
         ~ScopedBypass() noexcept;
 
-        ScopedBypass (const ScopedBypass&) = delete;
-        ScopedBypass& operator= (const ScopedBypass&) = delete;
+        ScopedBypass(const ScopedBypass&) = delete;
+        ScopedBypass& operator=(const ScopedBypass&) = delete;
     };
 
     /** Records a violation. RT-safe: increments a counter and, unless reporting is set to
@@ -71,7 +68,7 @@ public:
 
         @param what  a static string describing the violation; must not be a temporary.
     */
-    static void reportViolation (const char* what) noexcept;
+    static void reportViolation(const char* what) noexcept;
 
     /** Total violations recorded since the last reset. Used by the RT-safety tests. */
     [[nodiscard]] static std::size_t violationCount() noexcept;
@@ -82,7 +79,7 @@ public:
     /** When true (the default), a violation writes to stderr and aborts, so it cannot be ignored.
         Tests that deliberately provoke a violation set this to false and inspect the counter.
     */
-    static void setAbortOnViolation (bool shouldAbort) noexcept;
+    static void setAbortOnViolation(bool shouldAbort) noexcept;
 
     [[nodiscard]] static bool abortsOnViolation() noexcept;
 
@@ -91,11 +88,11 @@ public:
     */
     [[nodiscard]] static constexpr bool checksEnabled() noexcept
     {
-       #if RELIC_RT_CHECKS
+#if RELIC_RT_CHECKS
         return true;
-       #else
+#else
         return false;
-       #endif
+#endif
     }
 };
 

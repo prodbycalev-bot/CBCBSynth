@@ -48,7 +48,7 @@ struct Fixture
     wants its own type. */
 [[nodiscard]] juce::String asJuce(std::string_view id)
 {
-    return juce::String(id.data(), id.size());
+    return { id.data(), id.size() };
 }
 
 } // namespace
@@ -148,7 +148,7 @@ TEST_CASE("Unknown ids are reported but do not fail the load")
     const auto at = json.indexOf(arrayOpen);
     REQUIRE(at >= 0);
     const auto insertAt = at + arrayOpen.length();
-    json = json.substring(0, insertAt) + "{\"id\":\"engine.notARealEngine.cutoff\",\"value\":0.5}," +
+    json = json.substring(0, insertAt) + R"({"id":"engine.notARealEngine.cutoff","value":0.5},)" +
            json.substring(insertAt);
 
     const auto result = StateStore::load(f.registry, json);

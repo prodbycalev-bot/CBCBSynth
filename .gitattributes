@@ -1,0 +1,24 @@
+# Normalise line endings so a Windows checkout does not produce a diff or break clang-format's
+# verification in CI.
+* text=auto eol=lf
+
+*.sln        text eol=crlf
+*.bat        text eol=crlf
+*.ps1        text eol=crlf
+
+# Golden renders are compared byte-for-byte; never let them through a text filter.
+*.wav        binary
+*.aif        binary
+*.aiff       binary
+*.flac       binary
+*.png        binary
+*.jpg        binary
+*.ttf        binary
+*.otf        binary
+*.vst3       binary
+*.clap       binary
+
+# Keep generated and vendored files out of language statistics and diffs by default.
+cmake/CPM.cmake              linguist-vendored
+resources/param_manifest.json linguist-generated
+tests/regression/golden/**   linguist-generated

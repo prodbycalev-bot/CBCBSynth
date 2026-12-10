@@ -35,7 +35,7 @@ enum class VoiceMode : int
 };
 
 /** Control-rate divisors offered by `global.modDivisor`, indexed by choice. Append only. */
-[[nodiscard]] int modDivisorForChoice (int choiceIndex) noexcept;
+[[nodiscard]] int modDivisorForChoice(int choiceIndex) noexcept;
 
 /** The global parameter table. Static storage; safe to hold spans into. */
 [[nodiscard]] std::span<const ParamSpec> globalParams() noexcept;

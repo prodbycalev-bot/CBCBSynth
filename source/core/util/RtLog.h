@@ -12,7 +12,7 @@ struct RtLogMessage
 {
     static constexpr int kMaxLength = 128;
 
-    char text[kMaxLength] {};
+    char text[kMaxLength]{};
 };
 
 /** Logging that is safe to call from the audio thread.
@@ -30,9 +30,8 @@ struct RtLogMessage
 class RtLog
 {
 public:
-
-    explicit RtLog (std::size_t capacity = 256)
-        : queue (capacity)
+    explicit RtLog(std::size_t capacity = 256)
+        : queue(capacity)
     {
     }
 
@@ -42,21 +41,21 @@ public:
     /** Queues a message. RT-safe. Text longer than RtLogMessage::kMaxLength - 1 is truncated.
         @returns false if the queue was full and the message was dropped.
     */
-    bool log (const char* message) noexcept;
+    bool log(const char* message) noexcept;
 
     /** Calls @p sink once per queued message, oldest first, and empties the queue.
         Message thread only — the sink is free to allocate and do I/O.
         @returns how many messages were delivered.
     */
-    template <typename Sink>
-    std::size_t drain (Sink&& sink)
+    template<typename Sink>
+    std::size_t drain(Sink&& sink)
     {
         std::size_t count = 0;
-        RtLogMessage message {};
+        RtLogMessage message{};
 
-        while (queue.pop (message))
+        while (queue.pop(message))
         {
-            sink (static_cast<const char*> (message.text));
+            sink(static_cast<const char*>(message.text));
             ++count;
         }
 
@@ -66,21 +65,17 @@ public:
     /** Messages dropped because the queue was full, since construction. */
     [[nodiscard]] std::size_t droppedCount() const noexcept;
 
-    [[nodiscard]] std::size_t pending() const noexcept
-    {
-        return queue.sizeApprox();
-    }
+    [[nodiscard]] std::size_t pending() const noexcept { return queue.sizeApprox(); }
 
 private:
-
     SpscFifo<RtLogMessage> queue;
-    std::atomic<std::size_t> dropped { 0 };
+    std::atomic<std::size_t> dropped{ 0 };
 };
 
 /** Convenience: logs to the process-wide RtLog. RT-safe. */
-inline bool rtLog (const char* message) noexcept
+inline bool rtLog(const char* message) noexcept
 {
-    return RtLog::instance().log (message);
+    return RtLog::instance().log(message);
 }
 
 } // namespace relic

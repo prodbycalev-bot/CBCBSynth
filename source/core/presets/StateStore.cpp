@@ -24,7 +24,7 @@ constexpr const char* kKeyParameters = "parameters";
 */
 juce::String numberToString(double value)
 {
-    return juce::String(value, 6);
+    return { value, 6 };
 }
 
 } // namespace

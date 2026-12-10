@@ -1,0 +1,30 @@
+# Test-only relaxations. Inherits the root configuration and switches off checks that fire on the
+# test harness's shape rather than on anything we wrote.
+#
+#   -misc-use-anonymous-namespace  TEST_CASE expands to a static function plus a static registrar,
+#                                  which the check reads as file-scope statics that belong in an
+#                                  anonymous namespace. That is the macro's structure, not ours,
+#                                  and there is nothing to change at the call site.
+#
+#   -misc-const-correctness        The registry is neither copyable nor movable, so tests hold it
+#                                  in a fixture struct and mutate it through a reference to the
+#                                  member. The check sees only that the fixture object itself is
+#                                  never reassigned and asks for const, which does not compile.
+#                                  It stays on for production code, where it found a real case.
+#
+#   -clang-analyzer-optin.core.EnumCastOutOfRange
+#                                  Fires inside Catch2's own catch_result_type.hpp, where it ORs
+#                                  two enumerators of a flags enum together. Analyzer diagnostics
+#                                  are not filtered by HeaderFilterRegex, so the only way to keep
+#                                  third-party code from failing our gate is to switch the check
+#                                  off where that header is included. Our own code has no flags
+#                                  enums, so nothing of ours is going unchecked.
+#
+# As in the root file, '#' inside a folded "Checks: >" block is literal text, so keep explanations
+# up here.
+---
+InheritParentConfig: true
+Checks: >
+  -misc-use-anonymous-namespace,
+  -misc-const-correctness,
+  -clang-analyzer-optin.core.EnumCastOutOfRange

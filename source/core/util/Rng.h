@@ -22,9 +22,8 @@ namespace relic
 class Rng
 {
 public:
-
     /** Seeds from a 64-bit value. Any seed is valid, including zero. */
-    explicit Rng (std::uint64_t seed) noexcept
+    explicit Rng(std::uint64_t seed) noexcept
     {
         // SplitMix64 expands the seed so that nearby seeds give unrelated streams — important
         // because our seeds are often adjacent (voice 0, voice 1, voice 2...).
@@ -39,10 +38,10 @@ public:
 
         const auto a = mix();
         const auto b = mix();
-        state[0] = static_cast<std::uint32_t> (a);
-        state[1] = static_cast<std::uint32_t> (a >> 32);
-        state[2] = static_cast<std::uint32_t> (b);
-        state[3] = static_cast<std::uint32_t> (b >> 32);
+        state[0] = static_cast<std::uint32_t>(a);
+        state[1] = static_cast<std::uint32_t>(a >> 32);
+        state[2] = static_cast<std::uint32_t>(b);
+        state[3] = static_cast<std::uint32_t>(b >> 32);
 
         // All-zero state is a fixed point of the generator; nudge it.
         if ((state[0] | state[1] | state[2] | state[3]) == 0u)
@@ -60,7 +59,7 @@ public:
         state[1] ^= state[2];
         state[0] ^= state[3];
         state[2] ^= t;
-        state[3] = rotl (state[3], 11);
+        state[3] = rotl(state[3], 11);
 
         return result;
     }
@@ -68,41 +67,32 @@ public:
     /** Uniform in [0, 1). Uses the top 24 bits, which are the well-mixed ones. */
     float nextUnipolar() noexcept
     {
-        constexpr float scale = 1.0f / 16777216.0f; // 2^-24
-        return static_cast<float> (nextBits() >> 8) * scale;
+        constexpr float kScale = 1.0f / 16777216.0f; // 2^-24
+        return static_cast<float>(nextBits() >> 8) * kScale;
     }
 
     /** Uniform in [-1, 1). */
-    float nextBipolar() noexcept
-    {
-        return nextUnipolar() * 2.0f - 1.0f;
-    }
+    float nextBipolar() noexcept { return nextUnipolar() * 2.0f - 1.0f; }
 
     /** Uniform in [lo, hi). */
-    float nextRange (float lo, float hi) noexcept
-    {
-        return lo + (hi - lo) * nextUnipolar();
-    }
+    float nextRange(float lo, float hi) noexcept { return lo + (hi - lo) * nextUnipolar(); }
 
     /** Uniform integer in [0, bound). Returns 0 if bound is 0.
 
         Uses Lemire's multiply-shift method: one multiply, no division, no rejection loop — which
         matters because rule 5 forbids loops whose length depends on data.
     */
-    std::uint32_t nextBelow (std::uint32_t bound) noexcept
+    std::uint32_t nextBelow(std::uint32_t bound) noexcept
     {
         if (bound == 0u)
             return 0u;
 
-        const auto product = static_cast<std::uint64_t> (nextBits()) * static_cast<std::uint64_t> (bound);
-        return static_cast<std::uint32_t> (product >> 32);
+        const auto product = static_cast<std::uint64_t>(nextBits()) * static_cast<std::uint64_t>(bound);
+        return static_cast<std::uint32_t>(product >> 32);
     }
 
     /** True with the given probability (clamped to [0, 1]). */
-    bool nextBool (float probability) noexcept
-    {
-        return nextUnipolar() < probability;
-    }
+    bool nextBool(float probability) noexcept { return nextUnipolar() < probability; }
 
     /** Approximately standard-normal, via the sum of 4 uniforms (Irwin–Hall).
 
@@ -116,18 +106,17 @@ public:
 
         // sum*0.25 - 0.5 is centred on 0 with variance (1/4)^2 * (4/12) = 1/48, so scaling by
         // sqrt(48) gives unit variance. Range is therefore +-0.5 * sqrt(48) = +-3.4641.
-        constexpr float scale = 6.9282032f; // sqrt(48)
-        return (sum * 0.25f - 0.5f) * scale;
+        constexpr float kScale = 6.9282032f; // sqrt(48)
+        return (sum * 0.25f - 0.5f) * kScale;
     }
 
 private:
-
-    static constexpr std::uint32_t rotl (std::uint32_t x, int k) noexcept
+    static constexpr std::uint32_t rotl(std::uint32_t x, int k) noexcept
     {
         return (x << k) | (x >> (32 - k));
     }
 
-    std::uint32_t state[4] {};
+    std::uint32_t state[4]{};
 };
 
 /** Derives a stable 64-bit seed from a name and up to two indices.
@@ -136,30 +125,29 @@ private:
     @p name — so "unit 7, dream80, voice 3" always yields the same component tolerances. Changing
     this function changes every saved patch's character, so treat it as frozen.
 */
-[[nodiscard]] constexpr std::uint64_t hashSeed (std::string_view name,
-                                               std::uint32_t indexA = 0,
-                                               std::uint32_t indexB = 0) noexcept
+[[nodiscard]] constexpr std::uint64_t
+hashSeed(std::string_view name, std::uint32_t indexA = 0, std::uint32_t indexB = 0) noexcept
 {
     // FNV-1a over the name, then over the two indices byte by byte.
     std::uint64_t hash = 0xcbf29ce484222325ULL;
-    constexpr std::uint64_t prime = 0x100000001b3ULL;
+    constexpr std::uint64_t kPrime = 0x100000001b3ULL;
 
     for (const char c : name)
     {
-        hash ^= static_cast<std::uint64_t> (static_cast<unsigned char> (c));
-        hash *= prime;
+        hash ^= static_cast<std::uint64_t>(static_cast<unsigned char>(c));
+        hash *= kPrime;
     }
 
     for (int shift = 0; shift < 32; shift += 8)
     {
-        hash ^= (static_cast<std::uint64_t> (indexA >> shift) & 0xffULL);
-        hash *= prime;
+        hash ^= (static_cast<std::uint64_t>(indexA >> shift) & 0xffULL);
+        hash *= kPrime;
     }
 
     for (int shift = 0; shift < 32; shift += 8)
     {
-        hash ^= (static_cast<std::uint64_t> (indexB >> shift) & 0xffULL);
-        hash *= prime;
+        hash ^= (static_cast<std::uint64_t>(indexB >> shift) & 0xffULL);
+        hash *= kPrime;
     }
 
     return hash;

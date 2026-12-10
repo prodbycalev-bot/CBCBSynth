@@ -18,13 +18,15 @@ int main()
 
     // Must match the build order used by the plugin, or the manifest describes a layout that does
     // not exist. Engines, mod slots, FX slots and macros join this list in later phases.
-    registry.add (relic::globalParams());
+    registry.add(relic::globalParams());
 
     const auto error = registry.finalise();
 
-    if (! error.empty())
+    if (!error.empty())
     {
-        std::fprintf (stderr, "parameter registry is invalid: %s\n", error.c_str());
+        // Return value discarded: we return a failure code on the next line regardless, so a
+        // failed write to stderr leaves nothing to report it with.
+        (void)std::fprintf(stderr, "parameter registry is invalid: %s\n", error.c_str());
         return 1;
     }
 

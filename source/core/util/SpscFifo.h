@@ -21,22 +21,21 @@ namespace relic
     @tparam T  must be trivially copyable — this moves plain data, not ownership. To hand ownership
                across threads use ReleasePool, which is built on top of this.
 */
-template <typename T>
+template<typename T>
 class SpscFifo
 {
 public:
-
-    static_assert (std::is_trivially_copyable_v<T>,
-                   "SpscFifo<T> moves plain data; T must be trivially copyable. "
-                   "For ownership transfer use ReleasePool.");
+    static_assert(std::is_trivially_copyable_v<T>,
+                  "SpscFifo<T> moves plain data; T must be trivially copyable. "
+                  "For ownership transfer use ReleasePool.");
 
     /** Allocates storage for at least @p minCapacity items, rounded up to a power of two.
         One slot is reserved to distinguish full from empty, so usable capacity is
         roundUpToPowerOfTwo(minCapacity + 1) - 1.
     */
-    explicit SpscFifo (std::size_t minCapacity)
-        : storage (roundUpToPowerOfTwo (minCapacity + 1)),
-          mask (storage.size() - 1)
+    explicit SpscFifo(std::size_t minCapacity)
+        : storage(roundUpToPowerOfTwo(minCapacity + 1))
+        , mask(storage.size() - 1)
     {
     }
 
@@ -45,31 +44,31 @@ public:
         RT-safe. A full buffer is a design decision point, not an error: a telemetry FIFO should
         drop the frame, a command FIFO should retry on the next block.
     */
-    [[nodiscard]] bool push (const T& item) noexcept
+    [[nodiscard]] bool push(const T& item) noexcept
     {
-        const auto write = writeIndex.load (std::memory_order_relaxed);
+        const auto write = writeIndex.load(std::memory_order_relaxed);
         const auto next = (write + 1) & mask;
 
-        if (next == readIndex.load (std::memory_order_acquire))
+        if (next == readIndex.load(std::memory_order_acquire))
             return false; // full
 
         storage[write] = item;
-        writeIndex.store (next, std::memory_order_release);
+        writeIndex.store(next, std::memory_order_release);
         return true;
     }
 
     /** Copies one item out. Returns false if the buffer is empty, leaving @p item untouched.
         RT-safe.
     */
-    [[nodiscard]] bool pop (T& item) noexcept
+    [[nodiscard]] bool pop(T& item) noexcept
     {
-        const auto read = readIndex.load (std::memory_order_relaxed);
+        const auto read = readIndex.load(std::memory_order_relaxed);
 
-        if (read == writeIndex.load (std::memory_order_acquire))
+        if (read == writeIndex.load(std::memory_order_acquire))
             return false; // empty
 
         item = storage[read];
-        readIndex.store ((read + 1) & mask, std::memory_order_release);
+        readIndex.store((read + 1) & mask, std::memory_order_release);
         return true;
     }
 
@@ -78,34 +77,30 @@ public:
     */
     [[nodiscard]] std::size_t sizeApprox() const noexcept
     {
-        const auto write = writeIndex.load (std::memory_order_acquire);
-        const auto read = readIndex.load (std::memory_order_acquire);
+        const auto write = writeIndex.load(std::memory_order_acquire);
+        const auto read = readIndex.load(std::memory_order_acquire);
         return (write - read) & mask;
     }
 
     [[nodiscard]] bool emptyApprox() const noexcept
     {
-        return writeIndex.load (std::memory_order_acquire) == readIndex.load (std::memory_order_acquire);
+        return writeIndex.load(std::memory_order_acquire) == readIndex.load(std::memory_order_acquire);
     }
 
     /** Maximum number of items that can be held at once. */
-    [[nodiscard]] std::size_t capacity() const noexcept
-    {
-        return storage.size() - 1;
-    }
+    [[nodiscard]] std::size_t capacity() const noexcept { return storage.size() - 1; }
 
     /** Discards everything. NOT thread-safe: only call when neither thread is touching the FIFO,
         e.g. between prepare() and the first processBlock().
     */
     void reset() noexcept
     {
-        writeIndex.store (0, std::memory_order_relaxed);
-        readIndex.store (0, std::memory_order_relaxed);
+        writeIndex.store(0, std::memory_order_relaxed);
+        readIndex.store(0, std::memory_order_relaxed);
     }
 
 private:
-
-    static std::size_t roundUpToPowerOfTwo (std::size_t v) noexcept
+    static std::size_t roundUpToPowerOfTwo(std::size_t v) noexcept
     {
         std::size_t result = 2;
         while (result < v)
@@ -118,8 +113,8 @@ private:
 
     // Separate cache lines: without this the producer's store to writeIndex invalidates the
     // consumer's line holding readIndex on every push, which costs far more than the copy.
-    alignas (64) std::atomic<std::size_t> writeIndex { 0 };
-    alignas (64) std::atomic<std::size_t> readIndex { 0 };
+    alignas(64) std::atomic<std::size_t> writeIndex{ 0 };
+    alignas(64) std::atomic<std::size_t> readIndex{ 0 };
 };
 
 } // namespace relic

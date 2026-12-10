@@ -11,10 +11,10 @@ namespace relic
 
 enum class ParamType : std::uint8_t
 {
-    Float,   ///< continuous
-    Int,     ///< integer steps, shown as a number
-    Choice,  ///< integer steps, shown as a name from `choices`
-    Bool     ///< two steps, shown as Off/On
+    Float,  ///< continuous
+    Int,    ///< integer steps, shown as a number
+    Choice, ///< integer steps, shown as a name from `choices`
+    Bool    ///< two steps, shown as Off/On
 };
 
 enum class ParamUnit : std::uint8_t
@@ -53,21 +53,21 @@ enum class ModRate : std::uint8_t
 
 enum class SmoothMode : std::uint8_t
 {
-    None,                   ///< switches and choices: a jump is correct
-    Block,                  ///< one value per block; fine for anything not in the signal path
-    SampleLinear,           ///< per-sample linear ramp
-    SampleMultiplicative    ///< per-sample exponential ramp; right for gain and frequency
+    None,                ///< switches and choices: a jump is correct
+    Block,               ///< one value per block; fine for anything not in the signal path
+    SampleLinear,        ///< per-sample linear ramp
+    SampleMultiplicative ///< per-sample exponential ramp; right for gain and frequency
 };
 
 /** Formats a plain value as display text. Writes at most @p capacity bytes including the
     terminator and returns the number of characters written (excluding it). Must not allocate.
 */
-using FormatFn = int (*) (float plain, char* out, int capacity) noexcept;
+using FormatFn = int (*)(float plain, char* out, int capacity) noexcept;
 
 /** Parses display text back to a plain value. Returns false if the text is not a value.
     Must not allocate.
 */
-using ParseFn = bool (*) (const char* text, float& plainOut) noexcept;
+using ParseFn = bool (*)(const char* text, float& plainOut) noexcept;
 
 /** Everything the rest of the system needs to know about one parameter.
 
@@ -83,7 +83,7 @@ struct ParamSpec
     std::string_view id;
     std::string_view name;
 
-    ParamRange range {};
+    ParamRange range{};
     float defaultPlain = 0.0f;
 
     ParamType type = ParamType::Float;
@@ -111,22 +111,21 @@ struct ParamSpec
     int versionHint = 1;
 
     /** Display names for ParamType::Choice, in step order. Empty otherwise. */
-    std::span<const std::string_view> choices {};
+    // The {} is not redundant: without a default member initialiser, every designated-initialiser
+    // ParamSpec that omits `choices` trips -Wmissing-field-initializers, which is an error in CI.
+    // A default-constructed span is already empty, so clang-tidy is right about the value and
+    // wrong about the consequence.
+    // NOLINTNEXTLINE(readability-redundant-member-init)
+    std::span<const std::string_view> choices{};
 
     /** Optional overrides; when null the default formatter for `unit` is used. */
     FormatFn format = nullptr;
     ParseFn parse = nullptr;
 
-    [[nodiscard]] constexpr bool isDiscrete() const noexcept
-    {
-        return type != ParamType::Float;
-    }
+    [[nodiscard]] constexpr bool isDiscrete() const noexcept { return type != ParamType::Float; }
 
     /** Normalised default, which is what hosts actually ask for. */
-    [[nodiscard]] float defaultNormalised() const noexcept
-    {
-        return range.toNormalised (defaultPlain);
-    }
+    [[nodiscard]] float defaultNormalised() const noexcept { return range.toNormalised(defaultPlain); }
 };
 
 } // namespace relic

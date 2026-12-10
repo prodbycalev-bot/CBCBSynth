@@ -8,11 +8,11 @@ namespace relic
 namespace
 {
 
-constexpr std::array<std::string_view, 4> voiceModeChoices { "Poly", "Mono", "Legato", "Unison" };
+constexpr std::array<std::string_view, 4> kVoiceModeChoices{ "Poly", "Mono", "Legato", "Unison" };
 
-constexpr std::array<std::string_view, 7> modDivisorChoices { "1", "2", "4", "8", "16", "32", "64" };
+constexpr std::array<std::string_view, 7> kModDivisorChoices{ "1", "2", "4", "8", "16", "32", "64" };
 
-constexpr std::array<int, 7> modDivisorValues { 1, 2, 4, 8, 16, 32, 64 };
+constexpr std::array<int, 7> kModDivisorValues{ 1, 2, 4, 8, 16, 32, 64 };
 
 /** The Phase 1 global set.
 
@@ -20,13 +20,13 @@ constexpr std::array<int, 7> modDivisorValues { 1, 2, 4, 8, 16, 32, 64 };
     or effect. Voice-detail parameters (unison spread, glide, bend range) arrive with the voice
     system in Phase 3, and are added to the registry by that module rather than bolted on here.
 */
-const std::array<ParamSpec, 6> table {
-    ParamSpec {
+const std::array<ParamSpec, 6> table{
+    ParamSpec{
         .id = ids::kMasterGain,
         .name = "Master",
         // Linear in decibels, which is how the control should feel; the conversion to a gain
         // coefficient happens in the output stage.
-        .range = ParamRange::linear (-60.0f, 12.0f),
+        .range = ParamRange::linear(-60.0f, 12.0f),
         .defaultPlain = 0.0f,
         .type = ParamType::Float,
         .unit = ParamUnit::Decibels,
@@ -38,10 +38,10 @@ const std::array<ParamSpec, 6> table {
         .modScope = ModScope::Global,
         .modRate = ModRate::Audio,
     },
-    ParamSpec {
+    ParamSpec{
         .id = ids::kAge,
         .name = "Age",
-        .range = ParamRange::linear (0.0f, 100.0f),
+        .range = ParamRange::linear(0.0f, 100.0f),
         // 25% rather than 0: a brand-new unit with zero component tolerance sounds synthetic, and
         // the whole point of the model is that real hardware never had zero.
         .defaultPlain = 25.0f,
@@ -53,10 +53,10 @@ const std::array<ParamSpec, 6> table {
         .modScope = ModScope::Global,
         .modRate = ModRate::Control,
     },
-    ParamSpec {
+    ParamSpec{
         .id = ids::kUnitSeed,
         .name = "Unit",
-        .range = ParamRange::integral (0, 255),
+        .range = ParamRange::integral(0, 255),
         .defaultPlain = 0.0f,
         .type = ParamType::Int,
         .unit = ParamUnit::None,
@@ -69,11 +69,11 @@ const std::array<ParamSpec, 6> table {
         // across values is meaningless rather than musical. It is a patch setting, not a control.
         .automatable = false,
     },
-    ParamSpec {
+    ParamSpec{
         .id = ids::kVoiceMode,
         .name = "Voice Mode",
-        .range = ParamRange::integral (0, 3),
-        .defaultPlain = static_cast<float> (VoiceMode::Poly),
+        .range = ParamRange::integral(0, 3),
+        .defaultPlain = static_cast<float>(VoiceMode::Poly),
         .type = ParamType::Choice,
         .unit = ParamUnit::None,
         .smoothing = SmoothMode::None,
@@ -82,12 +82,12 @@ const std::array<ParamSpec, 6> table {
         .modScope = ModScope::Global,
         .modRate = ModRate::Control,
         .automatable = true,
-        .choices = std::span<const std::string_view> { voiceModeChoices },
+        .choices = std::span<const std::string_view>{ kVoiceModeChoices },
     },
-    ParamSpec {
+    ParamSpec{
         .id = ids::kExtendedVoices,
         .name = "Extended Voices",
-        .range = ParamRange::integral (0, 1),
+        .range = ParamRange::integral(0, 1),
         .defaultPlain = 0.0f,
         .type = ParamType::Bool,
         .unit = ParamUnit::None,
@@ -97,10 +97,10 @@ const std::array<ParamSpec, 6> table {
         .modScope = ModScope::Global,
         .modRate = ModRate::Control,
     },
-    ParamSpec {
+    ParamSpec{
         .id = ids::kModDivisor,
         .name = "Mod Rate",
-        .range = ParamRange::integral (0, 6),
+        .range = ParamRange::integral(0, 6),
         .defaultPlain = 5.0f, // index 5 == 32 samples
         .type = ParamType::Choice,
         .unit = ParamUnit::None,
@@ -110,18 +110,18 @@ const std::array<ParamSpec, 6> table {
         .modScope = ModScope::Global,
         .modRate = ModRate::Control,
         .automatable = false, // changing it recompiles the modulation plan
-        .choices = std::span<const std::string_view> { modDivisorChoices },
+        .choices = std::span<const std::string_view>{ kModDivisorChoices },
     },
 };
 
 } // namespace
 
-int modDivisorForChoice (int choiceIndex) noexcept
+int modDivisorForChoice(int choiceIndex) noexcept
 {
-    if (choiceIndex < 0 || choiceIndex >= static_cast<int> (modDivisorValues.size()))
+    if (choiceIndex < 0 || choiceIndex >= static_cast<int>(kModDivisorValues.size()))
         return 32; // the default divisor, so a bad index degrades to correct behaviour
 
-    return modDivisorValues[static_cast<std::size_t> (choiceIndex)];
+    return kModDivisorValues[static_cast<std::size_t>(choiceIndex)];
 }
 
 std::span<const ParamSpec> globalParams() noexcept

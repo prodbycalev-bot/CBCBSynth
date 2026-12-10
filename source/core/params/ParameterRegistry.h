@@ -29,25 +29,24 @@ namespace relic
 class ParameterRegistry
 {
 public:
-
     ParameterRegistry() = default;
 
     // Neither copyable nor movable, and not by accident: the audio thread reads this object in
     // place, and valuePointer() hands out pointers into it that the host parameter adapter keeps.
     // Moving one while a processBlock is in flight would be a race, so the type simply does not
     // allow it. Build it where it will live.
-    ParameterRegistry (const ParameterRegistry&) = delete;
-    ParameterRegistry& operator= (const ParameterRegistry&) = delete;
-    ParameterRegistry (ParameterRegistry&&) = delete;
-    ParameterRegistry& operator= (ParameterRegistry&&) = delete;
+    ParameterRegistry(const ParameterRegistry&) = delete;
+    ParameterRegistry& operator=(const ParameterRegistry&) = delete;
+    ParameterRegistry(ParameterRegistry&&) = delete;
+    ParameterRegistry& operator=(ParameterRegistry&&) = delete;
 
     // ---------------------------------------------------------------------------------------- build
 
     /** Appends a block of specs. Message thread, before finalise(). */
-    void add (std::span<const ParamSpec> specs);
+    void add(std::span<const ParamSpec> specs);
 
     /** Appends one spec. */
-    void add (const ParamSpec& spec);
+    void add(const ParamSpec& spec);
 
     /** Freezes the layout, builds the id lookup and applies defaults.
 
@@ -58,19 +57,13 @@ public:
     */
     [[nodiscard]] std::string finalise();
 
-    [[nodiscard]] bool isFinalised() const noexcept
-    {
-        return finalised;
-    }
+    [[nodiscard]] bool isFinalised() const noexcept { return finalised; }
 
     // ----------------------------------------------------------------------------------- inspection
 
-    [[nodiscard]] int size() const noexcept
-    {
-        return static_cast<int> (specList.size());
-    }
+    [[nodiscard]] int size() const noexcept { return static_cast<int>(specList.size()); }
 
-    [[nodiscard]] const ParamSpec& spec (int index) const noexcept;
+    [[nodiscard]] const ParamSpec& spec(int index) const noexcept;
 
     [[nodiscard]] std::span<const ParamSpec> specs() const noexcept
     {
@@ -78,25 +71,25 @@ public:
     }
 
     /** Index of @p id, or -1 if there is no such parameter. Binary search, no allocation. */
-    [[nodiscard]] int indexOf (std::string_view id) const noexcept;
+    [[nodiscard]] int indexOf(std::string_view id) const noexcept;
 
     // ---------------------------------------------------------------------------------------- values
 
     /** Current normalised (0–1) value. RT-safe. */
-    [[nodiscard]] float normalised (int index) const noexcept;
+    [[nodiscard]] float normalised(int index) const noexcept;
 
     /** Sets the normalised value, clamped to 0–1. RT-safe. */
-    void setNormalised (int index, float value) noexcept;
+    void setNormalised(int index, float value) noexcept;
 
     /** Current value in plain units. RT-safe. */
-    [[nodiscard]] float plain (int index) const noexcept;
+    [[nodiscard]] float plain(int index) const noexcept;
 
     /** Sets from a plain value, snapped and clamped to the parameter's range. RT-safe. */
-    void setPlain (int index, float value) noexcept;
+    void setPlain(int index, float value) noexcept;
 
     /** Direct access to the atomic backing an index, for the host parameter adapter to share.
         Valid until the registry is destroyed. */
-    [[nodiscard]] std::atomic<float>* valuePointer (int index) noexcept;
+    [[nodiscard]] std::atomic<float>* valuePointer(int index) noexcept;
 
     void resetToDefaults() noexcept;
 
@@ -111,7 +104,6 @@ public:
     [[nodiscard]] std::string toManifestJson() const;
 
 private:
-
     struct IdEntry
     {
         std::string_view id;

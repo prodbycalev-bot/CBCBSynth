@@ -101,7 +101,7 @@ juce::String HostParameter::getText(float normalisedValue, int maximumStringLeng
     formatValue(
         paramSpec, paramSpec.range.fromNormalised(normalisedValue), buffer, static_cast<int>(sizeof(buffer)));
 
-    juce::String text{ buffer };
+    const juce::String text{ buffer };
 
     return maximumStringLength > 0 ? text.substring(0, maximumStringLength) : text;
 }
