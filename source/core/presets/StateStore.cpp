@@ -1,4 +1,4 @@
-#include "StateStore.h"
+#include "core/presets/StateStore.h"
 
 #include "core/params/Migrations.h"
 
@@ -152,15 +152,24 @@ void StateStore::writeToBlock(const juce::String& json, juce::MemoryBlock& desti
 {
     destination.reset();
 
-    juce::MemoryOutputStream header{ destination, false };
-    header.write(kMagic, 4);
-    header.writeInt(kWrapperVersion);
-    header.flush();
+    // The header stream must be destroyed before the payload stream is created. A
+    // MemoryOutputStream resizes the block to its own write position when it flushes, and it
+    // flushes on destruction — so a header stream still in scope would, on leaving this function,
+    // destruct after the payload stream and truncate the block back to these 8 bytes. That lost
+    // the entire payload while still producing a blob with a valid magic word, so it read back as
+    // empty rather than as corrupt.
+    {
+        juce::MemoryOutputStream header{ destination, false };
+        header.write(kMagic, 4);
+        header.writeInt(kWrapperVersion);
+    }
 
     juce::MemoryOutputStream compressed{ destination, true };
     juce::GZIPCompressorOutputStream deflate{ compressed, 9 };
-    const auto utf8 = json.toRawUTF8();
-    deflate.write(utf8, std::strlen(utf8));
+
+    // getNumBytesAsUTF8 rather than strlen: it is the length JUCE already knows, and it does not
+    // stop at an embedded null.
+    deflate.write(json.toRawUTF8(), json.getNumBytesAsUTF8());
     deflate.flush();
 }
 

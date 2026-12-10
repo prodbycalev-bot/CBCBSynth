@@ -149,24 +149,24 @@ TEST_CASE ("ParamRange handles a degenerate range without dividing by zero", "[p
 
 TEST_CASE ("formatValue renders units the way a readout should", "[params][format]")
 {
-    const auto& master = globalSpec (ids::masterGain);
+    const auto& master = globalSpec (ids::kMasterGain);
     CHECK (formatted (master, 0.0f) == "+0.0 dB");
     CHECK (formatted (master, -6.5f) == "-6.5 dB");
     CHECK (formatted (master, -60.0f) == "-inf dB"); // bottom of the range means silence
 
-    const auto& age = globalSpec (ids::age);
+    const auto& age = globalSpec (ids::kAge);
     CHECK (formatted (age, 25.0f) == "25.0 %");
 
-    const auto& mode = globalSpec (ids::voiceMode);
+    const auto& mode = globalSpec (ids::kVoiceMode);
     CHECK (formatted (mode, 0.0f) == "Poly");
     CHECK (formatted (mode, 3.0f) == "Unison");
     CHECK (formatted (mode, 99.0f) == "99"); // out of range: show the number, never the wrong name
 
-    const auto& extended = globalSpec (ids::extendedVoices);
+    const auto& extended = globalSpec (ids::kExtendedVoices);
     CHECK (formatted (extended, 0.0f) == "Off");
     CHECK (formatted (extended, 1.0f) == "On");
 
-    const auto& unit = globalSpec (ids::unitSeed);
+    const auto& unit = globalSpec (ids::kUnitSeed);
     CHECK (formatted (unit, 7.0f) == "7");
 }
 
@@ -196,7 +196,7 @@ TEST_CASE ("formatValue switches to kHz and seconds where it reads better", "[pa
 
 TEST_CASE ("formatValue respects a tiny buffer and always terminates", "[params][format]")
 {
-    const auto& master = globalSpec (ids::masterGain);
+    const auto& master = globalSpec (ids::kMasterGain);
 
     char small[4] {};
     const auto written = formatValue (master, -6.5f, small, 4);
@@ -212,7 +212,7 @@ TEST_CASE ("formatValue respects a tiny buffer and always terminates", "[params]
 
 TEST_CASE ("parseValue is the inverse of formatValue for typed-in values", "[params][format]")
 {
-    const auto& master = globalSpec (ids::masterGain);
+    const auto& master = globalSpec (ids::kMasterGain);
     float value = 999.0f;
 
     CHECK (parseValue (master, "-6.5", value));
@@ -263,7 +263,7 @@ TEST_CASE ("parseValue understands kHz and seconds", "[params][format]")
 
 TEST_CASE ("parseValue accepts choice and bool names as well as indices", "[params][format]")
 {
-    const auto& mode = globalSpec (ids::voiceMode);
+    const auto& mode = globalSpec (ids::kVoiceMode);
     float value = -1.0f;
 
     CHECK (parseValue (mode, "Legato", value));
@@ -275,7 +275,7 @@ TEST_CASE ("parseValue accepts choice and bool names as well as indices", "[para
     CHECK (parseValue (mode, "1", value)); // index also works
     CHECK (value == Approx (1.0f));
 
-    const auto& extended = globalSpec (ids::extendedVoices);
+    const auto& extended = globalSpec (ids::kExtendedVoices);
     CHECK (parseValue (extended, "On", value));
     CHECK (value == Approx (1.0f));
     CHECK (parseValue (extended, "off", value));
@@ -312,15 +312,15 @@ TEST_CASE ("ParameterRegistry starts at the specified defaults", "[params][regis
     GlobalRegistry fixture;
     auto& registry = fixture.registry;
 
-    CHECK (registry.plain (registry.indexOf (ids::masterGain)) == Approx (0.0f));
-    CHECK (registry.plain (registry.indexOf (ids::age)) == Approx (25.0f));
-    CHECK (registry.plain (registry.indexOf (ids::unitSeed)) == Approx (0.0f));
-    CHECK (registry.plain (registry.indexOf (ids::voiceMode)) == Approx (0.0f));
-    CHECK (registry.plain (registry.indexOf (ids::extendedVoices)) == Approx (0.0f));
+    CHECK (registry.plain (registry.indexOf (ids::kMasterGain)) == Approx (0.0f));
+    CHECK (registry.plain (registry.indexOf (ids::kAge)) == Approx (25.0f));
+    CHECK (registry.plain (registry.indexOf (ids::kUnitSeed)) == Approx (0.0f));
+    CHECK (registry.plain (registry.indexOf (ids::kVoiceMode)) == Approx (0.0f));
+    CHECK (registry.plain (registry.indexOf (ids::kExtendedVoices)) == Approx (0.0f));
 
     // modDivisor default is choice index 5, which must mean 32 samples.
     const auto divisorChoice = static_cast<int> (
-        std::lround (registry.plain (registry.indexOf (ids::modDivisor))));
+        std::lround (registry.plain (registry.indexOf (ids::kModDivisor))));
     CHECK (divisorChoice == 5);
     CHECK (modDivisorForChoice (divisorChoice) == 32);
 }
@@ -329,7 +329,7 @@ TEST_CASE ("ParameterRegistry round-trips plain and normalised values", "[params
 {
     GlobalRegistry fixture;
     auto& registry = fixture.registry;
-    const auto master = registry.indexOf (ids::masterGain);
+    const auto master = registry.indexOf (ids::kMasterGain);
 
     registry.setPlain (master, -12.0f);
     CHECK (registry.plain (master) == Approx (-12.0f));
@@ -351,7 +351,7 @@ TEST_CASE ("ParameterRegistry value pointers alias the stored atomics", "[params
 {
     GlobalRegistry fixture;
     auto& registry = fixture.registry;
-    const auto age = registry.indexOf (ids::age);
+    const auto age = registry.indexOf (ids::kAge);
 
     auto* pointer = registry.valuePointer (age);
     REQUIRE (pointer != nullptr);
@@ -476,8 +476,8 @@ TEST_CASE ("ParameterRegistry value access does not allocate", "[params][registr
 
     GlobalRegistry fixture;
     auto& registry = fixture.registry;
-    const auto master = registry.indexOf (ids::masterGain);
-    const auto age = registry.indexOf (ids::age);
+    const auto master = registry.indexOf (ids::kMasterGain);
+    const auto age = registry.indexOf (ids::kAge);
 
     const auto previousAbort = RtGuard::abortsOnViolation();
     RtGuard::setAbortOnViolation (false);
@@ -699,9 +699,9 @@ TEST_CASE ("ParamFrame tracks only the parameters it was given", "[params][frame
 {
     GlobalRegistry fixture;
     auto& registry = fixture.registry;
-    const auto master = registry.indexOf (ids::masterGain);
-    const auto age = registry.indexOf (ids::age);
-    const auto unitSeed = registry.indexOf (ids::unitSeed);
+    const auto master = registry.indexOf (ids::kMasterGain);
+    const auto age = registry.indexOf (ids::kAge);
+    const auto unitSeed = registry.indexOf (ids::kUnitSeed);
 
     const std::array<int, 2> tracked { master, age };
 
@@ -722,7 +722,7 @@ TEST_CASE ("ParamFrame starts snapped to current values, not to zero", "[params]
 {
     GlobalRegistry fixture;
     auto& registry = fixture.registry;
-    const auto age = registry.indexOf (ids::age);
+    const auto age = registry.indexOf (ids::kAge);
     registry.setPlain (age, 80.0f);
 
     const std::array<int, 1> tracked { age };
@@ -738,7 +738,7 @@ TEST_CASE ("ParamFrame snapshotTargets picks up host changes and smooths them", 
 {
     GlobalRegistry fixture;
     auto& registry = fixture.registry;
-    const auto master = registry.indexOf (ids::masterGain);
+    const auto master = registry.indexOf (ids::kMasterGain);
 
     const std::array<int, 1> tracked { master };
     ParamFrame frame;
@@ -765,7 +765,7 @@ TEST_CASE ("ParamFrame snapAll bypasses smoothing for a preset load", "[params][
 {
     GlobalRegistry fixture;
     auto& registry = fixture.registry;
-    const auto master = registry.indexOf (ids::masterGain);
+    const auto master = registry.indexOf (ids::kMasterGain);
 
     const std::array<int, 1> tracked { master };
     ParamFrame frame;

@@ -16,12 +16,12 @@ namespace relic
 namespace ids
 {
 
-inline constexpr std::string_view masterGain = "global.master";
-inline constexpr std::string_view age = "global.age";
-inline constexpr std::string_view unitSeed = "global.unit";
-inline constexpr std::string_view voiceMode = "global.voiceMode";
-inline constexpr std::string_view extendedVoices = "global.extendedVoices";
-inline constexpr std::string_view modDivisor = "global.modDivisor";
+inline constexpr std::string_view kMasterGain = "global.master";
+inline constexpr std::string_view kAge = "global.age";
+inline constexpr std::string_view kUnitSeed = "global.unit";
+inline constexpr std::string_view kVoiceMode = "global.voiceMode";
+inline constexpr std::string_view kExtendedVoices = "global.extendedVoices";
+inline constexpr std::string_view kModDivisor = "global.modDivisor";
 
 } // namespace ids
 

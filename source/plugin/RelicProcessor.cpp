@@ -2,7 +2,7 @@
 
 #include "HostParameter.h"
 #include "RelicEditor.h"
-#include "StateStore.h"
+#include "core/presets/StateStore.h"
 
 #include <relic/RelicConfig.h>
 
@@ -62,7 +62,7 @@ void RelicProcessor::prepareToPlay(double sampleRate, int maximumExpectedSamples
     // Only the parameters the output stage actually uses. The frame exists so that the eventual
     // ~1500-parameter union (ADR-002) costs nothing per block.
     std::vector<int> tracked;
-    const auto masterIndex = registry.indexOf(ids::masterGain);
+    const auto masterIndex = registry.indexOf(ids::kMasterGain);
 
     if (masterIndex >= 0)
         tracked.push_back(masterIndex);

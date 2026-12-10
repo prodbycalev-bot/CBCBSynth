@@ -22,7 +22,7 @@ constexpr std::array<int, 7> modDivisorValues { 1, 2, 4, 8, 16, 32, 64 };
 */
 const std::array<ParamSpec, 6> table {
     ParamSpec {
-        .id = ids::masterGain,
+        .id = ids::kMasterGain,
         .name = "Master",
         // Linear in decibels, which is how the control should feel; the conversion to a gain
         // coefficient happens in the output stage.
@@ -39,7 +39,7 @@ const std::array<ParamSpec, 6> table {
         .modRate = ModRate::Audio,
     },
     ParamSpec {
-        .id = ids::age,
+        .id = ids::kAge,
         .name = "Age",
         .range = ParamRange::linear (0.0f, 100.0f),
         // 25% rather than 0: a brand-new unit with zero component tolerance sounds synthetic, and
@@ -54,7 +54,7 @@ const std::array<ParamSpec, 6> table {
         .modRate = ModRate::Control,
     },
     ParamSpec {
-        .id = ids::unitSeed,
+        .id = ids::kUnitSeed,
         .name = "Unit",
         .range = ParamRange::integral (0, 255),
         .defaultPlain = 0.0f,
@@ -70,7 +70,7 @@ const std::array<ParamSpec, 6> table {
         .automatable = false,
     },
     ParamSpec {
-        .id = ids::voiceMode,
+        .id = ids::kVoiceMode,
         .name = "Voice Mode",
         .range = ParamRange::integral (0, 3),
         .defaultPlain = static_cast<float> (VoiceMode::Poly),
@@ -85,7 +85,7 @@ const std::array<ParamSpec, 6> table {
         .choices = std::span<const std::string_view> { voiceModeChoices },
     },
     ParamSpec {
-        .id = ids::extendedVoices,
+        .id = ids::kExtendedVoices,
         .name = "Extended Voices",
         .range = ParamRange::integral (0, 1),
         .defaultPlain = 0.0f,
@@ -98,7 +98,7 @@ const std::array<ParamSpec, 6> table {
         .modRate = ModRate::Control,
     },
     ParamSpec {
-        .id = ids::modDivisor,
+        .id = ids::kModDivisor,
         .name = "Mod Rate",
         .range = ParamRange::integral (0, 6),
         .defaultPlain = 5.0f, // index 5 == 32 samples

@@ -13,3 +13,11 @@ relic_add_test(relic_param_tests
         relic_params
     LABELS
         "params;rt-safety")
+
+relic_add_test(relic_state_tests
+    SOURCES
+        StateTests.cpp
+    DEPS
+        relic_presets
+    LABELS
+        "state;regression")

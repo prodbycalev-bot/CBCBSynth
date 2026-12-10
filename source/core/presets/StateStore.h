@@ -9,23 +9,6 @@
 namespace relic
 {
 
-/** Serialises and restores plugin state.
- *
- *  Format, per ADR-011: a JSON document carrying a schema version and the parameters whose values
- *  differ from their defaults. Only non-default values are stored, which keeps a session file small
- *  and makes a diff between two states readable.
- *
- *  Restoring runs the value set through the migration chain first, so a state written by an older
- *  build is brought up to the current schema before anything is applied, and a state from a newer
- *  build is refused rather than applied piecemeal.
- *
- *  Unknown ids are reported but not fatal: a project saved with a build that had more engines
- *  should still open, minus the parameters this build does not have.
- *
- *  TODO(phase-7): the parameter-to-JSON encoding here becomes the shared serializer in
- *  core/presets, so preset files and host state go through one code path as ADR-011 requires.
- *  Tracked as RELIC-002 in docs/ROADMAP.md.
- */
 /** Options for StateStore::save.
 
     At namespace scope rather than nested in StateStore: a default argument on a member function
@@ -54,6 +37,22 @@ struct StateLoadResult
     juce::String error;
 };
 
+/** Serialises and restores plugin state.
+ *
+ *  Format, per ADR-011: a JSON document carrying a schema version and the parameters whose values
+ *  differ from their defaults. Only non-default values are stored, which keeps a session file small
+ *  and makes a diff between two states readable.
+ *
+ *  Restoring runs the value set through the migration chain first, so a state written by an older
+ *  build is brought up to the current schema before anything is applied, and a state from a newer
+ *  build is refused rather than applied piecemeal.
+ *
+ *  Unknown ids are reported but not fatal: a project saved with a build that had more engines
+ *  should still open, minus the parameters this build does not have.
+ *
+ *  This is the one serializer ADR-011 calls for: host state is this JSON compacted and deflated,
+ *  and Phase 7's preset files will be the same JSON plus a metadata block.
+ */
 class StateStore
 {
 public:

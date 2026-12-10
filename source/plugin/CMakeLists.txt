@@ -40,8 +40,7 @@ target_sources(Relic
     PRIVATE
         HostParameter.cpp
         RelicEditor.cpp
-        RelicProcessor.cpp
-        StateStore.cpp)
+        RelicProcessor.cpp)
 
 target_include_directories(Relic PRIVATE "${RELIC_SOURCE_ROOT}")
 
@@ -61,6 +60,7 @@ target_compile_definitions(Relic
 target_link_libraries(Relic
     PRIVATE
         relic_params
+        relic_presets
         relic_util
         juce::juce_audio_processors
         # Headless parameter support, split out of juce_audio_processors in JUCE 8.0.11.

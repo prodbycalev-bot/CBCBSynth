@@ -67,6 +67,7 @@ target_include_directories(relic_config INTERFACE "${CMAKE_CURRENT_BINARY_DIR}/g
 # ---------------------------------------------------------------------------------------------
 add_subdirectory(source/core/util)
 add_subdirectory(source/core/params)
+add_subdirectory(source/core/presets)
 add_subdirectory(source/plugin)
 
 # TODO(phase-2): source/core/dsp
