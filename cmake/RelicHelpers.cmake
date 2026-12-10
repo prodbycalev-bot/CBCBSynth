@@ -5,25 +5,43 @@ include_guard(GLOBAL)
 
 # Warning policy. -Werror is CI-only: a warning should stop a release build, not block local
 # iteration on an unrelated file.
+#
 # Pass TESTING for test targets: they omit -Wfloat-equal, because Catch2's expression decomposer
 # compares with == internally and exact comparison is frequently the assertion we actually want.
+#
+# Pass JUCE_SOURCES for a target that compiles JUCE's own module .cpp files. JUCE modules propagate
+# their sources into the consuming target via INTERFACE_SOURCES, so JUCE's code is compiled with our
+# flags, and marking the module targets SYSTEM does not help: SYSTEM governs how headers are
+# treated, not sources we are told to compile. JUCE is not warning-clean under the conversion and
+# shadowing checks (juce_graphics, juce_gui_basics and the X11 backend all trip -Wconversion), so
+# those four checks are dropped for such a target. Everything we write ourselves lives in a
+# relic_* static library that keeps the full set; this concession applies only to the thin plugin
+# shell that must host JUCE's translation units. The alternative — patching vendored sources or
+# per-file property surgery on paths JUCE may rename between versions — buys nothing and breaks on
+# the next bump.
 function(relic_set_warnings target)
-    cmake_parse_arguments(WARN "TESTING" "" "" ${ARGN})
+    cmake_parse_arguments(WARN "TESTING;JUCE_SOURCES" "" "" ${ARGN})
 
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 $<$<BOOL:${RELIC_WERROR}>:/WX>)
     else()
+        # -Wnon-virtual-dtor and -Woverloaded-virtual are C++-only; JUCE's Linux targets compile a
+        # little C, and cc1 warns about the flag itself unless it is language-gated.
         target_compile_options(${target} PRIVATE
             -Wall -Wextra -Wpedantic
-            -Wshadow                 # shadowed locals hide bugs in long DSP functions
-            -Wconversion             # silent narrowing in sample-type maths
-            -Wsign-conversion
-            -Wnon-virtual-dtor
-            -Woverloaded-virtual
+            $<$<COMPILE_LANGUAGE:CXX>:-Wnon-virtual-dtor>
+            $<$<COMPILE_LANGUAGE:CXX>:-Woverloaded-virtual>
             $<$<BOOL:${RELIC_WERROR}>:-Werror>
         )
 
-        if(NOT WARN_TESTING)
+        if(NOT WARN_JUCE_SOURCES)
+            target_compile_options(${target} PRIVATE
+                -Wshadow             # shadowed locals hide bugs in long DSP functions
+                -Wconversion         # silent narrowing in sample-type maths
+                -Wsign-conversion)
+        endif()
+
+        if(NOT WARN_TESTING AND NOT WARN_JUCE_SOURCES)
             target_compile_options(${target} PRIVATE
                 -Wfloat-equal)       # == on floats is nearly always wrong in DSP
         endif()

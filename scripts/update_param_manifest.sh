@@ -11,9 +11,13 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 preset="${1:-dev-debug}"
 tool="$repo_root/build/$preset/tools/relic_param_manifest"
 
+# Always rebuild. Generating the manifest from a stale binary writes a snapshot that does not match
+# the source tree, which is exactly the drift this file exists to catch.
+cmake --build --preset "$preset" --target relic_param_manifest >/dev/null
+
 if [[ ! -x "$tool" ]]; then
-    echo "Building the manifest tool with preset '$preset'..." >&2
-    cmake --build --preset "$preset" --target relic_param_manifest
+    echo "error: $tool was not produced by the build" >&2
+    exit 1
 fi
 
 output="$repo_root/resources/param_manifest.json"

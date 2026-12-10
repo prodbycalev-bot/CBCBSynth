@@ -67,7 +67,7 @@ target_include_directories(relic_config INTERFACE "${CMAKE_CURRENT_BINARY_DIR}/g
 # ---------------------------------------------------------------------------------------------
 add_subdirectory(source/core/util)
 add_subdirectory(source/core/params)
-# TODO(phase-1): source/plugin — AudioProcessor shell (roadmap 1c)
+add_subdirectory(source/plugin)
 
 # TODO(phase-2): source/core/dsp
 # TODO(phase-3): source/core/modulation, source/core/voice

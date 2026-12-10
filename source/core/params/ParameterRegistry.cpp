@@ -92,6 +92,9 @@ std::string ParameterRegistry::finalise()
             return std::string { spec.id } + ": default " + manifestNumber (spec.defaultPlain)
                  + " is outside its range or off its interval";
 
+        if (spec.versionHint < 1)
+            return std::string { spec.id } + ": versionHint must be at least 1";
+
         if (spec.type == ParamType::Choice && spec.choices.empty())
             return std::string { spec.id } + ": Choice parameter has no choices";
 
@@ -228,6 +231,8 @@ std::string ParameterRegistry::toManifestJson() const
         json += s.automatable ? "true" : "false";
         json += ", \"modDestination\": ";
         json += s.isModDestination ? "true" : "false";
+        json += ", \"versionHint\": ";
+        json += std::to_string (s.versionHint);
         json += " }";
 
         if (i + 1 < sortedIds.size())

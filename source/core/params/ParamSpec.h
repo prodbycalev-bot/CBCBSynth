@@ -99,6 +99,17 @@ struct ParamSpec
     /** False for parameters the host should not expose as automation lanes. */
     bool automatable = true;
 
+    /** The product version this parameter was introduced in, as a single integer (1 for
+        everything in the first release).
+
+        VST3 requires that a plugin which adds parameters in a later version does not disturb the
+        ones an older project already automated. JUCE carries this through
+        `juce::ParameterID`'s version hint. It is recorded here rather than in the plugin layer
+        because it is part of the same host contract as the id itself: append-only, and never
+        changed for an existing parameter.
+    */
+    int versionHint = 1;
+
     /** Display names for ParamType::Choice, in step order. Empty otherwise. */
     std::span<const std::string_view> choices {};
 

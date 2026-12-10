@@ -14,7 +14,12 @@ set(RELIC_JUCE_VERSION    "8.0.18-security") # 677fe4132796 — 8.0.18; includes
                                              # invalid VST3/AU/LV2 host input (relevant to pluginval)
 set(RELIC_CATCH2_VERSION  "v3.16.1")         # unit test framework
 set(RELIC_XSIMD_VERSION   "14.3.0")          # voice-parallel SIMD (ADR-008)
-set(RELIC_CLAP_EXT_VERSION "0.26.0")         # clap-juce-extensions
+# clap-juce-extensions is pinned by commit, not tag, and this is deliberate. Its newest tag
+# (0.26.0) includes <juce_audio_processors/format_types/juce_LegacyAudioParameter.cpp>, a file JUCE
+# removed when 8.0.11 split the headless parameter code into the juce_audio_processors_headless
+# module. Against our pinned JUCE that tag is a hard compile error. main carries the version guard
+# (JUCE_VERSION >= 0x08000B) that picks the right header, so main is what builds.
+set(RELIC_CLAP_EXT_SHA "6da5b6dc5b3c342c99409410c2251c3f95a0b761") # main, 2026-12-10
 
 # GUI tooling — Phase 5 only, so not fetched by default (keeps first-configure time down).
 # melatonin_inspector has no release tags upstream, so it is pinned by commit SHA.
@@ -35,6 +40,32 @@ CPMAddPackage(
         "JUCE_BUILD_EXTRAS OFF"
 )
 
+# Our warning policy is strict (-Wconversion, -Wshadow, -Wfloat-equal) and CI adds -Werror. JUCE's
+# own headers do not compile warning-free under it, and they are not ours to fix, so mark every JUCE
+# module target SYSTEM: warnings raised inside its headers are suppressed while our own code is
+# still held to the full set.
+set(RELIC_JUCE_MODULES
+    juce_core
+    juce_events
+    juce_data_structures
+    juce_graphics
+    juce_gui_basics
+    juce_gui_extra
+    juce_audio_basics
+    juce_audio_devices
+    juce_audio_formats
+    juce_audio_processors
+    juce_audio_plugin_client
+    juce_audio_utils
+    juce_dsp
+    juce_opengl)
+
+foreach(relic_juce_target IN LISTS RELIC_JUCE_MODULES)
+    if(TARGET ${relic_juce_target})
+        set_target_properties(${relic_juce_target} PROPERTIES SYSTEM TRUE)
+    endif()
+endforeach()
+
 # ---------------------------------------------------------------------------------------------
 # xsimd — header only
 # ---------------------------------------------------------------------------------------------
@@ -54,8 +85,8 @@ if(RELIC_BUILD_CLAP)
     CPMAddPackage(
         NAME clap-juce-extensions
         GIT_REPOSITORY https://github.com/free-audio/clap-juce-extensions.git
-        GIT_TAG ${RELIC_CLAP_EXT_VERSION}
-        GIT_SHALLOW TRUE
+        GIT_TAG ${RELIC_CLAP_EXT_SHA}
+        # GIT_SHALLOW cannot fetch an arbitrary commit, only a ref tip.
     )
 endif()
 

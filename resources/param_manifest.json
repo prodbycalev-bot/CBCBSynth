@@ -2,11 +2,11 @@
   "manifestVersion": 1,
   "parameterCount": 6,
   "parameters": [
-    { "id": "global.age", "type": "float", "unit": "percent", "min": 0.000000, "max": 100.000000, "skew": 1.000000, "interval": 0.000000, "default": 25.000000, "steps": 0, "automatable": true, "modDestination": true },
-    { "id": "global.extendedVoices", "type": "bool", "unit": "none", "min": 0.000000, "max": 1.000000, "skew": 1.000000, "interval": 1.000000, "default": 0.000000, "steps": 2, "automatable": true, "modDestination": false },
-    { "id": "global.master", "type": "float", "unit": "decibels", "min": -60.000000, "max": 12.000000, "skew": 1.000000, "interval": 0.000000, "default": 0.000000, "steps": 0, "automatable": true, "modDestination": true },
-    { "id": "global.modDivisor", "type": "choice", "unit": "none", "min": 0.000000, "max": 6.000000, "skew": 1.000000, "interval": 1.000000, "default": 5.000000, "steps": 7, "automatable": false, "modDestination": false },
-    { "id": "global.unit", "type": "int", "unit": "none", "min": 0.000000, "max": 255.000000, "skew": 1.000000, "interval": 1.000000, "default": 0.000000, "steps": 256, "automatable": false, "modDestination": false },
-    { "id": "global.voiceMode", "type": "choice", "unit": "none", "min": 0.000000, "max": 3.000000, "skew": 1.000000, "interval": 1.000000, "default": 0.000000, "steps": 4, "automatable": true, "modDestination": false }
+    { "id": "global.age", "type": "float", "unit": "percent", "min": 0.000000, "max": 100.000000, "skew": 1.000000, "interval": 0.000000, "default": 25.000000, "steps": 0, "automatable": true, "modDestination": true, "versionHint": 1 },
+    { "id": "global.extendedVoices", "type": "bool", "unit": "none", "min": 0.000000, "max": 1.000000, "skew": 1.000000, "interval": 1.000000, "default": 0.000000, "steps": 2, "automatable": true, "modDestination": false, "versionHint": 1 },
+    { "id": "global.master", "type": "float", "unit": "decibels", "min": -60.000000, "max": 12.000000, "skew": 1.000000, "interval": 0.000000, "default": 0.000000, "steps": 0, "automatable": true, "modDestination": true, "versionHint": 1 },
+    { "id": "global.modDivisor", "type": "choice", "unit": "none", "min": 0.000000, "max": 6.000000, "skew": 1.000000, "interval": 1.000000, "default": 5.000000, "steps": 7, "automatable": false, "modDestination": false, "versionHint": 1 },
+    { "id": "global.unit", "type": "int", "unit": "none", "min": 0.000000, "max": 255.000000, "skew": 1.000000, "interval": 1.000000, "default": 0.000000, "steps": 256, "automatable": false, "modDestination": false, "versionHint": 1 },
+    { "id": "global.voiceMode", "type": "choice", "unit": "none", "min": 0.000000, "max": 3.000000, "skew": 1.000000, "interval": 1.000000, "default": 0.000000, "steps": 4, "automatable": true, "modDestination": false, "versionHint": 1 }
   ]
 }

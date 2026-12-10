@@ -385,3 +385,40 @@ checkable (`resources/param_manifest.json` is compared byte-for-byte in CI), par
 audio thread are a single relaxed atomic load from a flat array, and `relic_params` builds and tests
 with no JUCE processor module at all. The adapter in `source/plugin` is the only place that knows
 about JUCE's parameter classes, so a future move to APVTS would be confined to it.
+
+---
+
+## ADR-017 — JUCE licensing is a release decision, not a build flag
+
+**Date** 2026-12-10 · **Status** Accepted (supersedes this ADR's own first draft) · **Revisit before
+release**
+
+**Correction.** The first version of this ADR added a `RELIC_JUCE_SPLASH` option defaulting to ON,
+on the premise that the AGPL requires JUCE's splash screen and that
+`JUCE_DISPLAY_SPLASH_SCREEN=0` needs a paid licence. That premise does not hold for the version we
+pinned. `juce_gui_basics.cpp` in JUCE 8.0.18 reads:
+
+```cpp
+#ifdef JUCE_DISPLAY_SPLASH_SCREEN
+ JUCE_COMPILER_WARNING ("This version of JUCE does not use the splash screen, "
+                        "the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+#endif
+```
+
+It warns on the flag being *defined at all*, whatever its value. There is no splash screen in this
+JUCE to display or suppress, so the option controlled nothing and cost a warning per build — which
+is fatal under CI's `-Werror`. The option and the define are both removed.
+
+**Decision.** Define neither `JUCE_DISPLAY_SPLASH_SCREEN` nor `JUCE_USE_DARK_SPLASH_SCREEN`. Which
+JUCE licence this product ships under stays an open release-prep item, tracked in the Phase 10
+checklist, because it is a commercial decision with no build-system expression at this JUCE version.
+I am not recording a reading of JUCE's current licence terms here: they are not in the repository,
+they change, and the choice is the owner's to make against the terms in force at release.
+
+**Consequences.** One less build option. The licence question does not disappear — it moves to the
+Phase 10 checklist as something to confirm against JUCE's then-current terms, alongside AAX needing
+Avid's SDK and a developer account (RELIC-005).
+
+**Lesson applied.** The first draft was written from recollection of JUCE 7-era licensing rather
+than from the pinned source. Claims about a dependency's behaviour now get checked against the
+dependency we actually pinned before they become an ADR.

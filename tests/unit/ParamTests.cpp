@@ -417,6 +417,21 @@ TEST_CASE ("ParameterRegistry rejects malformed spec tables", "[params][registry
         CHECK (error.find ("outside its range") != std::string::npos);
     }
 
+    SECTION ("version hint below 1")
+    {
+        static constexpr std::array<ParamSpec, 1> specs {
+            ParamSpec { .id = "a.b",
+                        .name = "No hint",
+                        .range = ParamRange::linear (0.0f, 1.0f),
+                        .defaultPlain = 0.0f,
+                        .versionHint = 0 },
+        };
+
+        ParameterRegistry registry;
+        registry.add (specs);
+        CHECK (registry.finalise().find ("versionHint") != std::string::npos);
+    }
+
     SECTION ("choice without choices")
     {
         static constexpr std::array<ParamSpec, 1> specs {
