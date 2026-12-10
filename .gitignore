@@ -1,0 +1,30 @@
+# Build trees
+build/
+build-*/
+cmake-build-*/
+out/
+
+# CPM / dependency caches
+.cpm-cache/
+.cache/
+
+# IDE
+.vscode/
+.idea/
+*.xcodeproj/
+*.xcworkspace/
+.DS_Store
+
+# Local artifacts
+*.wav
+!tests/regression/golden/*.wav
+*.log
+compile_commands.json
+
+# Never commit secrets or signing material
+*.p12
+*.cer
+*.provisionprofile
+.env
+.env.*
+secrets/

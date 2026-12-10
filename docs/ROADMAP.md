@@ -1,0 +1,215 @@
+# Relic — Roadmap
+
+Legend: `[ ]` not started · `[~]` in progress · `[x]` done and verified · `[!]` blocked / deferred (see
+§Deferred).
+
+Each phase ends with: build green on all CI platforms, tests green, pluginval 10 green, docs updated, a
+commit, and a short written status (done / measured numbers / known issues / next).
+
+Current position: **Phase 1, documentation step complete. Awaiting review before writing source.**
+
+---
+
+## Phase 1 — Foundation
+
+*Exit: an empty plugin passes pluginval strictness 10 on macOS, Windows and Linux in CI.*
+
+### 1a. Planning docs
+- [x] `docs/ARCHITECTURE.md` — system design, module boundaries, threading, data flow
+- [x] `docs/ROADMAP.md` — this file
+- [x] `docs/DECISIONS.md` — ADR-001 … ADR-015
+- [x] `CLAUDE.md` — conventions, build commands, rules of the audio thread
+- [x] `docs/PROJECT_BRIEF.md` — the brief, kept in-repo for future sessions
+
+### 1b. Build system
+- [ ] `CMakeLists.txt` root: C++20, project version from `cmake/Version.cmake`
+- [ ] `cmake/CPM.cmake` pinned; dependency pins in `cmake/Dependencies.cmake` (JUCE 8, Catch2 v3,
+      clap-juce-extensions, xsimd, melatonin_blur, melatonin_inspector)
+- [ ] `juce_add_plugin` targets: VST3, AU (macOS), Standalone; CLAP via `clap_juce_extensions_plugin`
+- [ ] AAX-ready structure: target stanza present, guarded off, documented (no SDK committed)
+- [ ] Per-module static library targets exactly as `ARCHITECTURE.md` §2 lists
+- [ ] Warning policy: `-Wall -Wextra -Wpedantic`, `-Werror` in CI only (not in dev builds)
+- [ ] `.clang-format`, `.clang-tidy`, `.gitignore`, `.gitattributes`
+- [ ] `cmake --preset` set: `dev-debug`, `dev-release`, `ci-linux-asan`, `ci-release`
+
+### 1c. Plugin shell
+- [ ] `RelicProcessor` : `juce::AudioProcessor` — buses (stereo out + optional sidechain in), no DSP yet
+- [ ] `RelicEditor` — placeholder, correct resize constraints
+- [ ] `get/setStateInformation` round-trip through `StateStore` (schema v1, params only)
+- [ ] Standalone app launches and passes audio silently
+
+### 1d. Parameters
+- [ ] `ParamSpec`, named range mappings, formatter/parser pairs
+- [ ] `ParameterRegistry`: build order, flat atomic pointer table, `ParamFrame` snapshot
+- [ ] Global params only in this phase (`global.master`, `global.age`, `global.unit`, voice mode, mod divisor)
+- [ ] `resources/param_manifest.json` snapshot + CI test that no released ID changed
+- [ ] `migrations.cpp` scaffold with the table and a passing no-op migration test
+
+### 1e. RT-safety tooling
+- [ ] `RtGuard`: thread-local audio-thread flag, scope marker installed in `processBlock`
+- [ ] Debug/test global `operator new` / `delete` that assert under the flag
+- [ ] `RtMutex` wrappers that assert on lock from the audio thread
+- [ ] `relic_util` primitives: SPSC FIFO, `ReleasePool`, denormal guard, RT-safe logger (FIFO + drain thread)
+- [ ] Unit tests: FIFO under concurrent load, `RtGuard` fires on a deliberate violation
+
+### 1f. CI
+- [ ] `.github/workflows/ci.yml` matrix: macOS universal, Windows x64, Linux x64
+- [ ] Steps: configure, build, ctest, pluginval 10 (VST3/AU), clap-validator (CLAP), upload artifacts
+- [ ] Linux extra jobs: ASan+UBSan, clang-tidy, clang-format check
+- [ ] Caches for CPM downloads and build trees
+
+---
+
+## Phase 2 — Core DSP library
+
+- [ ] `Rng` (xoshiro128+), `ComponentTolerances`, `AgeModel` (tolerance / drift / noise / crosstalk scaling)
+- [ ] Oscillators: PolyBLEP saw/pulse/tri, PolyBLAMP tri, PWM, hard sync, soft sync, through-zero FM
+- [ ] Optional minBLEP path behind a compile/runtime switch; measured against PolyBLEP
+- [ ] Drift model: slow pitch drift, per-voice tuning tolerance, temperature wander — all seeded
+- [ ] Filters (ZDF/TPT): transistor ladder 4-pole with per-stage tanh, diode ladder, OTA cascade,
+      state-variable 12 dB, Sallen-Key
+- [ ] Self-oscillation correct where the original self-oscillated; pitch tracking test for each
+- [ ] Nonlinearities: ADAA 1st order (tanh, hard clip, diode, triode, wavefolder); 2nd order where measured
+      worthwhile
+- [ ] Oversampling: polyphase IIR (live) + linear-phase FIR (HQ), 1/2/4/8×, click-free switching with
+      crossfade
+- [ ] Envelopes: RC-curve ADSR, DAHDSR, per-segment curve control, trapezoid (VCS3), CS-80-style
+      initial/attack levels
+- [ ] Smoothers: linear, multiplicative, one-pole, per-block and per-sample variants
+- [ ] Tests per block: frequency response, stability under audio-rate modulation, DC behaviour, aliasing
+      below threshold, denormal behaviour
+- [ ] Benchmarks per block; first `docs/PERFORMANCE.md` numbers
+
+---
+
+## Phase 3 — Voice and modulation system
+
+- [ ] `VoiceAllocator`: poly/mono/legato/unison, steal oldest/quietest/same-note, fade-before-reuse
+- [ ] MPE: zones, per-note channel tracking, pressure/slide/bend, non-MPE fallback
+- [ ] Mod sources: envelopes ×3, voice LFOs ×2, global LFOs ×2, macros ×8, MIDI (wheel/bend/AT/CC learn),
+      transport ramps, sidechain follower, Lorenz, MSEG ×2 (32 breakpoints, loop, per-segment curves),
+      step sequencer (32 steps, glide, probability)
+- [ ] `ModMatrix`: 32 slots with source/via/dest/amount/curve/lag/polarity/clamp/bypass
+- [ ] `ModMatrixCompiler`: index resolution, dependency graph, meta-modulation edges, Kahn sort,
+      cycle rejection with reason, rate selection, flat eval list
+- [ ] Mod buffers: SoA, aligned, shared zero buffer for untargeted destinations
+- [ ] Atomic plan publication + `ReleasePool` retirement; test that no allocation happens on the audio thread
+- [ ] `DebugEngine` (not shipped; test-only) to prove the whole path
+- [ ] Tests: per-voice vs global resolution, meta-modulation, cycle rejection, control-rate interpolation
+      accuracy, 1-block engine-source latency
+
+---
+
+## Phase 4 — Engine 1: Dream80
+
+- [ ] `docs/DSP_NOTES/Dream80.md`: CS-80 topology, what is modelled, what is approximated
+- [ ] Dual-layer voice architecture, per-layer tuning
+- [ ] HPF → LPF in series per layer, "brilliance" and "resonance" controls
+- [ ] Polyphonic aftertouch → filter/brightness
+- [ ] Ring modulator, sub-oscillator detune (the chorus-like thickening)
+- [ ] Ribbon controller as an engine-native mod source
+- [ ] CS-80-style envelopes (initial level / attack level quirks)
+- [ ] 8 native voices, Extended to 32; SIMD lanes of 4 where topology allows
+- [ ] Benchmark: ≤ 8 % of one core (M1, 48 kHz, 128 samples, 2× OS, 8 mod slots, 4 FX) — see ADR-013 on
+      where that number can actually be measured
+- [ ] Listening checklist written into DSP_NOTES
+- [ ] Golden-file regression renders
+
+---
+
+## Phase 5 — GUI framework
+
+- [ ] Tokens (dark set first), `RelicLookAndFeel`, `AccentPalette`
+- [ ] Bundled OFL fonts (sans + mono) with licences in `resources/fonts/`
+- [ ] Component library per `ARCHITECTURE.md` §11, all bound through `ParamBinding`
+- [ ] Knob/slider behaviour: drag, shift-fine, double-click reset, alt-click type-in, scroll, tooltip,
+      gesture begin/end
+- [ ] Shell: HeaderBar, EngineView host, BottomDock tabs, persistent MacroStrip
+- [ ] Resizing 75–200 %, fixed aspect, per-user persistence, HiDPI crispness
+- [ ] Mod creation paths: matrix table (sortable/filterable), drag source→knob, right-click → "Modulate with…"
+- [ ] Mod rings with live modulated-value indicators from the telemetry FIFO
+- [ ] Editors: envelope, MSEG, LFO shape draw, filter response, scope, analyzer
+- [ ] Accessibility: keyboard nav, focus rings, screen-reader names/values, colour-blind-safe source coding
+      (shape/pattern, not hue alone)
+- [ ] Performance: dirty-region repaint, cached static layers, 30 Hz meters; OpenGL decision recorded
+- [ ] Dream80 engine view
+
+---
+
+## Phase 6 — Effects rack
+
+- [ ] `FxRack`: 8 slots, serial + A∥B parallel split with crossfade, per-slot bypass/mix
+- [ ] Self-registration (`RELIC_REGISTER_EFFECT`), `EffectDescriptor` → 16 generic slot params
+- [ ] Units: BBD Chorus/Ensemble (3 modes, clock noise, companding) · Phaser (4/6/8/12, two voicings) ·
+      Flanger (through-zero) · Tape Delay (wow/flutter, saturation, head bump, multi-head) · BBD Delay ·
+      Spring Reverb (dispersive allpass, drip, tank shake) · Plate · Hall · Drive (tube/tape/transistor/
+      diode/fold, ADAA) · Bit/Rate Reducer · Vintage EQ (Pultec shelves + 3-band console) ·
+      Compressor (opto/VCA/FET, sidechain) · Ducker (MIDI/sidechain) · Stereo Imager · Rotary
+- [ ] Every FX param is a mod destination; FX export sources (`gr`, `env`)
+- [ ] Reorder / type change via swap protocol, click-free
+- [ ] Tests per unit + rack routing tests; CPU numbers per unit in PERFORMANCE.md
+
+---
+
+## Phase 7 — Presets
+
+- [ ] JSON schema v1 + writer/reader, pretty-printed and stable key order
+- [ ] Migration framework + tests (v0 fixtures → v1)
+- [ ] Metadata: name, author, engine, tags (category/character/genre), description; favourites in user DB
+- [ ] Browser: search, tag filter, favourites, factory/user folders, audition, keyboard navigation
+- [ ] Randomize (per section, temperature) and Init per engine
+- [ ] ≥ 25 Dream80 factory presets, several modulation- and FX-heavy
+- [ ] Test: every factory preset loads, round-trips byte-identically, renders non-silent audio
+
+---
+
+## Phase 8 — Engines 2 and 3
+
+- [ ] `docs/ADDING_AN_ENGINE.md` written **before** starting Matrix VC
+- [ ] Matrix VC: pin-matrix patching, diode ladder with self-oscillation, unstable oscillators, trapezoid
+      envelope, ring mod, spring reverb; reusable `PinMatrix` component
+- [ ] Sixteen Steps: matrix-switch architecture, 4012-style filter, 1004-style oscillators, sequencer module
+- [ ] ≥ 25 factory presets each; DSP notes each; benchmarks each
+- [ ] **Abstraction audit:** if core code had to change, fix the abstraction and record it in DECISIONS.md
+
+---
+
+## Phase 9 — Polish
+
+- [ ] Performance pass against PERFORMANCE.md targets
+- [ ] GUI pixel polish at 75 / 100 / 125 / 150 / 175 / 200 %
+- [ ] Light theme from tokens
+- [ ] Fuzz suite in CI (block sizes 1–4096, 44.1–192 kHz, random automation + MIDI)
+- [ ] `docs/QA.md` manual checklist
+- [ ] State round-trip test across every factory preset
+
+---
+
+## Phase 10 — Release prep
+
+- [ ] Code signing / notarization scripts with credential placeholders (no secrets committed, ever)
+- [ ] Installers: macOS `.pkg`, Windows Inno Setup, Linux tarball
+- [ ] Versioning + `CHANGELOG.md`
+- [ ] User manual stub
+
+---
+
+## Deferred / TODO log
+
+Every `// TODO(phase-N):` in the source must have a line here. Empty while no source exists.
+
+| ID | Item | Deferred to | Reason |
+|---|---|---|---|
+| — | — | — | — |
+
+---
+
+## Known risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| M1 CPU budget unverifiable in this container | Phase 4 exit criterion can't be fully closed locally | Benchmark on Linux x64 with a documented scaling caveat; confirm on macOS CI runner; ADR-013 |
+| Scope: 15 FX units + 8 engines | Schedule | Ship 3 engines per the brief; FX units land in priority order with the rack proven first |
+| Union parameter list grows large with 8 engines | Host parameter list bloat, DAW UI noise | ADR-002 records the trade-off and the rejected alternatives; measure count at Phase 8 and revisit if it exceeds a host-practical ceiling |
+| Faithfulness claims ("sounds like the original") are subjective | Can't be unit-tested | Listening checklists in DSP_NOTES + golden-file renders to catch regressions, not to prove authenticity |
+| pluginval 10 is strict about state/automation edge cases | Late CI surprises | Run it from Phase 1 on the empty shell, not at the end |

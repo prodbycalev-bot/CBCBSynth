@@ -1,0 +1,339 @@
+# Relic — Decision Record
+
+ADR style: context → decision → alternatives rejected → consequences. Append only; supersede rather than
+edit. Status values: Accepted · Superseded by ADR-NNN · Revisit at Phase N.
+
+---
+
+## ADR-001 — Codenames only in anything user-facing
+
+**Date** 2026-12-10 · **Status** Accepted
+
+**Context.** The engines model specific, identifiable hardware. The brief forbids manufacturer trademarks,
+logos and copies of panel art in the product.
+
+**Decision.** `EngineDescriptor` carries both `displayName` (shown) and `inspiredBy` (never rendered — a
+compile-time string used only by internal docs tooling). Product UI, preset names, preset tags and any
+marketing copy use codenames and generic descriptive language ("eight-voice dual-layer polysynth"). Panel
+layouts are original designs with era-appropriate motifs, not traced hardware. Original-hardware references
+live in `docs/DSP_NOTES/*` and code comments, which do not ship.
+
+**Rejected.** (a) Original names in the UI — legal exposure, non-starter. (b) Omitting hardware references
+from code comments too — would make the DSP unmaintainable; the engineering rationale genuinely needs
+"this models the CS-80's dual HPF/LPF chain".
+
+**Consequences.** A CI grep guards against trademark strings leaking into GUI source, preset JSON and
+resource files. DSP_NOTES and code comments are explicitly exempt.
+
+---
+
+## ADR-002 — Expose the union of all engines' parameters to the host
+
+**Date** 2026-12-10 · **Status** Accepted · **Revisit at Phase 8**
+
+**Context.** Engines have different parameter sets, but hosts require a plugin's parameter list to be fixed
+and stable for the lifetime of a project file. VST3 allows dynamic parameter lists in theory; in practice
+host support is poor and automation lanes break.
+
+**Decision.** Expose a static union: `global.*` + `engine.<id>.*` for **every registered engine** +
+`mod.slot<NN>.*` + `fx.slot<N>.*` (16 generic params per slot) + `macro.1..8`. Parameters belonging to
+inactive engines remain present, automatable and stored; they simply have no audible effect until that
+engine is selected. Per-block work touches only the active engine's params, so the cost is memory and host
+list length, not CPU.
+
+**Rejected.**
+- *(a) Dynamic parameter lists per engine.* Correct in the abstract; in practice VST3 hosts handle
+  `kParamTitlesChanged` inconsistently, AU barely supports it, and switching engines would orphan existing
+  automation. Rejected as a correctness risk at the host boundary.
+- *(b) One plugin binary per engine.* Clean parameter lists and smaller products, but it duplicates the
+  shared shell, breaks "switch engine inside one instance", multiplies installer and CI surface by eight,
+  and contradicts the brief's single-plugin premise.
+- *(c) A fixed bank of N generic engine params remapped per engine* (the approach used for FX slots).
+  Keeps the list small and bounded, but host automation lanes and preset diffs become meaningless
+  (`engine.p27` with a meaning that changes per engine), and it caps engine complexity at N. Accepted for
+  FX slots (ADR-007), where units are small and interchangeable; rejected for engines, where
+  self-documenting automation matters most.
+
+**Consequences.** The parameter count grows roughly linearly with engines — Dream80 alone is on the order of
+120 params, so eight engines plus shared sections plausibly reaches 1200–1600. Some DAW parameter lists will
+be long. Mitigations: hosts receive parameter groups per engine so UIs can collapse them; the count is
+measured at Phase 8 and this ADR is revisited if it crosses a host-practical ceiling. Documented here with
+the alternatives as the brief requires.
+
+---
+
+## ADR-003 — `juce_dsp` and `juce_audio_basics` are allowed in `core/`; no JUCE GUI
+
+**Date** 2026-12-10 · **Status** Accepted
+
+**Context.** The brief says `core/` has "no JUCE GUI dependency, pure DSP and data". Taken literally as "no
+JUCE at all", core would need its own buffer, FFT, and oversampling types.
+
+**Decision.** `core/` may use `juce_core`, `juce_audio_basics` and `juce_dsp`. It may not use
+`juce_gui_basics`, `juce_gui_extra`, `juce_audio_processors` or `juce_audio_utils`. CMake enforces it: core
+targets simply do not link those modules, so a violation is a link error, not a review comment.
+
+**Rejected.** A fully JUCE-free core — reimplementing `AudioBlock`, FFT, and FIR/IIR design to no benefit,
+when JUCE 8 is already a hard dependency of the product. The real goal is *testability without a GUI or a
+host*, which this achieves: core tests build and run headless.
+
+**Consequences.** `tests/unit` and `tests/dsp` link core targets only and need no display. The oversampling
+layer wraps `juce::dsp::Oversampling` for the IIR path, with our own FIR path for HQ mode.
+
+---
+
+## ADR-004 — One active engine per plugin instance
+
+**Date** 2026-12-10 · **Status** Accepted
+
+**Context.** The brief describes "one plugin that hosts multiple engines" and the user "picks an engine". It
+does not call for layering engines against each other. Synthex is noted as 4-part multitimbral in the
+roster, which is multitimbrality *within* one engine.
+
+**Decision.** Exactly one engine instance is active at a time. Engine switching uses the §8 swap protocol
+with a 30 ms crossfade. Multitimbrality, where an engine's original had it, is implemented inside that
+engine.
+
+**Rejected.** A general multi-engine layering host (two engines + split/layer keyboard). It multiplies voice
+budget, mod-matrix scoping and GUI complexity for a feature the brief does not request. The architecture
+does not foreclose it: `ActiveEngine` could become a small array later, since engines already own no global
+state.
+
+**Consequences.** Simpler voice allocation, mod scoping and CPU budgeting. Stated here so a later "layer two
+engines" request is recognised as an architectural change, not a feature toggle.
+
+---
+
+## ADR-005 — Modulation routing is compiled off-thread into an immutable plan
+
+**Date** 2026-12-10 · **Status** Accepted
+
+**Context.** 32 slots with meta-modulation form a dependency graph that must be evaluated in a correct
+order. Doing graph work on the audio thread would mean sorting, allocation and branching per block.
+
+**Decision.** The message thread compiles routing into an immutable `ModPlan` — resolved indices,
+topologically sorted, rate decisions baked in, flat evaluation list. Publication is an atomic pointer swap;
+the retired plan goes back over an SPSC FIFO to a `ReleasePool` that frees it on the message thread.
+
+**Rejected.** (a) Evaluating the matrix directly per block with a visited-set — allocation-free only with
+awkward fixed scratch, and still sorting per block. (b) A lock around the routing data — forbidden on the
+audio thread.
+
+**Consequences.** Routing changes have a one-block latency, which is inaudible and acceptable. Every routing
+edit allocates on the message thread, so rapid GUI edits are coalesced. The audio thread's evaluation loop
+contains no graph logic at all, which is also what makes it benchmarkable.
+
+---
+
+## ADR-006 — Modulation cycles are rejected at creation time
+
+**Date** 2026-12-10 · **Status** Accepted
+
+**Context.** Meta-modulation (a slot modulating another slot's amount, or an LFO's rate) makes cycles
+possible. Options are to reject them, or to allow them with a one-block delay as a feedback path.
+
+**Decision.** Reject. The compiler detects a cycle and refuses the edit, returning a reason the GUI shows
+("slot 7 → slot 3 would close a loop through slot 3 → LFO 2 rate"). A cycle arriving from a hand-edited or
+future-version preset does not fail the load: the offending slots are disabled and flagged in the UI.
+
+**Rejected.** Allowing cycles with an implicit one-block delay. It is expressive — chaotic modulation is
+musically interesting — but the result depends on block size, so the same project renders differently at
+different buffer settings, and golden-file tests become meaningless. The Lorenz source exists to serve the
+musical want for chaos deterministically.
+
+**Consequences.** `ModMatrix::trySetRouting` returns a result type, and every GUI path that creates a slot
+handles failure. Loading never silently mis-evaluates.
+
+---
+
+## ADR-007 — FX slots use 16 generic parameters remapped per effect type
+
+**Date** 2026-12-10 · **Status** Accepted
+
+**Context.** 8 slots × ~15 effect types × up to 16 params each would be ~1900 additional host parameters if
+every type in every slot had dedicated params — on top of ADR-002's engine union.
+
+**Decision.** Each slot exposes `fx.slot<N>.bypass`, `.mix` and `.p01`…`.p16`. The slot's `effectTypeId`
+(state, not an automatable param) determines what each `pNN` means; `EffectDescriptor` provides the mapping,
+names, ranges and formatters, and the GUI shows proper names. The host sees `fx.slot3.p05`; the plugin UI
+and any mod-matrix entry show "Tape Delay · Flutter".
+
+**Rejected.** (a) Dedicated params per (slot, type) — parameter explosion, as above. (b) Dynamic parameter
+lists per slot — same host-support problem as ADR-002(a).
+
+**Consequences.** Host automation lanes for FX read as `p05` unless the host displays our supplied display
+names (many do). Changing a slot's effect type reinterprets existing automation for that slot — documented
+behaviour, warned about in the UI when automation exists on that slot. 16 params is the hard ceiling per
+effect; the Tape Delay is the tightest fit and still fits.
+
+---
+
+## ADR-008 — xsimd for voice-parallel DSP, lanes of 4
+
+**Date** 2026-12-10 · **Status** Accepted
+
+**Context.** The brief offers xsimd or `juce::dsp::SIMDRegister`. Targets are arm64 (NEON, 4×float) and
+x86_64 (SSE2 baseline, 4×float; AVX2 available on most but not all target machines).
+
+**Decision.** xsimd, fixed at `batch<float, 4>` for voice lanes. Voice state is SoA per lane. Engines that
+benchmark no better under SIMD (heavy per-voice branching) may stay scalar — the benchmark decides, and the
+choice is recorded in that engine's DSP notes.
+
+**Rejected.** (a) `SIMDRegister` — adequate, but xsimd has better mathematical function coverage (`tanh`,
+`exp`, `log` as vectorised approximations), which matters for ladder filters and ADAA saturators. (b)
+Runtime dispatch to AVX2 lanes of 8 — deferred; it doubles the test surface for a gain we have not yet
+measured. Revisit if Phase 4 misses the CPU budget.
+
+**Consequences.** One more dependency via CPM. SIMD lane width is a compile-time constant, so a voice count
+not divisible by 4 wastes up to 3 lanes; 8 native voices (Dream80) is exactly 2 lanes, and the 48-voice
+PS-33 is 12.
+
+---
+
+## ADR-009 — Software renderer by default; OpenGL only on evidence
+
+**Date** 2026-12-10 · **Status** Accepted · **Revisit at Phase 9**
+
+**Context.** The brief asks for 60 fps and says to enable OpenGL only if profiling shows a clear win. JUCE's
+OpenGL context has known platform quirks (plugin-window interactions on Windows, deprecation on macOS,
+driver variance on Linux).
+
+**Decision.** Ship with the software renderer. Build in the measurement first: a frame-time telemetry
+counter and a debug HUD. Add `juce::OpenGLContext` behind a user setting only if Phase 9 profiling shows the
+software path missing 60 fps on a reasonable baseline machine, and then only on platforms where it measures
+better.
+
+**Rejected.** OpenGL on by default — the usual cause of "plugin window flickers in this one host" bug
+reports, and it hides unoptimised painting rather than fixing it.
+
+**Consequences.** Painting discipline (cached static layers, dirty-region repaint, 30 Hz meters) is mandatory
+rather than optional. The Phase 9 measurement and resulting choice get written into this ADR as an update.
+
+---
+
+## ADR-010 — CMake 3.25 minimum; this container has 3.28
+
+**Date** 2026-12-10 · **Status** Accepted
+
+**Context.** The brief requires CMake ≥ 3.25. `$<LINK_LIBRARY:WHOLE_ARCHIVE,...>`, which the engine
+self-registration depends on, needs 3.24+.
+
+**Decision.** `cmake_minimum_required(VERSION 3.25)`. The development container has 3.28.3, and CI pins
+3.28.x on all three platforms so generator behaviour matches.
+
+**Consequences.** None expected. Noted because whole-archive linking is load-bearing for self-registration —
+if it is ever unavailable, the fallback is an explicit `registerAllEngines()` call, which would violate the
+brief's "one registration line" rule and so needs a superseding ADR.
+
+---
+
+## ADR-011 — Presets are JSON; host state is the same JSON, binary-wrapped
+
+**Date** 2026-12-10 · **Status** Accepted
+
+**Context.** The brief requires human-readable, versioned JSON presets. Host state has different pressures:
+`getStateInformation` can be called often (some hosts call it per GUI change), so size and parse speed
+matter, and humans never read it.
+
+**Decision.** One serializer. Presets are pretty-printed JSON with stable key order, on disk. Host state is
+the same JSON tree, compact, wrapped as `magic | schemaVersion | zlib(payload)`. Both paths run through the
+same migration chain, so a preset and a host state from the same version migrate identically.
+
+**Rejected.** (a) JSON for presets and `juce::ValueTree` binary for host state — two serializers, two
+migration paths, double the bug surface. (b) Pretty JSON for host state too — wasteful in large sessions for
+no benefit.
+
+**Consequences.** A debug build flag writes host state uncompressed, so it can be inspected during
+development. Only non-default parameter values are stored, which keeps presets small and readable and makes
+diffs meaningful.
+
+---
+
+## ADR-012 — Voice allocation lives in shared code; engines see only slots
+
+**Date** 2026-12-10 · **Status** Accepted
+
+**Context.** The brief routes `noteOn`/`noteOff`/`mpeUpdate` "through a shared `VoiceAllocator`", which
+leaves open whether engines also receive note events.
+
+**Decision.** They do not. The allocator owns note→slot mapping and calls `startVoice(slot, note)`,
+`releaseVoice`, `killVoice`, `updateVoiceExpression`. An engine reports `voiceActivity(slot)` so the
+allocator can implement steal-quietest and free finished voices.
+
+**Rejected.** Passing note events to engines and letting each manage its own voices. It would duplicate
+unison, glide, steal policy and MPE handling across eight engines and guarantee behavioural drift between
+them.
+
+**Consequences.** An engine whose original had genuinely unusual allocation (the PS-3300's divide-down,
+fully polyphonic architecture is the known case) must express it through `nativeVoices`/`maxVoices` and its
+own internal structure. Flagged now as the most likely source of pressure on this abstraction at Phase 8+;
+if it breaks, the fix is an allocator *policy* hook, not per-engine note handling.
+
+---
+
+## ADR-013 — Where performance is measured, and what the M1 budget means here
+
+**Date** 2026-12-10 · **Status** Accepted
+
+**Context.** The budget is "≤ 8 % of one core on Apple M1, 48 kHz, 128 samples, 2× OS, full polyphony, 8 mod
+slots, 4 FX". Development happens in a Linux x86_64 container with 4 cores and no Apple hardware; an M1
+figure cannot be measured here. Reporting a number from this container as if it were an M1 number would be
+false.
+
+**Decision.** Three tiers, all reported in `PERFORMANCE.md` and clearly labelled:
+1. **Local (Linux x86_64 container)** — the working number, used for optimisation and regression tracking.
+2. **CI runners** (macOS arm64, Windows x64, Linux x64) — recorded per commit; the macOS arm64 runner is the
+   closest available proxy to the M1 target and is treated as the budget check.
+3. **Apple M1 hardware** — the brief's actual criterion; marked `unverified` until measured on such a
+   machine.
+
+A phase exit is never reported as meeting the M1 budget on the strength of a proxy measurement. The
+benchmark harness records CPU model, clock, SR, block size, OS factor, voice count, active mod slots and FX
+count with every result, so numbers stay comparable.
+
+**Rejected.** Scaling a Linux number by a fudge factor to "estimate" the M1 figure — invented precision.
+
+**Consequences.** Phase 4's exit criterion has a locally-closable part (proxy budget met, no regressions)
+and a part that stays open until it runs on target hardware. Called out in ROADMAP §Known risks.
+
+---
+
+## ADR-014 — Bundled typefaces: Inter (UI) and JetBrains Mono (values)
+
+**Date** 2026-12-10 · **Status** Accepted
+
+**Context.** The brief wants one well-licensed OFL sans and one mono, bundled.
+
+**Decision.** Inter (SIL OFL 1.1) for UI text; JetBrains Mono (SIL OFL 1.1) for numeric values and readouts.
+Subset to Latin + the symbols the UI actually uses, committed under `resources/fonts/` with full licence
+texts alongside. Both are known-good at small sizes and have true tabular figures, which matters for value
+readouts that must not jitter as digits change.
+
+**Rejected.** (a) System fonts — three platforms, three metrics, unpredictable layout. (b) A display
+typeface for engine titles — adds weight and a third licence for little gain; weight and letter-spacing of
+Inter carry the engine titles instead.
+
+**Consequences.** Licence files ship with the product. A CI check asserts the licence files exist next to the
+font binaries, so they cannot be dropped by accident.
+
+---
+
+## ADR-015 — Base window 1200 × 760, fixed aspect 30:19
+
+**Date** 2026-12-10 · **Status** Accepted
+
+**Context.** The layout needs a header, a main engine panel, a tabbed bottom dock and a persistent macro
+strip, resizable 75–200 % at a fixed aspect ratio.
+
+**Decision.** 1200 × 760 logical pixels at 100 %. Vertical budget: header 56, macro strip 64, bottom dock
+220 (collapsible), engine panel the remainder (~420). At 75 % that is 900 × 570, which fits a 1366 × 768
+laptop with host chrome; at 200 %, 2400 × 1520 fits a 4K display. Scaling is a root `AffineTransform`, so
+every vector control scales exactly and stays crisp.
+
+**Rejected.** (a) A taller 16:10 base — the bottom dock plus macro strip made the engine panel cramped at
+75 %. (b) Free aspect resizing — engine panels are dense and hand-laid; reflowing them per aspect ratio
+multiplies layout work and pixel-polish surface across eight engines for marginal benefit.
+
+**Consequences.** Engine views get a fixed design canvas (~1200 × 420 at 100 %), which makes panel design
+and the Phase 9 pixel-polish pass tractable. Any engine needing more room collapses the bottom dock rather
+than changing the window's aspect.
