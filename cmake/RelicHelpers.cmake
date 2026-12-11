@@ -34,16 +34,23 @@ function(relic_set_warnings target)
             $<$<BOOL:${RELIC_WERROR}>:-Werror>
         )
 
+        # Gated to C++ for the same reason as the two above, but with a second motive: JUCE drags
+        # in vendored C libraries (FLAC and Ogg through juce_audio_formats, which juce_dsp depends
+        # on) and compiles them into the consuming target with our flags. Every one of our own
+        # sources is C++, so restricting these to C++ keeps the full strictness on everything we
+        # write and spares us third-party C we would never edit.
         if(NOT WARN_JUCE_SOURCES)
             target_compile_options(${target} PRIVATE
-                -Wshadow             # shadowed locals hide bugs in long DSP functions
-                -Wconversion         # silent narrowing in sample-type maths
-                -Wsign-conversion)
+                # shadowed locals hide bugs in long DSP functions
+                $<$<COMPILE_LANGUAGE:CXX>:-Wshadow>
+                # silent narrowing in sample-type maths
+                $<$<COMPILE_LANGUAGE:CXX>:-Wconversion>
+                $<$<COMPILE_LANGUAGE:CXX>:-Wsign-conversion>)
         endif()
 
         if(NOT WARN_TESTING AND NOT WARN_JUCE_SOURCES)
-            target_compile_options(${target} PRIVATE
-                -Wfloat-equal)       # == on floats is nearly always wrong in DSP
+            # == on floats is nearly always wrong in DSP
+            target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wfloat-equal>)
         endif()
     endif()
 endfunction()

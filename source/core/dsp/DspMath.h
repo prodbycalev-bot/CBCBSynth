@@ -1,0 +1,109 @@
+#pragma once
+
+#include <cmath>
+#include <numbers>
+
+/** Small numeric helpers shared across the DSP library.
+
+    Everything here is constexpr or a single expression, header-only and free of state, so it
+    inlines into inner loops. Nothing here allocates, locks or throws.
+*/
+namespace relic::dsp
+{
+
+// ------------------------------------------------------------------------------------- constants
+
+inline constexpr float kPi = std::numbers::pi_v<float>;
+inline constexpr float kTwoPi = 2.0f * kPi;
+inline constexpr float kHalfPi = 0.5f * kPi;
+
+/** Reference pitch. A4 = 440 Hz is the modern standard; engines that modelled a different
+    reference express it as a tuning offset rather than by changing this. */
+inline constexpr float kA4Hz = 440.0f;
+
+/** MIDI note number of A4. Fixed by the MIDI specification. */
+inline constexpr int kA4Note = 69;
+
+/** Cents per octave, by definition. */
+inline constexpr float kCentsPerOctave = 1200.0f;
+
+/** Semitones per octave, by definition. */
+inline constexpr float kSemitonesPerOctave = 12.0f;
+
+// ------------------------------------------------------------------------------- pitch and gain
+
+/** MIDI note (fractional allowed, so pitch modulation goes through here) to frequency in Hz. */
+[[nodiscard]] inline float noteToHz(float midiNote) noexcept
+{
+    return kA4Hz * std::exp2((midiNote - static_cast<float>(kA4Note)) / kSemitonesPerOctave);
+}
+
+/** Inverse of noteToHz. Undefined for frequencies at or below zero. */
+[[nodiscard]] inline float hzToNote(float hz) noexcept
+{
+    return static_cast<float>(kA4Note) + kSemitonesPerOctave * std::log2(hz / kA4Hz);
+}
+
+/** Multiplicative factor for a pitch offset in cents. */
+[[nodiscard]] inline float centsToRatio(float cents) noexcept
+{
+    return std::exp2(cents / kCentsPerOctave);
+}
+
+/** Pitch difference between two frequencies, in cents. Used by the pitch-tracking tests. */
+[[nodiscard]] inline float ratioToCents(float ratio) noexcept
+{
+    return kCentsPerOctave * std::log2(ratio);
+}
+
+/** Decibels to a linear amplitude factor. */
+[[nodiscard]] inline float dbToGain(float db) noexcept
+{
+    return std::exp2(db * (1.0f / 6.020599913279624f)); // 20*log10(2) = 6.0206 dB per octave of gain
+}
+
+/** Linear amplitude to decibels. Values at or below `floorGain` report `floorDb`, so a silent
+    buffer measures as a number rather than -inf. */
+[[nodiscard]] inline float gainToDb(float gain, float floorDb = -200.0f) noexcept
+{
+    const auto magnitude = std::fabs(gain);
+    const auto floorGain = std::exp2(floorDb * (1.0f / 6.020599913279624f));
+    return magnitude <= floorGain ? floorDb : 6.020599913279624f * std::log2(magnitude);
+}
+
+// -------------------------------------------------------------------------------------- mapping
+
+/** Linear interpolation. `t` is not clamped: callers that need clamping do it themselves, because
+    most inner loops already know `t` is in range. */
+[[nodiscard]] constexpr float lerp(float a, float b, float t) noexcept
+{
+    return a + (b - a) * t;
+}
+
+/** Cutoff frequency as a fraction of the sample rate, clamped below Nyquist.
+
+    Every filter here needs this, and getting the clamp wrong is the usual cause of a filter that
+    explodes under audio-rate modulation. The ceiling is a little under 0.5 because the bilinear
+    and TPT prewarp both tend to infinity at Nyquist.
+*/
+[[nodiscard]] inline float normalisedCutoff(float cutoffHz, double sampleRate) noexcept
+{
+    constexpr float kMaxNormalised = 0.49f;
+    constexpr float kMinNormalised = 1.0e-6f;
+
+    const auto normalised = cutoffHz / static_cast<float>(sampleRate);
+    return normalised < kMinNormalised ? kMinNormalised
+                                       : (normalised > kMaxNormalised ? kMaxNormalised : normalised);
+}
+
+/** Prewarped tangent for a TPT/ZDF one-pole: g = tan(pi * fc / fs).
+
+    This is the `g` coefficient in Zavalishin's topology-preserving transform designs, and it is
+    shared by every filter in the library so that "cutoff" means the same thing in all of them.
+*/
+[[nodiscard]] inline float tptCoefficient(float cutoffHz, double sampleRate) noexcept
+{
+    return std::tan(kPi * normalisedCutoff(cutoffHz, sampleRate));
+}
+
+} // namespace relic::dsp

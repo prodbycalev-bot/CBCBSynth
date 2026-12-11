@@ -1,0 +1,16 @@
+# relic_dsp — the shared DSP library: oscillators, filters, envelopes, nonlinearities,
+# oversampling and the component-variance model.
+#
+# Links juce_dsp for FFT and oversampling primitives (ADR-003 permits juce_dsp and
+# juce_audio_basics in core; JUCE GUI modules are neither linked nor includable).
+
+relic_add_module(relic_dsp
+    SOURCES
+        AgeModel.cpp
+    HEADERS
+        AgeModel.h
+        DspMath.h
+    DEPS
+        relic_util
+        juce::juce_dsp
+    NO_GUI)

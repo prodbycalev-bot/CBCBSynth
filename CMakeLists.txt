@@ -98,10 +98,10 @@ endif()
 # ---------------------------------------------------------------------------------------------
 add_subdirectory(source/core/util)
 add_subdirectory(source/core/params)
+add_subdirectory(source/core/dsp)
 add_subdirectory(source/core/presets)
 add_subdirectory(source/plugin)
 
-# TODO(phase-2): source/core/dsp
 # TODO(phase-3): source/core/modulation, source/core/voice
 # TODO(phase-5): source/gui
 # TODO(phase-6): source/core/fx

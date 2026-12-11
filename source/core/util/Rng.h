@@ -105,10 +105,14 @@ public:
         const float sum = nextUnipolar() + nextUnipolar() + nextUnipolar() + nextUnipolar();
 
         // sum*0.25 - 0.5 is centred on 0 with variance (1/4)^2 * (4/12) = 1/48, so scaling by
-        // sqrt(48) gives unit variance. Range is therefore +-0.5 * sqrt(48) = +-3.4641.
+        // sqrt(48) gives unit variance. Range is therefore +-0.5 * sqrt(48) = kGaussianBound.
         constexpr float kScale = 6.9282032f; // sqrt(48)
         return (sum * 0.25f - 0.5f) * kScale;
     }
+
+    /** The bound of nextGaussianApprox(), named so callers that need a value normalised to -1..1
+        can divide by it instead of repeating the literal and drifting out of step with it. */
+    static constexpr float kGaussianBound = 3.4641016f; // 0.5 * sqrt(48)
 
 private:
     static constexpr std::uint32_t rotl(std::uint32_t x, int k) noexcept
