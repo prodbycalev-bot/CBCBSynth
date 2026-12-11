@@ -10,6 +10,7 @@ relic_add_module(relic_dsp
     HEADERS
         AgeModel.h
         DspMath.h
+        Oscillator.h
     DEPS
         relic_util
         juce::juce_dsp

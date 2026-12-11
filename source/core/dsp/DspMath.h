@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 
@@ -92,8 +93,7 @@ inline constexpr float kSemitonesPerOctave = 12.0f;
     constexpr float kMinNormalised = 1.0e-6f;
 
     const auto normalised = cutoffHz / static_cast<float>(sampleRate);
-    return normalised < kMinNormalised ? kMinNormalised
-                                       : (normalised > kMaxNormalised ? kMaxNormalised : normalised);
+    return std::clamp(normalised, kMinNormalised, kMaxNormalised);
 }
 
 /** Prewarped tangent for a TPT/ZDF one-pole: g = tan(pi * fc / fs).

@@ -79,18 +79,20 @@ public:
     // ------------------------------------------------------------------------------- lifecycle
 
     /** Sizes the per-voice table and draws deviations for the current seed. Allocates. */
-    void prepare(int numVoices, std::uint32_t unitSeed);
+    void prepare(int numVoices, std::uint32_t newSeed);
 
     /** Redraws every deviation for a new unit. Does not allocate: `prepare` already sized the
         table. Structural — a different unit is a different instrument, so this goes through the
         command FIFO rather than being called from the audio thread. */
-    void reseed(std::uint32_t unitSeed) noexcept;
+    void reseed(std::uint32_t newSeed) noexcept;
 
     /** Age as the parameter expresses it, 0–100%. Clamped. RT-safe. */
     void setAgePercent(float agePercent) noexcept;
 
     [[nodiscard]] float agePercent() const noexcept { return age * 100.0f; }
+
     [[nodiscard]] int numVoices() const noexcept { return static_cast<int>(voices.size()); }
+
     [[nodiscard]] std::uint32_t unitSeed() const noexcept { return seed; }
 
     // ------------------------------------------------------------------------------- accessors

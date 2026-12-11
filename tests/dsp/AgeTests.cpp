@@ -139,6 +139,7 @@ TEST_CASE("Age scales deviations linearly and does not redraw them")
 
     model.setAgePercent(100.0f);
     std::vector<float> atFull;
+    atFull.reserve(static_cast<std::size_t>(kNumVoices));
     for (int voice = 0; voice < kNumVoices; ++voice)
         atFull.push_back(model.oscTuningCents(voice, 0));
 
@@ -165,6 +166,7 @@ TEST_CASE("Voices differ from one another")
     const auto model = makeModel(kUnitA, 100.0f);
 
     std::vector<float> tunings;
+    tunings.reserve(static_cast<std::size_t>(kNumVoices));
     for (int voice = 0; voice < kNumVoices; ++voice)
         tunings.push_back(model.oscTuningCents(voice, 0));
 

@@ -30,14 +30,14 @@ constexpr std::uint64_t kGoldenRatio64 = 0x9e3779b97f4a7c15ULL;
 [[nodiscard]] std::uint64_t
 streamSeed(std::string_view field, std::uint32_t unitSeed, int voice, int subIndex) noexcept
 {
-    return hashSeed(field, static_cast<std::uint32_t>(voice), static_cast<std::uint32_t>(subIndex))
-         + kGoldenRatio64 * static_cast<std::uint64_t>(unitSeed);
+    return hashSeed(field, static_cast<std::uint32_t>(voice), static_cast<std::uint32_t>(subIndex)) +
+           kGoldenRatio64 * static_cast<std::uint64_t>(unitSeed);
 }
 
 /** One independent stream per field, keyed by name, so adding a field later cannot shift the
     values of the fields already there. See the class comment. */
-[[nodiscard]] float drawNormalised(std::string_view field, std::uint32_t unitSeed, int voice,
-                                   int subIndex) noexcept
+[[nodiscard]] float
+drawNormalised(std::string_view field, std::uint32_t unitSeed, int voice, int subIndex) noexcept
 {
     Rng rng{ streamSeed(field, unitSeed, voice, subIndex) };
     return rng.nextGaussianApprox() / Rng::kGaussianBound;
@@ -71,7 +71,8 @@ void AgeModel::draw() noexcept
         const auto voice = static_cast<int>(v);
 
         for (int osc = 0; osc < kMaxOscillatorsPerVoice; ++osc)
-            deviations.oscTuning[static_cast<std::size_t>(osc)] = drawNormalised("age.oscTuning", seed, voice, osc);
+            deviations.oscTuning[static_cast<std::size_t>(osc)] =
+                drawNormalised("age.oscTuning", seed, voice, osc);
 
         deviations.filterCutoff = drawNormalised("age.filterCutoff", seed, voice, 0);
         deviations.filterResonance = drawNormalised("age.filterResonance", seed, voice, 0);
@@ -91,8 +92,8 @@ float AgeModel::oscTuningCents(int voice, int oscillator) const noexcept
     if (!validVoice(voice) || oscillator < 0 || oscillator >= kMaxOscillatorsPerVoice)
         return 0.0f;
 
-    return voices[static_cast<std::size_t>(voice)].oscTuning[static_cast<std::size_t>(oscillator)]
-         * kMaxOscTuningCents * age;
+    return voices[static_cast<std::size_t>(voice)].oscTuning[static_cast<std::size_t>(oscillator)] *
+           kMaxOscTuningCents * age;
 }
 
 float AgeModel::filterCutoffRatio(int voice) const noexcept
@@ -108,8 +109,8 @@ float AgeModel::filterResonanceRatio(int voice) const noexcept
     if (!validVoice(voice))
         return 1.0f;
 
-    return 1.0f
-         + voices[static_cast<std::size_t>(voice)].filterResonance * kMaxFilterResonanceDeviation * age;
+    return 1.0f +
+           voices[static_cast<std::size_t>(voice)].filterResonance * kMaxFilterResonanceDeviation * age;
 }
 
 float AgeModel::vcaGainRatio(int voice) const noexcept

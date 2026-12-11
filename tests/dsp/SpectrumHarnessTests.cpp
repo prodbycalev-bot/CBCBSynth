@@ -77,7 +77,8 @@ constexpr float kHarnessFloorDb = -85.0f;
     for (int harmonic = 1; static_cast<double>(harmonic) * frequencyHz < nyquist; ++harmonic)
     {
         const auto amplitude = 2.0 / (std::numbers::pi * static_cast<double>(harmonic));
-        const auto increment = 2.0 * std::numbers::pi * static_cast<double>(harmonic) * frequencyHz / kSampleRate;
+        const auto increment =
+            2.0 * std::numbers::pi * static_cast<double>(harmonic) * frequencyHz / kSampleRate;
         const auto sign = (harmonic % 2 == 0) ? -1.0 : 1.0;
 
         for (std::size_t i = 0; i < out.size(); ++i)
@@ -91,19 +92,19 @@ constexpr float kHarnessFloorDb = -85.0f;
 
 TEST_CASE("A full-scale sine reads 0 dBFS at its own frequency")
 {
-    constexpr double frequency = 1000.0;
-    const auto signal = makeSine(frequency, 1 << kFftOrder);
+    constexpr double kFrequency = 1000.0;
+    const auto signal = makeSine(kFrequency, 1 << kFftOrder);
     const auto spectrum = analyse(signal, kSampleRate, kFftOrder);
 
     // The windowing normalisation is the part most easily got wrong, and everything else is
     // expressed relative to a level, so pin it.
-    CHECK(spectrum.levelDbAt(frequency) == Approx(0.0f).margin(0.1));
+    CHECK(spectrum.levelDbAt(kFrequency) == Approx(0.0f).margin(0.1));
 
     SECTION("and a half-amplitude sine reads -6 dBFS")
     {
-        const auto half = makeSine(frequency, 1 << kFftOrder, 0.5f);
+        const auto half = makeSine(kFrequency, 1 << kFftOrder, 0.5f);
         const auto halfSpectrum = analyse(half, kSampleRate, kFftOrder);
-        CHECK(halfSpectrum.levelDbAt(frequency) == Approx(-6.0206f).margin(0.1));
+        CHECK(halfSpectrum.levelDbAt(kFrequency) == Approx(-6.0206f).margin(0.1));
     }
 }
 
@@ -112,10 +113,10 @@ TEST_CASE("The harness noise floor is at least as good as it claims")
     // A pure sine has no aliasing, so whatever the alias measurement reports for it IS the
     // instrument's floor: window sidelobes plus single-precision arithmetic. Later tests must stay
     // well above this number to mean anything.
-    constexpr double frequency = 997.0; // deliberately not a bin centre
-    const auto signal = makeSine(frequency, 1 << kFftOrder);
+    constexpr double kFrequency = 997.0; // deliberately not a bin centre
+    const auto signal = makeSine(kFrequency, 1 << kFftOrder);
     const auto spectrum = analyse(signal, kSampleRate, kFftOrder);
-    const auto report = measureAliasing(spectrum, frequency);
+    const auto report = measureAliasing(spectrum, kFrequency);
 
     // The alias report reads single bins, so its fundamental carries the window's scalloping
     // loss — under 0.9 dB for Blackman-Harris. The ratio is what the measurement is for.
@@ -129,21 +130,22 @@ TEST_CASE("A naive saw is measured as badly aliased")
 {
     // 2 kHz at 48 kHz has 11 harmonics below Nyquist and the rest fold back. The folded energy is
     // large: the 13th harmonic of a saw is only about -22 dB, and it lands at 2 kHz below Nyquist.
-    constexpr double frequency = 2000.0;
-    const auto signal = makeNaiveSaw(frequency, 1 << kFftOrder);
+    constexpr double kFrequency = 2000.0;
+    const auto signal = makeNaiveSaw(kFrequency, 1 << kFftOrder);
     const auto spectrum = analyse(signal, kSampleRate, kFftOrder);
-    const auto report = measureAliasing(spectrum, frequency);
+    const auto report = measureAliasing(spectrum, kFrequency);
 
     CHECK(report.aliasToSignalDb > -40.0f);
-    WARN("naive saw alias-to-signal: " << report.aliasToSignalDb << " dB at " << report.worstAliasHz << " Hz");
+    WARN("naive saw alias-to-signal: " << report.aliasToSignalDb << " dB at " << report.worstAliasHz
+                                       << " Hz");
 }
 
 TEST_CASE("An additive band-limited saw is measured as clean")
 {
-    constexpr double frequency = 2000.0;
-    const auto signal = makeAdditiveSaw(frequency, 1 << kFftOrder);
+    constexpr double kFrequency = 2000.0;
+    const auto signal = makeAdditiveSaw(kFrequency, 1 << kFftOrder);
     const auto spectrum = analyse(signal, kSampleRate, kFftOrder);
-    const auto report = measureAliasing(spectrum, frequency);
+    const auto report = measureAliasing(spectrum, kFrequency);
 
     // Band-limited by construction: the only non-harmonic content is the instrument's own floor.
     CHECK(report.aliasToSignalDb < kHarnessFloorDb);
@@ -152,12 +154,12 @@ TEST_CASE("An additive band-limited saw is measured as clean")
     SECTION("and its harmonic levels follow 1/n")
     {
         // A saw's nth harmonic is 1/n of the fundamental, i.e. -20*log10(n) dB below it.
-        const auto fundamental = spectrum.levelDbAt(frequency);
+        const auto fundamental = spectrum.levelDbAt(kFrequency);
 
         for (const int harmonic : { 2, 3, 5, 8 })
         {
             const auto expected = fundamental - 20.0f * std::log10(static_cast<float>(harmonic));
-            CHECK(spectrum.levelDbAt(frequency * harmonic) == Approx(expected).margin(0.5));
+            CHECK(spectrum.levelDbAt(kFrequency * harmonic) == Approx(expected).margin(0.5));
         }
     }
 }
@@ -165,13 +167,13 @@ TEST_CASE("An additive band-limited saw is measured as clean")
 TEST_CASE("The harness tells the known-good and known-bad saws apart by a wide margin")
 {
     // The single property everything in this phase depends on.
-    constexpr double frequency = 2000.0;
+    constexpr double kFrequency = 2000.0;
     const auto numSamples = 1 << kFftOrder;
 
-    const auto naive = measureAliasing(analyse(makeNaiveSaw(frequency, numSamples), kSampleRate, kFftOrder),
-                                       frequency);
+    const auto naive =
+        measureAliasing(analyse(makeNaiveSaw(kFrequency, numSamples), kSampleRate, kFftOrder), kFrequency);
     const auto additive =
-        measureAliasing(analyse(makeAdditiveSaw(frequency, numSamples), kSampleRate, kFftOrder), frequency);
+        measureAliasing(analyse(makeAdditiveSaw(kFrequency, numSamples), kSampleRate, kFftOrder), kFrequency);
 
     CHECK(naive.aliasToSignalDb - additive.aliasToSignalDb > 40.0f);
 }
@@ -180,14 +182,13 @@ TEST_CASE("Peak frequency estimation is accurate to a fraction of a cent")
 {
     // Pitch-tracking tests for self-oscillating filters need to resolve a few cents, which is far
     // finer than the 1.46 Hz bin spacing, so the interpolation has to work.
-    for (const double frequency : { 55.0, 110.0, 440.0, 1013.7, 5000.0 })
+    for (const double kFrequency : { 55.0, 110.0, 440.0, 1013.7, 5000.0 })
     {
-        const auto signal = makeSine(frequency, 1 << kFftOrder);
+        const auto signal = makeSine(kFrequency, 1 << kFftOrder);
         const auto spectrum = analyse(signal, kSampleRate, kFftOrder);
         const auto estimated = peakFrequencyHz(spectrum, 20.0);
 
-        const auto errorCents =
-            std::fabs(dsp::ratioToCents(static_cast<float>(estimated / frequency)));
+        const auto errorCents = std::fabs(dsp::ratioToCents(static_cast<float>(estimated / kFrequency)));
 
         CHECK(errorCents < 1.0f);
     }
@@ -246,8 +247,13 @@ TEST_CASE("DspMath conversions round-trip")
         CHECK(dsp::noteToHz(81.0f) == Approx(880.0f));
         CHECK(dsp::hzToNote(440.0f) == Approx(69.0f));
 
-        for (float note = 0.0f; note <= 127.0f; note += 0.5f)
+        // Stepped as integer half-semitones: accumulating 0.5f would make the loop counter
+        // itself a floating-point sum, and the values it visits an artefact of that rounding.
+        for (int halfSteps = 0; halfSteps <= 254; ++halfSteps)
+        {
+            const auto note = 0.5f * static_cast<float>(halfSteps);
             CHECK(dsp::hzToNote(dsp::noteToHz(note)) == Approx(note).margin(0.001));
+        }
     }
 
     SECTION("cents")

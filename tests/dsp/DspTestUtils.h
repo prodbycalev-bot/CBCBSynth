@@ -42,10 +42,7 @@ struct Spectrum
      */
     double enbwBins = 1.0;
 
-    [[nodiscard]] double binHz() const noexcept
-    {
-        return sampleRate / static_cast<double>(fftSize);
-    }
+    [[nodiscard]] double binHz() const noexcept { return sampleRate / static_cast<double>(fftSize); }
 
     [[nodiscard]] int binFor(double hz) const noexcept
     {
@@ -53,10 +50,7 @@ struct Spectrum
         return std::clamp(bin, 0, static_cast<int>(magnitudeDb.size()) - 1);
     }
 
-    [[nodiscard]] double hzFor(int bin) const noexcept
-    {
-        return static_cast<double>(bin) * binHz();
-    }
+    [[nodiscard]] double hzFor(int bin) const noexcept { return static_cast<double>(bin) * binHz(); }
 
     /** Level of a tone at `hz`, summed over the window's main lobe.
      *
@@ -126,9 +120,9 @@ struct Spectrum
     const auto count = std::min(signal.size(), fftSizeUnsigned);
     std::copy_n(signal.begin(), count, data.begin());
 
-    juce::dsp::WindowingFunction<float> window{
-        fftSizeUnsigned, juce::dsp::WindowingFunction<float>::blackmanHarris, false
-    };
+    juce::dsp::WindowingFunction<float> window{ fftSizeUnsigned,
+                                                juce::dsp::WindowingFunction<float>::blackmanHarris,
+                                                false };
     window.multiplyWithWindowingTable(data.data(), fftSizeUnsigned);
 
     // Coherent gain of the window: the sum of its samples divided by its length. A full-scale sine
@@ -136,9 +130,11 @@ struct Spectrum
     std::vector<float> unity(fftSizeUnsigned, 1.0f);
     window.multiplyWithWindowingTable(unity.data(), fftSizeUnsigned);
     const auto windowSum = std::accumulate(unity.begin(), unity.end(), 0.0);
-    const auto windowSumSquares =
-        std::accumulate(unity.begin(), unity.end(), 0.0,
-                        [](double acc, float w) { return acc + static_cast<double>(w) * static_cast<double>(w); });
+    const auto windowSumSquares = std::accumulate(
+        unity.begin(),
+        unity.end(),
+        0.0,
+        [](double acc, float w) { return acc + static_cast<double>(w) * static_cast<double>(w); });
 
     juce::dsp::FFT fft{ fftOrder };
     fft.performFrequencyOnlyForwardTransform(data.data(), true);
@@ -147,8 +143,7 @@ struct Spectrum
     spectrum.sampleRate = sampleRate;
     spectrum.fftSize = fftSize;
     spectrum.magnitudeDb.resize(fftSizeUnsigned / 2 + 1);
-    spectrum.enbwBins =
-        static_cast<double>(fftSize) * windowSumSquares / (windowSum * windowSum);
+    spectrum.enbwBins = static_cast<double>(fftSize) * windowSumSquares / (windowSum * windowSum);
 
     // A real sine of amplitude 1 splits its energy between the positive and negative frequency
     // bins, so the positive-frequency magnitude is half the window sum. Scaling by 2/windowSum puts
@@ -175,25 +170,44 @@ struct AliasReport
 /** Worst non-harmonic spectral component, relative to the fundamental.
 
     Every bin within `guardBins` of an integer multiple of `fundamentalHz` is treated as signal;
-    everything else above `ignoreBelowHz` is aliasing or noise. Bins below `ignoreBelowHz` are
-    skipped because window leakage around DC is not aliasing and would dominate the result.
+    everything else between `ignoreBelowHz` and `ignoreAboveHz` is aliasing or noise. Bins below
+    `ignoreBelowHz` are skipped because window leakage around DC is not aliasing and would
+    dominate the result.
+
+    `ignoreAboveHz` exists because where the worst alias sits matters as much as how loud it is.
+    A PolyBLEP's correction has nulls at multiples of the sample rate, so its suppression is
+    weakest for components just above Nyquist — which fold back to just below Nyquist, the least
+    audible part of the spectrum — and strongest for components far above it, which fold into the
+    midrange where aliasing is actually objectionable. Measured across the whole spectrum the
+    result is therefore always set by the one bin the method helps least and the ear notices
+    least. Pass a limit to ask the question that matters: how much aliasing lands where it can
+    be heard. Leave it unset for the full-band figure, which is worth reporting but is a poor
+    threshold to assert on.
 
     Pick a fundamental whose harmonics are many bins apart — a few hundred Hz upwards at a 32768
     point FFT — or the guard bands merge and everything counts as signal.
 */
-[[nodiscard]] inline AliasReport
-measureAliasing(const Spectrum& spectrum, double fundamentalHz, int guardBins = 4, double ignoreBelowHz = 20.0)
+[[nodiscard]] inline AliasReport measureAliasing(const Spectrum& spectrum,
+                                                 double fundamentalHz,
+                                                 int guardBins = 4,
+                                                 double ignoreBelowHz = 20.0,
+                                                 double ignoreAboveHz = 0.0)
 {
     AliasReport report;
     report.fundamentalDb = spectrum.peakBinDbNear(fundamentalHz, guardBins);
 
     const auto numBins = static_cast<int>(spectrum.magnitudeDb.size());
     const auto nyquist = spectrum.sampleRate * 0.5;
+    const auto upperHz = ignoreAboveHz > 0.0 ? std::min(ignoreAboveHz, nyquist) : nyquist;
 
     std::vector<bool> isSignal(static_cast<std::size_t>(numBins), false);
 
-    for (double harmonic = fundamentalHz; harmonic < nyquist; harmonic += fundamentalHz)
+    // Indexed rather than accumulated: repeatedly adding the fundamental drifts, and the drift
+    // grows with harmonic number exactly where the harmonics are densest and the guard bands
+    // matter most.
+    for (auto n = 1; static_cast<double>(n) * fundamentalHz < nyquist; ++n)
     {
+        const auto harmonic = static_cast<double>(n) * fundamentalHz;
         const auto centre = spectrum.binFor(harmonic);
         const auto first = std::max(0, centre - guardBins);
         const auto last = std::min(numBins - 1, centre + guardBins);
@@ -204,8 +218,9 @@ measureAliasing(const Spectrum& spectrum, double fundamentalHz, int guardBins = 
 
     report.worstAliasDb = -200.0f;
     const auto firstBin = std::max(1, spectrum.binFor(ignoreBelowHz));
+    const auto lastBin = std::min(numBins - 1, spectrum.binFor(upperHz));
 
-    for (int i = firstBin; i < numBins; ++i)
+    for (int i = firstBin; i <= lastBin; ++i)
     {
         if (isSignal[static_cast<std::size_t>(i)])
             continue;
@@ -234,15 +249,19 @@ measureAliasing(const Spectrum& spectrum, double fundamentalHz, int guardBins = 
 
     auto peak = firstBin;
     for (int i = firstBin; i < numBins - 1; ++i)
-        if (spectrum.magnitudeDb[static_cast<std::size_t>(i)] > spectrum.magnitudeDb[static_cast<std::size_t>(peak)])
+        if (spectrum.magnitudeDb[static_cast<std::size_t>(i)] >
+            spectrum.magnitudeDb[static_cast<std::size_t>(peak)])
             peak = i;
 
     if (peak <= 0 || peak >= numBins - 1)
         return spectrum.hzFor(peak);
 
-    const auto left = static_cast<double>(spectrum.magnitudeDb[static_cast<std::size_t>(peak - 1)]);
-    const auto centre = static_cast<double>(spectrum.magnitudeDb[static_cast<std::size_t>(peak)]);
-    const auto right = static_cast<double>(spectrum.magnitudeDb[static_cast<std::size_t>(peak + 1)]);
+    // Converted once: casting the result of `peak - 1` would widen after the arithmetic.
+    const auto peakIndex = static_cast<std::size_t>(peak);
+
+    const auto left = static_cast<double>(spectrum.magnitudeDb[peakIndex - 1]);
+    const auto centre = static_cast<double>(spectrum.magnitudeDb[peakIndex]);
+    const auto right = static_cast<double>(spectrum.magnitudeDb[peakIndex + 1]);
 
     const auto denominator = left - 2.0 * centre + right;
     const auto offset = denominator == 0.0 ? 0.0 : 0.5 * (left - right) / denominator;
@@ -307,7 +326,7 @@ measureAliasing(const Spectrum& spectrum, double fundamentalHz, int guardBins = 
 
 /** Fills `destination` by calling `nextSample()` repeatedly. Keeps the render loop out of every
     test body. */
-template <typename Generator>
+template<typename Generator>
 void render(std::span<float> destination, Generator&& nextSample)
 {
     for (auto& sample : destination)
@@ -315,11 +334,11 @@ void render(std::span<float> destination, Generator&& nextSample)
 }
 
 /** Renders `count` samples, discarding the first `discard` so a measurement sees steady state. */
-template <typename Generator>
+template<typename Generator>
 [[nodiscard]] std::vector<float> renderSteady(int count, int discard, Generator&& nextSample)
 {
     for (int i = 0; i < discard; ++i)
-        (void) nextSample();
+        (void)nextSample();
 
     std::vector<float> out(static_cast<std::size_t>(count));
     render(out, nextSample);

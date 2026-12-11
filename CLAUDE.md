@@ -54,6 +54,26 @@ Inside `processBlock` and anything it calls — including every `Engine`, `ModMa
   automation, MIDI, block sizes and sample rates.
 - When in doubt, write the test that would catch the violation and watch it fail first.
 
+### Traps when running the gates
+
+Four ways a gate has silently reported a pass it did not earn. Check for them before believing a
+green result.
+
+- **A stale test binary.** `ctest` happily runs the last binary that built. If the build failed,
+  `ctest` can print "100% tests passed" for code that does not compile. Always read the build's
+  own exit status first, and treat a failed build as a failed test run.
+- **An exit code swallowed by the next command.** `cmake --build ... ; echo "BUILD=$?"` reports the
+  build, but `cmake --build ... > log 2>&1; echo done` reports the `echo`. Put the command whose
+  status matters last, or capture `${PIPESTATUS[0]}`. A trailing `| head` also replaces the exit
+  code, and `141` from a pipeline is SIGPIPE from `head`, not a failure.
+- **A gate run over the wrong file list.** `clang-format` and `clang-tidy` are only clean over the
+  files you hand them. New files added in the same change are the ones most likely to be left out,
+  and that is exactly how two commits went in with 40 formatting violations and 11 clang-tidy
+  errors while being reported as clean. Run both over `git ls-files`, not over a remembered list.
+- **A build tree configured before the target existed.** `cmake --build --preset X --target Y`
+  fails with "No rule to make target" if that preset was configured earlier. Reconfigure the
+  preset after adding a target, for every preset, not just the one you are working in.
+
 ---
 
 ## Build commands
