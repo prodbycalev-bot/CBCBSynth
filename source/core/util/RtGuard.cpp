@@ -17,11 +17,15 @@ thread_local int bypassDepth = 0;
 std::atomic<std::size_t> violations{ 0 };
 std::atomic<bool> abortOnViolation{ true };
 
-/** True when an allocation on this thread should be reported. */
+#if RELIC_RT_CHECKS
+/** True when an allocation on this thread should be reported. Only the replacement allocation
+    operators ask, and they exist only in checking builds; compiled unconditionally it is an unused
+    function, which GCC's -Werror rejects in release builds (ci-release). */
 bool allocationIsForbiddenHere() noexcept
 {
     return audioThreadDepth > 0 && bypassDepth == 0;
 }
+#endif
 } // namespace
 
 bool RtGuard::isOnAudioThread() noexcept
