@@ -1,0 +1,79 @@
+#pragma once
+
+#include "binding/ParameterAccess.h"
+#include "components/BindableControl.h"
+#include "components/Widgets.h"
+#include "display/AudioTap.h"
+#include "display/ModRouting.h"
+#include "panels/Panel.h"
+#include "theme/RelicLookAndFeel.h"
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <memory>
+#include <vector>
+
+namespace relic::gui
+{
+
+class ScopePanel;
+class FilterDisplayPanel;
+class EffectPanel;
+
+/** The whole editor at its 1200 x 760 base size (ADR-015). The plugin's editor scales it with a
+    transform; nothing in here knows about the processor.
+
+    What it touches of the plugin is exactly two interfaces: ParameterAccess, to bind controls to
+    parameters, and AudioTap, to feed the displays from the audio thread's lock-free FIFO
+    (handoff, "Architecture notes"). Both may be null, which is how the tests and the snapshot
+    tool build it.
+*/
+class MainView final : public juce::Component, public ValuePopupHost, private juce::Timer
+{
+public:
+    struct Options
+    {
+        /** Fade controls that have no parameter (always true in the plugin; the snapshot tool
+            turns it off to compare geometry with the reference image). */
+        bool dimUnbound = true;
+
+        /** Start the display/poll timer. Tests drive tick() by hand instead. */
+        bool startTimer = true;
+    };
+
+    MainView(ParameterAccess* parameters, AudioTap* tap, Options options);
+    ~MainView() override;
+
+    void paint(juce::Graphics& g) override;
+
+    // ValuePopupHost
+    void showValue(juce::Component& source, const juce::String& text) override;
+    void hideValue(juce::Component& source) override;
+
+    /** One display frame: pull audio, and on every tokens::motion::kPollDivider-th frame poll the
+        parameters. Public so tests can run frames without a message loop. */
+    void tick();
+
+    [[nodiscard]] const ControlSet& controls() const noexcept { return controlSet; }
+
+    [[nodiscard]] ModRouting& routing() noexcept { return modRouting; }
+
+    /** The control with this key, or null. */
+    [[nodiscard]] BindableControl* control(std::string_view key) const noexcept;
+
+private:
+    void timerCallback() override { tick(); }
+
+    RelicLookAndFeel lookAndFeel;
+    ControlSet controlSet;
+    ModRouting modRouting;
+    std::vector<std::unique_ptr<juce::Component>> sections;
+    ScopePanel* scopePanel = nullptr;
+    FilterDisplayPanel* filterDisplay = nullptr;
+    std::vector<EffectPanel*> effectPanels;
+    ValuePopup popup;
+    juce::Component* popupOwner = nullptr;
+    int frame = 0;
+};
+
+} // namespace relic::gui

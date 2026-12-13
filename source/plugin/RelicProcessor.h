@@ -1,5 +1,6 @@
 #pragma once
 
+#include "OutputTap.h"
 #include "core/params/GlobalParams.h"
 #include "core/params/ParamFrame.h"
 #include "core/params/ParameterRegistry.h"
@@ -68,8 +69,9 @@ public:
 
     [[nodiscard]] const ParameterRegistry& parameters() const noexcept { return registry; }
 
-    /** Peak output level since the last read, for the editor's meter. Reading resets it. */
-    [[nodiscard]] float readAndResetPeakLevel() noexcept;
+    /** A lossy copy of the output, for the editor's scope and analyser. The editor attaches to it
+        when it opens and detaches when it closes. */
+    [[nodiscard]] OutputTap& outputTap() noexcept { return tap; }
 
 private:
     void buildParameters();
@@ -90,7 +92,7 @@ private:
         engine swap. Tracked as RELIC-003. */
     ReleasePool releasePool{ 64 };
 
-    std::atomic<float> peakLevel{ 0.0f };
+    OutputTap tap;
 
     double currentSampleRate = 44100.0;
     int currentBlockSize = 512;

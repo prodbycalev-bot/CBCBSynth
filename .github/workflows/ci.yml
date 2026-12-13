@@ -198,6 +198,12 @@ jobs:
       - name: Configure
         run: cmake --preset dev-debug
 
+      # The GUI kit includes RelicAssets.h, which juce_add_binary_data generates at build time,
+      # not at configure time. Without it clang-tidy stops on source/gui/theme/Assets.cpp with
+      # "file not found". Building only the asset target generates the header and nothing else.
+      - name: Generate build-time headers
+        run: cmake --build --preset dev-debug --target relic_gui_assets
+
       # The compilation database covers JUCE's translation units too. Only our own sources are
       # linted: JUCE is not clang-tidy clean and is not ours to fix.
       - name: Run clang-tidy on our sources

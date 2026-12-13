@@ -422,3 +422,90 @@ Avid's SDK and a developer account (RELIC-005).
 **Lesson applied.** The first draft was written from recollection of JUCE 7-era licensing rather
 than from the pinned source. Claims about a dependency's behaviour now get checked against the
 dependency we actually pinned before they become an ADR.
+
+---
+
+## ADR-018 — The editor sees two interfaces: parameters and an audio tap
+
+**Date** 2026-12-13 · **Status** Accepted · **Revisit at Phase 3** (modulation routing) **and Phase 5**
+(the shell)
+
+**Context.** The GUI handoff (`docs/design/gui_handoff/GUI_HANDOFF.md`) asks for the editor to be
+"separate from the DSP: the GUI reads and writes parameters only, and the displays pull data from
+lock-free FIFOs fed by the audio thread", repainting from a 30–60 Hz timer. The editor was built
+from that handoff ahead of Phase 5, while the project has six parameters and no engine, mod matrix,
+FX rack or preset system. So most of its controls have nothing to attach to yet, and the boundary
+has to hold now and still hold when those systems arrive.
+
+**Decision.**
+
+1. **The GUI kit (`relic_gui_kit`, `source/gui`) depends on `relic_params` and `juce_gui_basics`
+   only.** It never sees the processor. It sees two interfaces, both in the kit:
+   - `gui::ParameterAccess`: find a parameter by its stable ID, then read its `ParamSpec`, read its
+     normalised value, and write inside a begin/set/end gesture.
+   - `gui::AudioTap`: pull up to *n* of the newest output samples and read the sample rate. It never
+     blocks.
+2. **The plugin implements both, and the editor's `.cpp` is the only file that joins them.**
+   `HostParameterAccess` maps each registry entry to its `HostParameter`, so a gesture becomes the
+   host's `beginChangeGesture` / `setValueNotifyingHost` / `endChangeGesture` and is recorded as
+   automation. `OutputTap` is an SPSC FIFO of 64-sample chunks, 255 deep (16,320 samples, 340 ms at
+   48 kHz). `processBlock` pushes into it. The push returns at once while no editor is attached, and
+   drops the rest of a block when the FIFO is full: the display misses a frame, the audio thread
+   never waits. The adapter from `OutputTap` to `AudioTap` is private to `RelicEditor.cpp`, so
+   `RelicProcessor.h` includes no GUI header.
+3. **Controls poll; nothing listens.** Each control keeps its parameter's last normalised value
+   and compares it with the parameter's atomic at 30 Hz. Displays pull audio at 60 Hz. A
+   `juce::AudioProcessorParameter::Listener` would be called on whichever thread changed the value,
+   which for automation is the audio thread, and would then have to hand off to the message thread.
+   Polling has no cross-thread callback at all. It costs one atomic load per control per poll: 72
+   controls at 30 Hz.
+4. **A `juce::Timer`, not a `VBlankAttachment`.** This amends ARCHITECTURE.md §11, which named the
+   VBlank callback. A VBlank callback fires at the monitor's refresh rate, so on a 144 Hz display it
+   would run the 30 Hz poll at 72 Hz and the scope at 144 Hz, for no visible gain. A timer gives the
+   handoff's fixed rates on any monitor. `MainView::tick()` is public, so tests and the snapshot tool
+   run frames without a timer or a message loop.
+5. **A control with no parameter is drawn, disabled and listed, never faked.** It keeps its place in
+   the layout, fades to `tokens::alpha::kUnbound`, shows an em dash instead of a value, tells screen
+   readers it is not available, and writes nothing. Each one is listed in
+   `docs/GUI_PARAMETER_REVIEW.md` with what it needs, and tests fail if that list and the editor
+   disagree. No parameter ID is invented by the GUI: binding a control later is one line in
+   `ControlCatalogue.h`, once the owning system registers the ID.
+6. **JUCE's own sources get relaxed warnings; ours do not.** A target that links a JUCE module
+   compiles that module's `.cpp` files with the target's flags, and JUCE's GUI sources are not clean
+   under GCC's `-Wconversion`, `-Wsign-conversion`, `-Wshadow` and `-Wfloat-equal`. `ci-release` is
+   GCC with `-Werror`. `_relic_relax_juce_module_sources` (`cmake/RelicHelpers.cmake`) turns those
+   four off for JUCE's translation units only. It finds them through JUCE's own
+   `INTERFACE_JUCE_MODULE_SOURCES`, not a hard-coded list, so a JUCE upgrade is followed
+   automatically. Every file we write keeps the full set.
+7. **The naming guard skips third-party licence texts** (`scripts/check_naming.sh`). The SIL OFL must
+   ship unmodified with the fonts, and its legal text contains substrings the trademark patterns
+   match. Fonts and every other resource are still scanned.
+8. **Generated code stays out of the lint scope.** The embedded assets are declared in
+   `resources/CMakeLists.txt`, so JUCE writes `RelicAssets.h` under `build/<preset>/resources/`.
+   Declared in `source/gui`, it would land under `build/<preset>/source/gui/`, match `.clang-tidy`'s
+   `HeaderFilterRegex`, and fail CI on JUCE's own naming. The CI clang-tidy job builds that one
+   target first, because the header is generated at build time and the job only configures.
+
+**Rejected alternatives.**
+- *`AudioProcessorValueTreeState` attachments.* ADR-016 already chose a custom parameter layer, and
+  attachments would tie the kit to the processor's parameter classes, which is what the handoff rules
+  out.
+- *Parameter listeners with `AsyncUpdater`.* This works, but it crosses threads on every automation
+  step and needs care around editor teardown. Polling makes the same guarantee with less to get
+  wrong.
+- *Adding the missing parameters so the controls work now.* That would invent IDs ahead of the
+  systems that own them, and IDs are permanent once released (ARCHITECTURE.md §4.1).
+
+**Consequences.**
+- The kit builds and is tested without the plugin, a host or a display: `relic_gui_tests` renders
+  the editor into images headless, and `relic_gui_snapshot` writes PNGs for comparison with the
+  reference.
+- Undo is not wired. ARCHITECTURE.md §11 says `ParamBinding` handles host gestures *and undo*;
+  gestures are done, and `ParamBinding` is the single place the `UndoManager` will go (RELIC-016).
+- Modulation routing (the node graph and matrix list) has no backing yet: `gui::ModRouting` is empty
+  and read-only in the plugin (RELIC-015). Right-click "Modulate with…" waits for the matrix too
+  (RELIC-014).
+- The reference design and the brief's editor shell disagree. The reference has no macro strip,
+  bottom dock, meters or undo/redo, and it shows one fixed layout, where §11 has per-engine views and
+  an eight-slot FX rack. The editor follows the reference, as the handoff asked. Those conflicts are
+  open questions 1, 2 and 6 in `docs/GUI_PARAMETER_REVIEW.md`, to be settled before Phase 5 closes.

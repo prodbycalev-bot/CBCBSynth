@@ -26,6 +26,12 @@ SEARCH_PATHS=(
     resources
 )
 
+# Third-party licence texts ship verbatim and may not be edited (the SIL OFL requires the licence to
+# travel unmodified with the fonts). Their legal boilerplate trips the substring patterns —
+# "CONSEQUENTIAL" contains "sequential", "themselves" contains "ems" — so they are excluded by name.
+# The exclusion is deliberately narrow: only files named *-OFL.txt, which hold nothing of ours.
+EXCLUDES=(--exclude='*-OFL.txt')
+
 # Engine sources ship too, but their descriptors legitimately carry `inspiredBy` for internal
 # tooling, and DSP comments cite the original circuit. Those are checked with the exemptions below.
 status=0
@@ -39,7 +45,7 @@ for pattern in "${PATTERNS[@]}"; do
     done
     [[ ${#existing[@]} -eq 0 ]] && continue
 
-    if hits=$(grep -rniE --binary-files=without-match "${pattern}" "${existing[@]}" 2>/dev/null); then
+    if hits=$(grep -rniE --binary-files=without-match "${EXCLUDES[@]}" "${pattern}" "${existing[@]}" 2>/dev/null); then
         echo "FAIL: '${pattern}' appears in shipped text:"
         echo "${hits}" | sed 's/^/    /'
         status=1

@@ -1,0 +1,82 @@
+#pragma once
+
+// Shared setup for the GUI tests: the editor's root view over the real global parameter
+// registry, with no host and no audio. JUCE's GUI subsystem is started once per test process by
+// the listener in GuiTestListener.cpp.
+
+#include "MainView.h"
+#include "binding/RegistryParameterAccess.h"
+#include "theme/Tokens.h"
+
+#include "core/params/GlobalParams.h"
+#include "core/params/ParameterRegistry.h"
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <memory>
+
+namespace relic::test
+{
+
+/** The editor exactly as the plugin builds it (dimmed unbound controls), but driven by hand:
+    no timer, so tests run display frames with tick(). */
+struct EditorFixture
+{
+    EditorFixture()
+    {
+        registry.add(globalParams());
+        REQUIRE(registry.finalise().empty());
+        access = std::make_unique<gui::RegistryParameterAccess>(registry);
+        view = std::make_unique<gui::MainView>(
+            access.get(), nullptr, gui::MainView::Options{ .dimUnbound = true, .startTimer = false });
+    }
+
+    ~EditorFixture()
+    {
+        view.reset(); // controls hold handles into access
+        access.reset();
+    }
+
+    EditorFixture(const EditorFixture&) = delete;
+    EditorFixture& operator=(const EditorFixture&) = delete;
+
+    /** Runs enough display frames that every control has polled its parameter once. */
+    void pollFrames()
+    {
+        for (int i = 0; i < gui::tokens::motion::kPollDivider; ++i)
+            view->tick();
+    }
+
+    ParameterRegistry registry;
+    std::unique_ptr<gui::RegistryParameterAccess> access;
+    std::unique_ptr<gui::MainView> view;
+};
+
+/** A mouse event at @p position in @p target's own coordinates, as the component would receive it
+    from its peer. */
+inline juce::MouseEvent mouseEventAt(juce::Component& target,
+                                     juce::Point<float> position,
+                                     juce::ModifierKeys modifiers = {},
+                                     int clicks = 1)
+{
+    const auto now = juce::Time::getCurrentTime();
+    return { juce::Desktop::getInstance().getMainMouseSource(),
+             position,
+             modifiers,
+             juce::MouseInputSource::defaultPressure,
+             juce::MouseInputSource::defaultOrientation,
+             juce::MouseInputSource::defaultRotation,
+             juce::MouseInputSource::defaultTiltX,
+             juce::MouseInputSource::defaultTiltY,
+             &target,
+             &target,
+             now,
+             position,
+             now,
+             clicks,
+             false };
+}
+
+} // namespace relic::test

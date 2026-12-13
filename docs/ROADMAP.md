@@ -8,9 +8,11 @@ commit, and a short written status (done / measured numbers / known issues / nex
 
 Current position: **Phase 2 in progress — harness, Age model, oscillators, and four of the five
 filters (transistor ladder, state-variable, OTA cascade, Sallen-Key) done; the diode ladder remains.**
-159 tests pass, the build is warning-free, clang-format and
+188 tests pass (89 DSP, 23 GUI, 6 output-tap, and the unit suites), the build is warning-free, clang-format and
 clang-tidy are clean, and the Phase 1 gates still hold (ASan+UBSan green, pluginval strictness 10
-SUCCESS on the Linux VST3). Measured DSP numbers are in `docs/DSP_MEASUREMENTS.md`. Phase 1's exit
+SUCCESS on the Linux VST3). Brought forward from Phase 5: the CBCB editor from the GUI handoff
+(ADR-018). Two controls are bound to parameters; the rest wait for their systems and are listed in
+`docs/GUI_PARAMETER_REVIEW.md`. Measured DSP numbers are in `docs/DSP_MEASUREMENTS.md`. Phase 1's exit
 criterion remains partly unverifiable from this container: pluginval on macOS and Windows needs
 CI, which needs a remote.
 
@@ -158,19 +160,30 @@ CI, which needs a remote.
 
 ## Phase 5 — GUI framework
 
-- [ ] Tokens (dark set first), `RelicLookAndFeel`, `AccentPalette`
-- [ ] Bundled OFL fonts (sans + mono) with licences in `resources/fonts/`
-- [ ] Component library per `ARCHITECTURE.md` §11, all bound through `ParamBinding`
-- [ ] Knob/slider behaviour: drag, shift-fine, double-click reset, alt-click type-in, scroll, tooltip,
-      gesture begin/end
-- [ ] Shell: HeaderBar, EngineView host, BottomDock tabs, persistent MacroStrip
-- [ ] Resizing 75–200 %, fixed aspect, per-user persistence, HiDPI crispness
+Brought forward: the CBCB editor from the GUI handoff (`docs/design/gui_handoff/`) is built as
+`relic_gui_kit` (ADR-018). What it covers is marked below; what it leaves open is in
+`docs/GUI_PARAMETER_REVIEW.md`, including where the reference design and this phase's shell disagree.
+
+- [~] Tokens (dark set done; light set is Phase 9), `RelicLookAndFeel` done; `AccentPalette` not yet
+- [x] Bundled OFL fonts (sans + mono) with licences in `resources/fonts/`; embedded, and a test checks
+      each embedded copy against its file and its licence
+- [~] Component library per `ARCHITECTURE.md` §11, all bound through `ParamBinding`: knobs, LED
+      toggles, lever and segmented switches, dropdowns, value popup. Mod rings, source handles and the
+      envelope/MSEG/LFO editors are not built
+- [x] Knob behaviour: drag, shift-fine, double-click reset, alt-click type-in, scroll, arrow keys,
+      tooltip, one host gesture per edit, all tested (`tests/gui/BindingTests.cpp`)
+- [~] Shell: HeaderBar done. EngineView host, BottomDock tabs and MacroStrip are not in the reference
+      design (`GUI_PARAMETER_REVIEW.md`, open questions 1 and 2)
+- [x] Resizing 75–200 %, fixed aspect, per-user persistence (Phase 1 editor, ADR-015), now scaling
+      the full editor as one transform; renders crisp at 2× (`relic_gui_tests`)
 - [ ] Mod creation paths: matrix table (sortable/filterable), drag source→knob, right-click → "Modulate with…"
 - [ ] Mod rings with live modulated-value indicators from the telemetry FIFO
-- [ ] Editors: envelope, MSEG, LFO shape draw, filter response, scope, analyzer
-- [ ] Accessibility: keyboard nav, focus rings, screen-reader names/values, colour-blind-safe source coding
-      (shape/pattern, not hue alone)
-- [ ] Performance: dirty-region repaint, cached static layers, 30 Hz meters; OpenGL decision recorded
+- [~] Editors: filter response (tested against the filter prototypes), scope, analyzer (FFT tested), all
+      done; envelope, MSEG and LFO shape editors not built
+- [~] Accessibility: keyboard focus and arrow keys on knobs, focus rings, screen-reader names and
+      values, unavailable controls announced as such. Colour-blind-safe source coding waits for mod rings
+- [~] Performance: parameters polled at 30 Hz and displays at 60 Hz from one timer, silent scope
+      frames skip repainting; OpenGL decision recorded (ADR-009). Not yet profiled
 - [ ] Dream80 engine view
 
 ---
@@ -241,7 +254,7 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 
 | ID | Item | Deferred to | Reason |
 |---|---|---|---|
-| RELIC-001 | Melatonin Blur / Inspector are pinned in `Dependencies.cmake` but not fetched (`RELIC_WITH_GUI_TOOLING=OFF`) | Phase 5 | No GUI target exists yet; fetching them would add configure time for nothing |
+| RELIC-001 | Melatonin Blur / Inspector are pinned in `Dependencies.cmake` but not fetched (`RELIC_WITH_GUI_TOOLING=OFF`) | Phase 5 | The editor exists now, but needs neither yet: the handoff's glow is a wide translucent stroke under a crisp one, drawn with `juce::Path` (`theme/Paint.cpp`). Blur is worth fetching only if profiling or the light theme calls for real shadows; Inspector is debug tooling to add when layout work on the shell starts |
 | RELIC-002 | ~~`StateStore` JSON encoding lives in `source/plugin`~~ **Closed in Phase 1.** Moved to `source/core/presets` as `relic_presets` | — | It only ever needed `juce_core`, and moving it made the round-trip gate testable without an `AudioProcessor` |
 | RELIC-003 | `ReleasePool` is constructed in `RelicProcessor` but has no users | Phase 3 | Nothing structural is swapped yet; it exists so the swap protocol has somewhere to retire objects when engines arrive |
 | RELIC-004 | Only the 6 global parameters are registered; mod, macro, engine and FX parameters are absent | Phases 3, 4, 6 | Each block registers its own; the union in ADR-002 is assembled as they land |
@@ -254,6 +267,9 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | RELIC-011 | `StateVariableFilter` is linear: no saturation anywhere | Phase 4 | The ladder saturates inside its loop because that is the original's character. Inventing a curve for the 12 dB section before an engine's voicing asks for one would be guessing; the decision gets made against something audible when Dream80 needs its filter pair to colour. `TODO(phase-4)` is in the header |
 | RELIC-012 | Changing `OtaCascadeFilter`'s slope steps the output | Phase 4 | The two-pole and four-pole taps are different signals, so no state handling inside the filter makes them equal; the step is inherent to changing the tap. A click-free slope change is a crossfade between the two taps, which belongs to whatever modulates the slope rather than to the filter. Measured bounded at 0.159 peak-to-peak in `DSP_MEASUREMENTS.md`; `TODO(phase-4)` is in the test |
 | RELIC-013 | `SallenKeyFilter`'s clipper is a `tanh`, not a diode-pair curve | When an engine voices it | A back-to-back diode pair has an exponential V-I curve and a harder knee. The position of the nonlinearity is modelled; its exact shape is not, and guessing it before a voicing asks for it would be inventing character. Swapping it means replacing the clip function and its derivative, nothing else |
+| RELIC-014 | Right-click on a knob does nothing; the brief's "Modulate with…" source picker is missing | Phase 5, after Phase 3 | The menu creates a mod slot, and there is no matrix to create one in. `TODO(phase-5)` is in `RotaryKnob.cpp` |
+| RELIC-015 | The node graph and the matrix list are display-only, and empty in the plugin | Phase 3 | They draw `gui::ModRouting`, which has nothing to mirror until the 32-slot matrix and its `mod.slotNN.*` parameters exist. The snapshot tool's `--design` mode fills it, for visual comparison only. `TODO(phase-3)` is in `ModRouting.h` and `ModViews.cpp` |
+| RELIC-016 | Parameter edits from the editor do not go through an `UndoManager` | Phase 5 | Brief §8.4 puts every state change through one. Edits already arrive as host gestures (ADR-018), and `ParamBinding` is the single place an undo transaction per gesture goes; it waits for the undo/redo buttons, which the reference design does not have (`docs/GUI_PARAMETER_REVIEW.md`, open question 1) |
 
 ---
 

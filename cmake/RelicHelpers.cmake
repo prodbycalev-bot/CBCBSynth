@@ -3,6 +3,48 @@
 
 include_guard(GLOBAL)
 
+# JUCE module translation units compiled into one of our own targets.
+#
+# A target that links a JUCE module compiles that module's .cpp files itself (INTERFACE_SOURCES), and
+# it compiles them with that target's flags. Our libraries keep the full set (-Wconversion,
+# -Wsign-conversion, -Wshadow, -Wfloat-equal) because that is what we write; JUCE's GUI sources are
+# not clean under it on GCC (juce_CallOutBox.cpp, juce_GraphicsContext.cpp, juce_Typeface.cpp), and
+# ci-release is GCC with -Werror.
+#
+# So the four checks are turned off for JUCE's own files and nothing else. The file list is not ours:
+# JUCE records each module's translation units on the module target as INTERFACE_JUCE_MODULE_SOURCES,
+# and _juce_module_names is JUCE's list of the modules it added. Neither is hard-coded here, so a JUCE
+# upgrade that adds or renames a file is followed automatically. If a future JUCE drops either
+# property this finds nothing and the warnings come back, loudly, under -Werror; it cannot fail by
+# relaxing our own code.
+#
+# Source-file properties are per directory, so they are set in the directory that defines the
+# target, which is where its INTERFACE_SOURCES are resolved. CMake places per-source options after
+# the target's, so the -Wno-* here win over the target's -W*.
+function(_relic_relax_juce_module_sources target)
+    if(MSVC)
+        return()
+    endif()
+
+    get_property(modules GLOBAL PROPERTY _juce_module_names)
+    set(juce_files)
+    foreach(module IN LISTS modules)
+        if(TARGET ${module})
+            get_target_property(files ${module} INTERFACE_JUCE_MODULE_SOURCES)
+            if(files)
+                list(APPEND juce_files ${files})
+            endif()
+        endif()
+    endforeach()
+
+    if(juce_files)
+        set_source_files_properties(${juce_files}
+            TARGET_DIRECTORY ${target}
+            PROPERTIES COMPILE_OPTIONS
+                "-Wno-conversion;-Wno-sign-conversion;-Wno-shadow;-Wno-float-equal")
+    endif()
+endfunction()
+
 # Warning policy. -Werror is CI-only: a warning should stop a release build, not block local
 # iteration on an unrelated file.
 #
@@ -16,9 +58,12 @@ include_guard(GLOBAL)
 # shadowing checks (juce_graphics, juce_gui_basics and the X11 backend all trip -Wconversion), so
 # those four checks are dropped for such a target. Everything we write ourselves lives in a
 # relic_* static library that keeps the full set; this concession applies only to the thin plugin
-# shell that must host JUCE's translation units. The alternative — patching vendored sources or
-# per-file property surgery on paths JUCE may rename between versions — buys nothing and breaks on
-# the next bump.
+# shell that must host JUCE's translation units. Patching vendored sources, or hard-coding JUCE file
+# paths that may be renamed between versions, would break on the next bump.
+#
+# Every other target keeps the full set and relaxes it for JUCE's own files only, from JUCE's own
+# list of them (_relic_relax_juce_module_sources, above): a relic_* library or test that links a
+# JUCE module compiles that module's sources too.
 function(relic_set_warnings target)
     cmake_parse_arguments(WARN "TESTING;JUCE_SOURCES" "" "" ${ARGN})
 
@@ -51,6 +96,10 @@ function(relic_set_warnings target)
         if(NOT WARN_TESTING AND NOT WARN_JUCE_SOURCES)
             # == on floats is nearly always wrong in DSP
             target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wfloat-equal>)
+        endif()
+
+        if(NOT WARN_JUCE_SOURCES)
+            _relic_relax_juce_module_sources(${target})
         endif()
     endif()
 endfunction()

@@ -329,9 +329,12 @@ drops frames rather than blocking the audio thread.
 - `gui/panels` — `HeaderBar`, `MacroStrip`, `BottomDock` (ModMatrix · Modulators · FxRack · Macros ·
   Keyboard/MPE), `PresetBrowser`, `SettingsPanel`.
 - `gui/engine_views/<Id>` — built only from the kit, self-registered by engine ID.
+- The kit never sees the processor. It reads and writes parameters through `gui::ParameterAccess` and
+  pulls display audio through `gui::AudioTap`; the plugin implements both (ADR-018).
 - Base size 1200 × 760 logical px (aspect 30:19). Scale 75–200 % in steps plus free drag at fixed aspect,
   applied as a root `AffineTransform`; size persisted per user in a settings file.
-- Repaint discipline: static layers cached per scale, one 60 Hz `VBlankAttachment` repainting only dirty
+- Repaint discipline: static layers cached per scale, one 60 Hz `juce::Timer` (ADR-018; not a
+  `VBlankAttachment`, which would follow the monitor's refresh rate) repainting only dirty
   components, meters throttled to 30 Hz, analyzer FFT on the message thread from a lock-free FIFO. Software
   renderer by default; OpenGL only where profiling shows a win (ADR-009).
 

@@ -1,8 +1,10 @@
 #include "RelicEditor.h"
 
+#include "HostParameterAccess.h"
 #include "RelicProcessor.h"
 
-#include <relic/RelicConfig.h>
+#include "MainView.h"
+#include "theme/Tokens.h"
 
 namespace relic
 {
@@ -15,8 +17,6 @@ constexpr int kBaseWidth = 1200;
 constexpr int kBaseHeight = 760;
 constexpr double kMinScale = 0.75;
 constexpr double kMaxScale = 2.0;
-
-constexpr int kMeterHz = 30; // CLAUDE.md / brief: meters at 30 Hz, not at the animation rate
 
 const char* kSizeKey = "editorWidth";
 
@@ -32,12 +32,41 @@ juce::PropertiesFile::Options editorPropertiesOptions()
 
 } // namespace
 
+/** gui::AudioTap over the processor's OutputTap. Lives here, not in the processor, so that the
+    audio code never includes a GUI header. */
+class RelicEditor::TapAdapter final : public gui::AudioTap
+{
+public:
+    explicit TapAdapter(OutputTap& tapToUse)
+        : tap(tapToUse)
+    {
+        tap.setConsumerAttached(true);
+    }
+
+    ~TapAdapter() override { tap.setConsumerAttached(false); }
+
+    int pull(float* left, float* right, int maxSamples) noexcept override
+    {
+        return tap.pull(left, right, maxSamples);
+    }
+
+    [[nodiscard]] double sampleRate() const noexcept override { return tap.sampleRate(); }
+
+private:
+    OutputTap& tap;
+};
+
 RelicEditor::RelicEditor(RelicProcessor& processorToUse)
     : juce::AudioProcessorEditor(&processorToUse)
     , processor(processorToUse)
 {
     properties = std::make_unique<juce::ApplicationProperties>();
     properties->setStorageParameters(editorPropertiesOptions());
+
+    access = std::make_unique<HostParameterAccess>(processor.parameters(), processor);
+    tapAdapter = std::make_unique<TapAdapter>(processor.outputTap());
+    view = std::make_unique<gui::MainView>(access.get(), tapAdapter.get(), gui::MainView::Options{});
+    addAndMakeVisible(*view);
 
     constrainer.setFixedAspectRatio(static_cast<double>(kBaseWidth) / static_cast<double>(kBaseHeight));
     constrainer.setSizeLimits(static_cast<int>(kBaseWidth * kMinScale),
@@ -57,104 +86,36 @@ RelicEditor::RelicEditor(RelicProcessor& processorToUse)
 
     setSize(width,
             juce::roundToInt(width * static_cast<double>(kBaseHeight) / static_cast<double>(kBaseWidth)));
-
-    startTimerHz(kMeterHz);
 }
 
 RelicEditor::~RelicEditor()
 {
-    stopTimer();
-
     if (auto* userSettings = properties->getUserSettings())
     {
         userSettings->setValue(kSizeKey, getWidth());
         userSettings->saveIfNeeded();
     }
 
+    // The view first: it stops its timer and drops its pointers to the tap and the parameters.
+    view.reset();
+    tapAdapter.reset();
+    access.reset();
+
     setConstrainer(nullptr);
-}
-
-void RelicEditor::timerCallback()
-{
-    const auto level = processor.readAndResetPeakLevel();
-
-    // Fall slowly, rise instantly: a meter that drops as fast as the signal is unreadable.
-    meterLevel = level > meterLevel ? level : meterLevel * 0.82f;
-    repaint();
 }
 
 void RelicEditor::paint(juce::Graphics& g)
 {
-    // These literals are temporary. Phase 5 replaces all of this with gui/theme tokens, which is
-    // why no attempt is made here to look like the final product (ADR-015, brief §8).
-    const auto bounds = getLocalBounds().toFloat();
-
-    g.setGradientFill(juce::ColourGradient{ juce::Colour(0xff17181c),
-                                            bounds.getTopLeft(),
-                                            juce::Colour(0xff0e0f12),
-                                            bounds.getBottomLeft(),
-                                            false });
-    g.fillAll();
-
-    const auto scale = static_cast<float>(getWidth()) / static_cast<float>(kBaseWidth);
-
-    auto centre = getLocalBounds().reduced(juce::roundToInt(40.0f * scale));
-
-    g.setColour(juce::Colour(0xfff2f3f5));
-    g.setFont(juce::FontOptions(48.0f * scale).withStyle("Bold"));
-    g.drawText("RELIC",
-               centre.removeFromTop(juce::roundToInt(70.0f * scale)),
-               juce::Justification::centredTop,
-               false);
-
-    g.setColour(juce::Colour(0xff8b8f99));
-    g.setFont(juce::FontOptions(15.0f * scale));
-    g.drawText(juce::String{ "version " } + kVersionString + "  ·  state schema v" +
-                   juce::String(kStateSchemaVersion),
-               centre.removeFromTop(juce::roundToInt(26.0f * scale)),
-               juce::Justification::centredTop,
-               false);
-
-    g.setFont(juce::FontOptions(16.0f * scale));
-    g.setColour(juce::Colour(0xff6f737d));
-    g.drawFittedText("Phase 1 shell: parameters, state and the output stage are in place.\n"
-                     "The engine (Phase 4) and the interface (Phase 5) are not built yet, so the\n"
-                     "output is silence with the master gain applied to it.",
-                     centre.removeFromTop(juce::roundToInt(110.0f * scale)),
-                     juce::Justification::centredTop,
-                     3,
-                     1.0f);
-
-    // Parameter count, as a visible sign that the registry really was built.
-    g.setColour(juce::Colour(0xff4e525b));
-    g.setFont(juce::FontOptions(13.0f * scale));
-    g.drawText(juce::String(processor.parameters().size()) + " parameters registered",
-               centre.removeFromBottom(juce::roundToInt(24.0f * scale)),
-               juce::Justification::centredBottom,
-               false);
-
-    // Output meter: proof that the audio thread is running and talking to the editor.
-    auto meterArea = centre.removeFromBottom(juce::roundToInt(40.0f * scale))
-                         .reduced(juce::roundToInt(120.0f * scale), juce::roundToInt(14.0f * scale));
-
-    g.setColour(juce::Colour(0xff22242a));
-    g.fillRoundedRectangle(meterArea.toFloat(), 3.0f * scale);
-
-    if (meterLevel > 0.0f)
-    {
-        const auto decibels = juce::Decibels::gainToDecibels(meterLevel, -60.0f);
-        const auto proportion = juce::jlimit(0.0f, 1.0f, (decibels + 60.0f) / 66.0f);
-
-        g.setColour(juce::Colour(0xff5ac8a0));
-        g.fillRoundedRectangle(meterArea.toFloat().withWidth(meterArea.toFloat().getWidth() * proportion),
-                               3.0f * scale);
-    }
+    // Only visible in the sub-pixel sliver a rounded scale can leave at the right or bottom edge.
+    g.fillAll(gui::tokens::c(gui::tokens::colour::kBgOuter));
 }
 
 void RelicEditor::resized()
 {
-    // Nothing to lay out yet; Phase 5 brings the shell. The size itself is the thing being
-    // exercised here, and it is persisted in the destructor.
+    const auto scale = static_cast<float>(getWidth()) / static_cast<float>(kBaseWidth);
+
+    view->setBounds(0, 0, kBaseWidth, kBaseHeight);
+    view->setTransform(juce::AffineTransform::scale(scale));
 }
 
 } // namespace relic

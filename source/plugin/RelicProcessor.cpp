@@ -70,7 +70,7 @@ void RelicProcessor::prepareToPlay(double sampleRate, int maximumExpectedSamples
     globalFrame.prepare(registry, tracked, sampleRate);
     masterGainSlot = masterIndex >= 0 ? globalFrame.slotFor(masterIndex) : -1;
 
-    peakLevel.store(0.0f, std::memory_order_relaxed);
+    tap.setSampleRate(sampleRate);
 
     // TODO(phase-4): prepare the active engine here (sample rate, block size, oversampling).
     // Tracked as RELIC-006 in docs/ROADMAP.md.
@@ -149,26 +149,10 @@ void RelicProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
         }
     }
 
-    // Peak for the editor's meter. Lossy by design: the editor reads whenever it repaints, and a
-    // missed frame is invisible.
-    float blockPeak = 0.0f;
-
-    for (int channel = 0; channel < numOutputChannels; ++channel)
-        blockPeak = std::fmax(blockPeak, buffer.getMagnitude(channel, 0, numSamples));
-
-    float previousPeak = peakLevel.load(std::memory_order_relaxed);
-
-    while (blockPeak > previousPeak &&
-           !peakLevel.compare_exchange_weak(previousPeak, blockPeak, std::memory_order_relaxed))
-    {
-        // compare_exchange_weak refreshes previousPeak on failure; loop until we win or another
-        // writer has already stored something louder.
-    }
-}
-
-float RelicProcessor::readAndResetPeakLevel() noexcept
-{
-    return peakLevel.exchange(0.0f, std::memory_order_relaxed);
+    // Last, so the displays show exactly what the host receives. Lossy and non-blocking, and a
+    // single relaxed load when no editor is open.
+    if (numOutputChannels > 0)
+        tap.push(buffer.getArrayOfReadPointers(), numOutputChannels, numSamples);
 }
 
 juce::AudioProcessorEditor* RelicProcessor::createEditor()

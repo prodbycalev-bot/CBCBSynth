@@ -3,22 +3,32 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <memory>
+
 namespace relic
 {
 
 class RelicProcessor;
+class HostParameterAccess;
 
-/** Placeholder editor.
+namespace gui
+{
+class MainView;
+}
 
-    The real shell — header, engine view, bottom dock, macro strip, component library, theme tokens
-    — is Phase 5. What is here now is deliberately minimal and says so on screen, rather than
-    looking like an unfinished version of the final UI.
+/** The plugin's editor window.
 
-    What it does establish, because these are decisions the rest of the GUI will be built on
-    (ADR-015): the base size of 1200 x 760 logical pixels, the fixed 30:19 aspect ratio, the 75%–200%
-    scale range, and persistence of the user's chosen size.
+    A thin host for gui::MainView, which is the whole interface and knows nothing about the
+    processor. This class is the only place the two meet (ADR-018): it hands the view a
+    HostParameterAccess, so every control writes through the host, and an adapter over the
+    processor's OutputTap, so the displays read the output without touching the audio thread.
+
+    It also owns what belongs to the window rather than the interface (ADR-015): the 1200 x 760
+    base size, the fixed 30:19 aspect ratio, the 75%–200% scale range, and remembering the user's
+    chosen size. The view is always laid out at the base size and scaled with a transform, so every
+    coordinate in the GUI kit is in base pixels and drawing stays vector-sharp at any scale.
 */
-class RelicEditor final : public juce::AudioProcessorEditor, private juce::Timer
+class RelicEditor final : public juce::AudioProcessorEditor
 {
 public:
     explicit RelicEditor(RelicProcessor& processorToUse);
@@ -28,7 +38,7 @@ public:
     void resized() override;
 
 private:
-    void timerCallback() override;
+    class TapAdapter;
 
     RelicProcessor& processor;
 
@@ -37,7 +47,10 @@ private:
 
     juce::ComponentBoundsConstrainer constrainer;
 
-    float meterLevel = 0.0f;
+    // Declared before the view: the view holds pointers to both, so they must outlive it.
+    std::unique_ptr<HostParameterAccess> access;
+    std::unique_ptr<TapAdapter> tapAdapter;
+    std::unique_ptr<gui::MainView> view;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RelicEditor)
 };

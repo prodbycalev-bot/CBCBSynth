@@ -21,3 +21,13 @@ relic_add_test(relic_state_tests
         relic_presets
     LABELS
         "state;regression")
+
+# The audio-thread half of the editor's displays. Header-only, in source/plugin; tested here rather
+# than through the plugin target so it needs nothing but relic_util (ADR-018).
+relic_add_test(relic_output_tap_tests
+    SOURCES
+        OutputTapTests.cpp
+    DEPS
+        relic_util
+    LABELS
+        "plugin;rt-safety")

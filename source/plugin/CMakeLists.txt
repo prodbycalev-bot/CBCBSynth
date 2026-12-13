@@ -40,7 +40,10 @@ target_sources(Relic
     PRIVATE
         HostParameter.cpp
         RelicEditor.cpp
-        RelicProcessor.cpp)
+        RelicProcessor.cpp
+        # Header-only, listed for IDEs.
+        HostParameterAccess.h
+        OutputTap.h)
 
 target_include_directories(Relic PRIVATE "${RELIC_SOURCE_ROOT}")
 
@@ -62,6 +65,8 @@ target_link_libraries(Relic
         relic_params
         relic_presets
         relic_util
+        # The editor's interface. Only RelicEditor.cpp includes it; the processor does not (ADR-018).
+        relic_gui_kit
         juce::juce_audio_processors
         # Headless parameter support, split out of juce_audio_processors in JUCE 8.0.11.
         # clap-juce-extensions includes its headers directly, so it must be linked here.

@@ -1,0 +1,65 @@
+#pragma once
+
+#include "binding/ParamBinding.h"
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+namespace relic::gui
+{
+
+/** Shown by a control while the user drags or edits it: the value tooltip (handoff, "Controls").
+    The editor's root view implements it, so the tooltip can draw over neighbouring panels rather
+    than being clipped to the control's own bounds. */
+class ValuePopupHost
+{
+public:
+    virtual ~ValuePopupHost() = default;
+    virtual void showValue(juce::Component& source, const juce::String& text) = 0;
+    virtual void hideValue(juce::Component& source) = 0;
+};
+
+/** Base of every control that edits a parameter: knobs, switches, LEDs, dropdowns.
+
+    Owns the control's ParamBinding and applies the one rule every control shares: with no
+    parameter behind it, a control is disabled, faded, and announces itself to screen readers as
+    unavailable. It is never left interactive while doing nothing.
+*/
+class BindableControl : public juce::Component
+{
+public:
+    explicit BindableControl(const ControlDef& definition);
+
+    [[nodiscard]] ParamBinding& binding() noexcept { return paramBinding; }
+
+    [[nodiscard]] const ParamBinding& binding() const noexcept { return paramBinding; }
+
+    /** Binds to the parameter named in the definition, or marks the control unavailable.
+        @param dimWhenUnbound  false only in design-comparison renders (tools/GuiSnapshotTool.cpp)
+    */
+    void connect(ParameterAccess* access, bool dimWhenUnbound = true);
+
+    /** Called by the editor's poll timer. Returns true if the parameter moved and the control
+        redrew. */
+    bool pollParameter();
+
+    /** True for a control that edits view state (a display mode, a tab) rather than a parameter.
+        Such a control is always enabled and never listed as missing a parameter. */
+    [[nodiscard]] bool isViewState() const noexcept { return viewState; }
+
+protected:
+    /** Redraw for a new value. Controls with child widgets override this to update them. */
+    virtual void valueChanged() { repaint(); }
+
+    /** For view-state controls: call from the constructor. */
+    void markAsViewState() noexcept { viewState = true; }
+
+    /** Show / hide the dragging tooltip through the nearest ValuePopupHost. */
+    void showValuePopup();
+    void hideValuePopup();
+
+private:
+    ParamBinding paramBinding;
+    bool viewState = false;
+};
+
+} // namespace relic::gui

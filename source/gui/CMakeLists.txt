@@ -1,0 +1,68 @@
+# relic_gui_kit — the editor: theme, controls, displays and panels (docs/ARCHITECTURE.md §11).
+#
+# Depends on juce_gui_basics and relic_params only. It never sees the processor: the plugin hands
+# it a ParameterAccess (parameters) and an AudioTap (display audio), and that is the whole of the
+# coupling (handoff, "Architecture notes"; docs/DECISIONS.md ADR-018).
+
+# The embedded assets (relic_gui_assets) are declared in resources/CMakeLists.txt.
+
+relic_add_module(relic_gui_kit
+    SOURCES
+        MainView.cpp
+        binding/ParamBinding.cpp
+        components/BindableControl.cpp
+        components/RotaryKnob.cpp
+        components/Switches.cpp
+        components/Widgets.cpp
+        display/EffectScreens.cpp
+        display/FilterCurve.cpp
+        display/FilterResponseView.cpp
+        display/ModRouting.cpp
+        display/ModViews.cpp
+        display/ScopeView.cpp
+        display/Spectrum.cpp
+        panels/CentrePanels.cpp
+        panels/EffectPanels.cpp
+        panels/HeaderBar.cpp
+        panels/Panel.cpp
+        panels/SynthPanels.cpp
+        theme/Assets.cpp
+        theme/Icons.cpp
+        theme/Paint.cpp
+        theme/RelicLookAndFeel.cpp
+    HEADERS
+        MainView.h
+        binding/ParamBinding.h
+        binding/ParameterAccess.h
+        binding/RegistryParameterAccess.h
+        components/BindableControl.h
+        components/RotaryKnob.h
+        components/Switches.h
+        components/Widgets.h
+        display/AudioTap.h
+        display/EffectScreens.h
+        display/FilterCurve.h
+        display/FilterResponseView.h
+        display/ModRouting.h
+        display/ModViews.h
+        display/ScopeView.h
+        display/Spectrum.h
+        panels/CentrePanels.h
+        panels/ControlCatalogue.h
+        panels/EffectPanels.h
+        panels/HeaderBar.h
+        panels/Panel.h
+        panels/SynthPanels.h
+        theme/Assets.h
+        theme/Icons.h
+        theme/Layout.h
+        theme/Paint.h
+        theme/RelicLookAndFeel.h
+        theme/Tokens.h
+    DEPS
+        relic_params
+        juce::juce_gui_basics)
+
+# Our headers are included as "theme/Tokens.h", "binding/...", relative to this directory.
+target_include_directories(relic_gui_kit PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(relic_gui_kit PRIVATE relic_gui_assets)
