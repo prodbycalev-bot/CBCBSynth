@@ -14,6 +14,7 @@ relic_add_module(relic_dsp
         Oscillator.h
         OtaCascadeFilter.h
         SallenKeyFilter.h
+        Saturator.h
         StateVariableFilter.h
     DEPS
         relic_util

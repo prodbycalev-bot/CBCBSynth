@@ -204,8 +204,9 @@ The nonlinearity makes harmonics and at 1x nothing stops those above Nyquist fol
 | 8 | −64.92 dB |
 
 Better than a bare saturator would manage, because the filter's own rolloff attenuates the upper
-harmonics before they fold. These are the baseline numbers that oversampling and ADAA have to
-improve on.
+harmonics before they fold. These are the baseline numbers oversampling has to improve on. ADAA in
+the memoryless form of `Saturator.h` does not apply here: the saturation sits inside the feedback
+loop the Newton solve resolves.
 
 ### Other measured behaviour
 
@@ -647,3 +648,132 @@ Modelled: the transfer-function family, the K = 3 threshold, the gain-up passban
 of the nonlinearity (the bootstrap path, not the signal path). Approximated: the clipper is a `tanh`.
 A back-to-back diode pair has an exponential V-I curve and a harder knee, which the hard-knee
 convergence condition only gestures at. The exact curve is RELIC-013.
+
+---
+
+## Saturators with ADAA (`source/core/dsp/Saturator.h`)
+
+Memoryless curves with first- and second-order antiderivative anti-aliasing. Three curves: `tanh`
+(first order only), hard clip and a triangle wavefolder (both orders). Every curve has unit slope at
+the origin and output in [−1, 1]; drive is input gain applied before the operator.
+
+### How it is checked
+
+The operators are checked against references that share none of their arithmetic: direct
+numerical integration of the curve, split at its corners so the quadrature is exact on each smooth
+piece. First order is the mean of `f` along the segment between samples; second order is `f`
+averaged against the hat function whose knots are the three samples (Hermite-Genocchi). Neither
+reference subtracts antiderivatives, so neither has the cancellation the operators manage.
+
+| Check | Worst measured |
+|---|---|
+| `F1(b) − F1(a)` against the integral of `f`, relative | 2.1e-14 (tanh) |
+| `F2(b) − F2(a)` against the integral of `F1`, relative | 1.4e-14 (hard clip) |
+| First-order operator, sample by sample on drifting, jumping, held and folding input | 3.0e-8 (float output rounding) |
+| Second-order operator, the same | 5.0e-6 |
+
+### The tolerance below which the fallback is used
+
+Both formulas divide a difference of antiderivatives by a difference of inputs. Below a tolerance
+on the input spacing they switch to the limit the quotient tends to. Too small and rounding is
+amplified; too large and the limit is used where it is wrong, worst for a segment straddling a
+corner. Swept over inputs up to ±64 (36 dB above the knee), spacings from one float ulp upwards,
+segments straddling every corner, and turning points:
+
+| Tolerance | First order, worst | Second order, worst |
+|---|---|---|
+| 1e-8 | −163.5 dB | +0.9 dB |
+| 1e-7 | **−174.7 dB** | −30.5 dB |
+| 1e-6 | −132.5 dB | −60.2 dB |
+| 1e-5 | −112.9 dB | −91.3 dB |
+| 3e-5 | −102.6 dB | **−102.6 dB** |
+| 1e-4 | −92.8 dB | −92.8 dB |
+| 1e-3 | −73.0 dB | −72.9 dB |
+
+First order uses 1e-7, second order 3e-5. First order can afford a tiny tolerance because the input
+is a float: two different samples are never closer than one float ulp, so the quotient stays well
+conditioned far below the spacing a double input would allow. Second order divides by the spacing
+twice; its worst case, −103 dB, falls on isolated samples where the input turns or holds within
+3e-5 of a corner. That is below the instrument's −92 dB floor. A curve-specific divided difference
+that skips the subtraction within one piece would lower it further; nothing measured so far calls
+for it.
+
+### Latency and high-frequency droop
+
+In the linear region the operators reduce to averages: first order to `(x[n] + x[n−1]) / 2`,
+second order to `(x[n] + x[n−1] + x[n−2]) / 3`. An impulse through the hard clip comes out exactly
+as those taps: half a sample of delay and one sample. The droop, measured with a 0.5 sine and
+predicted as `cos(πf/fs)` and `|1 + 2cos(2πf/fs)| / 3`, at 48 kHz:
+
+| Frequency | First order | Second order |
+|---|---|---|
+| 1 kHz | −0.019 dB | −0.050 dB |
+| 5 kHz | −0.474 dB | −1.287 dB |
+| 10 kHz | −2.011 dB | −5.919 dB |
+| 15 kHz | −5.105 dB | −22.13 dB |
+| 20 kHz | −11.74 dB | −12.25 dB |
+
+Every measured value matches its prediction to within 1e-6 dB. This is the cost that pairs ADAA
+with oversampling rather than replacing it: at 2x (96 kHz) the first-order loss at 20 kHz is
+−2.0 dB and the second-order −5.9 dB. A dry/wet mix around a saturator must delay its dry path by
+the operator's latency (`kLatencySamples`), or the two comb-filter.
+
+### Aliasing
+
+Alias-to-signal, the worst non-harmonic component relative to the fundamental, in dB. Two
+fundamentals at two input amplitudes (the amplitude is the drive into a curve whose knee is at 1).
+
+At 1x, 48 kHz, below 8 kHz:
+
+| Curve | Condition | Naive | First order | Second order |
+|---|---|---|---|---|
+| tanh | 1319.1 Hz × 4 | −91.2 | −91.2 | — |
+| tanh | 1319.1 Hz × 16 | −40.1 | −55.8 | — |
+| tanh | 4111.7 Hz × 4 | −39.1 | −63.2 | — |
+| tanh | 4111.7 Hz × 16 | −22.5 | −43.0 | — |
+| hard clip | 1319.1 Hz × 4 | −47.3 | −63.0 | −79.2 |
+| hard clip | 1319.1 Hz × 16 | −35.7 | −51.4 | −67.7 |
+| hard clip | 4111.7 Hz × 4 | −38.3 | −71.8 | −77.6 |
+| hard clip | 4111.7 Hz × 16 | −21.5 | −41.8 | −60.9 |
+| fold | 1319.1 Hz × 4 | −29.9 | −52.0 | −70.0 |
+| fold | 1319.1 Hz × 16 | −14.7 | −36.7 | −52.5 |
+| fold | 4111.7 Hz × 4 | −19.9 | −35.9 | −48.0 |
+| fold | 4111.7 Hz × 16 | +6.9 | −19.9 | −29.3 |
+
+At 96 kHz, below 20 kHz — standing in for 2x oversampling, since what folds below 20 kHz here is
+what a decimation filter cannot remove:
+
+| Curve | Condition | Naive | First order | Second order |
+|---|---|---|---|---|
+| tanh | 1319.1 Hz × 4 | −95.4 | −95.4 | — |
+| tanh | 1319.1 Hz × 16 | −64.2 | −77.4 | — |
+| tanh | 4111.7 Hz × 4 | −65.2 | −79.4 | — |
+| tanh | 4111.7 Hz × 16 | −29.6 | −43.2 | — |
+| hard clip | 1319.1 Hz × 4 | −61.5 | −75.0 | −88.6 |
+| hard clip | 1319.1 Hz × 16 | −50.0 | −65.4 | −78.5 |
+| hard clip | 4111.7 Hz × 4 | −38.8 | −52.4 | −67.2 |
+| hard clip | 4111.7 Hz × 16 | −27.2 | −40.7 | −55.1 |
+| fold | 1319.1 Hz × 4 | −40.2 | −56.0 | −71.2 |
+| fold | 1319.1 Hz × 16 | −15.3 | −30.3 | −44.7 |
+| fold | 4111.7 Hz × 4 | −23.3 | −39.6 | −60.2 |
+| fold | 4111.7 Hz × 16 | +7.1 | −15.2 | −33.6 |
+
+Where the naive figure is at the instrument floor (tanh × 4 at 1319.1 Hz) there is nothing to
+improve. Elsewhere first order gains 15.6 to 33.5 dB at 1x and 13.2 to 22.3 dB at 2x; second order
+gains a further 5.8 to 19.0 dB at 1x and 13.1 to 20.5 dB at 2x. The tests assert 12, 4, 10 and
+10 dB respectively.
+
+What these say about the default of first order at 2x (ARCHITECTURE §7): at × 4, aliasing below
+20 kHz lands between −52 and −79 dB for `tanh` and the hard clip, but only between −40 and −56 dB
+for the wavefolder, which second order takes to −60 to −71 dB. Hard folding of a high note is the
+exception: the folder at × 16 on the 4 kHz note stays at −15 dB with first order and −34 dB with
+second, at 2x. An engine that folds that hard needs a higher factor, and that is its call to make
+against these numbers.
+
+### Not implemented
+
+- Diode and triode curves (RELIC-017).
+- A second antiderivative for `tanh`. It needs the dilogarithm per sample; first order at 2x is
+  the intended pairing.
+- SIMD. The operators run per sample in `double`; their cost is measured with the other blocks'
+  benchmarks.

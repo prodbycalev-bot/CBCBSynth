@@ -6,9 +6,10 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and verified · `[!
 Each phase ends with: build green on all CI platforms, tests green, pluginval 10 green, docs updated, a
 commit, and a short written status (done / measured numbers / known issues / next).
 
-Current position: **Phase 2 in progress — harness, Age model, oscillators, and four of the five
-filters (transistor ladder, state-variable, OTA cascade, Sallen-Key) done; the diode ladder remains.**
-188 tests pass (89 DSP, 23 GUI, 6 output-tap, and the unit suites), the build is warning-free, clang-format and
+Current position: **Phase 2 in progress — harness, Age model, oscillators, four of the five
+filters (transistor ladder, state-variable, OTA cascade, Sallen-Key) and the ADAA saturators (tanh,
+hard clip, triangle wavefolder) done; the diode ladder, oversampling and envelopes remain.**
+218 tests pass (119 DSP, 23 GUI, 6 output-tap, and the unit suites), the build is warning-free, clang-format and
 clang-tidy are clean, and the Phase 1 gates still hold (ASan+UBSan green, pluginval strictness 10
 SUCCESS on the Linux VST3). Brought forward from Phase 5: the CBCB editor from the GUI handoff
 (ADR-018). Two controls are bound to parameters; the rest wait for their systems and are listed in
@@ -110,8 +111,10 @@ CI, which needs a remote.
 - [ ] Filters (ZDF/TPT): diode ladder
 - [~] Self-oscillation correct where the original self-oscillated; pitch tracking test for each
       (done for the transistor ladder)
-- [ ] Nonlinearities: ADAA 1st order (tanh, hard clip, diode, triode, wavefolder); 2nd order where measured
-      worthwhile
+- [~] Nonlinearities: ADAA 1st order (tanh, hard clip, diode, triode, wavefolder); 2nd order where measured
+      worthwhile — first and second order done, with tanh (first order only: its second antiderivative
+      needs the dilogarithm), hard clip and triangle wavefolder (both orders); tolerances chosen by a
+      measured sweep. Diode and triode deferred to Phase 6 (RELIC-017)
 - [ ] Oversampling: polyphase IIR (live) + linear-phase FIR (HQ), 1/2/4/8×, click-free switching with
       crossfade
 - [ ] Envelopes: RC-curve ADSR, DAHDSR, per-segment curve control, trapezoid (VCS3), CS-80-style
@@ -270,6 +273,7 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | RELIC-014 | Right-click on a knob does nothing; the brief's "Modulate with…" source picker is missing | Phase 5, after Phase 3 | The menu creates a mod slot, and there is no matrix to create one in. `TODO(phase-5)` is in `RotaryKnob.cpp` |
 | RELIC-015 | The node graph and the matrix list are display-only, and empty in the plugin | Phase 3 | They draw `gui::ModRouting`, which has nothing to mirror until the 32-slot matrix and its `mod.slotNN.*` parameters exist. The snapshot tool's `--design` mode fills it, for visual comparison only. `TODO(phase-3)` is in `ModRouting.h` and `ModViews.cpp` |
 | RELIC-016 | Parameter edits from the editor do not go through an `UndoManager` | Phase 5 | Brief §8.4 puts every state change through one. Edits already arrive as host gestures (ADR-018), and `ParamBinding` is the single place an undo transaction per gesture goes; it waits for the undo/redo buttons, which the reference design does not have (`docs/GUI_PARAMETER_REVIEW.md`, open question 1) |
+| RELIC-017 | No diode or triode saturator curve | Phase 6 (Drive effect) | Their shape is the circuit's: which diode, what series resistance, one diode or an antiparallel pair; which tube stage at what bias. Choosing one before the Drive effect's voicing would be inventing character, the same reason as RELIC-013. The ADAA operators take them unchanged: the resistor-diode clipper's output and both antiderivatives have closed forms in the Wright omega function. `TODO(phase-6)` is in `Saturator.h` |
 
 ---
 

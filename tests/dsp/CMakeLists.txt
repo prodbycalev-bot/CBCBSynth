@@ -8,6 +8,7 @@ relic_add_test(relic_dsp_tests
         OscillatorTests.cpp
         OtaCascadeFilterTests.cpp
         SallenKeyFilterTests.cpp
+        SaturatorTests.cpp
         SpectrumHarnessTests.cpp
         StateVariableFilterTests.cpp
     DEPS
