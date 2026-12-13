@@ -12,6 +12,7 @@ relic_add_module(relic_dsp
         DspMath.h
         LadderFilter.h
         Oscillator.h
+        OtaCascadeFilter.h
         StateVariableFilter.h
     DEPS
         relic_util

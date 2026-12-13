@@ -102,7 +102,8 @@ CI, which needs a remote.
       self-oscillation tracking the cutoff within 0.41 cents
 - [x] Filters (ZDF/TPT): state-variable 12 dB — all outputs per evaluation, both bandpass
       conventions, corner gain matching Q to a thousandth of a dB
-- [ ] Filters (ZDF/TPT): diode ladder, OTA cascade, Sallen-Key
+- [x] Filters (ZDF/TPT): OTA cascade (two/four pole, separate feedback limiter)
+- [ ] Filters (ZDF/TPT): diode ladder, Sallen-Key
 - [~] Self-oscillation correct where the original self-oscillated; pitch tracking test for each
       (done for the transistor ladder)
 - [ ] Nonlinearities: ADAA 1st order (tanh, hard clip, diode, triode, wavefolder); 2nd order where measured
@@ -249,6 +250,7 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | RELIC-009 | No test instantiates `RelicProcessor`, so `processBlock` never runs under ASan/UBSan or in the unit suite | Phase 3 | The processor's code is in the plugin target, which is not linkable by a test. A `relic_plugin_core` library, or a processor-level fixture, lands with the voice system |
 | RELIC-010 | No minBLEP path. The PolyBLEP oscillator's alias suppression near Nyquist is only ~8 dB, against ~31 dB in the midrange | Phase 2, after filters | A two-sample PolyBLEP's correction has nulls at multiples of the sample rate, so it helps least where the ear notices least. Measured in `DSP_MEASUREMENTS.md`; the brief lists minBLEP as optional, so it is sequenced after the blocks with no alternative |
 | RELIC-011 | `StateVariableFilter` is linear: no saturation anywhere | Phase 4 | The ladder saturates inside its loop because that is the original's character. Inventing a curve for the 12 dB section before an engine's voicing asks for one would be guessing; the decision gets made against something audible when Dream80 needs its filter pair to colour. `TODO(phase-4)` is in the header |
+| RELIC-012 | Changing `OtaCascadeFilter`'s slope steps the output | Phase 4 | The two-pole and four-pole taps are different signals, so no state handling inside the filter makes them equal; the step is inherent to changing the tap. A click-free slope change is a crossfade between the two taps, which belongs to whatever modulates the slope rather than to the filter. Measured bounded at 0.159 peak-to-peak in `DSP_MEASUREMENTS.md`; `TODO(phase-4)` is in the test |
 
 ---
 

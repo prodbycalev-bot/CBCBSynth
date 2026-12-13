@@ -324,3 +324,155 @@ character lives; this filter has no nonlinearity at all, and adding one would me
 curve before any engine's voicing has asked for it. Deferred as RELIC-011 with a
 `TODO(phase-4)` in the header, to be decided against something audible when Dream80 needs its
 filter pair to colour.
+
+---
+
+## OTA cascade (`source/core/dsp/OtaCascadeFilter.h`)
+
+Measured on the container described at the top of this file: Linux x86_64, 4 cores, GCC 13.3.0,
+`dev-debug`. Reproduce with:
+
+```bash
+cmake --build --preset dev-debug --target relic_dsp_tests
+./build/dev-debug/tests/dsp/relic_dsp_tests "[ota]" --success
+```
+
+### Why a second four-pole lowpass exists at all
+
+`LadderFilter` and this filter share four TPT one-poles and a global feedback path, so the burden
+is on this file to show they are not the same filter with two names. Three measured differences,
+each predicted from the topology before it was measured:
+
+| | `LadderFilter` | `OtaCascadeFilter` |
+|---|---|---|
+| Nonlinearity in the resonance path | none; the rung saturation is the only one | its own limiter, independent of stage drive |
+| What sets self-oscillation amplitude | stage saturation | the feedback limiter (measured below) |
+| Output taps | one (four poles) | two (two or four poles), behaving qualitatively differently |
+
+### Frequency response, both taps
+
+Asserted against the **prewarped** prototype, not against 24 dB/octave. A TPT one-pole carries a
+zero at Nyquist, so a cascade falls faster than its analogue prototype as the measurement nears
+Nyquist; the prediction is the analogue magnitude evaluated at `tan(pi*f/fs) / tan(pi*fc/fs)`.
+
+Cutoff 1 kHz, resonance 0, stage and feedback drive at `kMinDrive` so the saturators are linear to
+within about 1e-5:
+
+| Frequency | Two-pole measured | Two-pole predicted | Four-pole measured | Four-pole predicted |
+|---|---|---|---|---|
+| 250 Hz | −0.525256 dB | −0.525211 dB | −1.05053 dB | −1.05042 dB |
+| 500 Hz | −1.93495 dB | −1.93448 dB | −3.87079 dB | −3.86896 dB |
+| **1000 Hz (cutoff)** | **−6.02062 dB** | **−6.0206 dB** | **−12.0412 dB** | **−12.0412 dB** |
+| 2000 Hz | −14.1055 dB | −14.0393 dB | −28.0796 dB | −28.0786 dB |
+| 4000 Hz | −24.974 dB | −24.9657 dB | −49.9647 dB | −49.9314 dB |
+
+Prototype slope across 4× to 8× cutoff: **12.9419 dB/octave** (two-pole) and **25.8839 dB/octave**
+(four-pole) — not 12 and 24, because of the Nyquist zeros above.
+
+This replaced a first attempt that asserted the four-pole slope lay in 22…25 dB/octave. It measured
+25.8727 and failed. The filter was correct and the threshold was wrong: the prewarped prediction is
+25.8839, so the measurement was accurate to 0.011 dB. A band that loose would equally have passed a
+genuinely broken 24.9, which is why the assertion is now a closed form. `LadderFilter`'s equivalent
+test was checked for the same fault and does not have it — it measures at a 200 Hz cutoff,
+deliberately far from Nyquist, and says so.
+
+### The two-pole tap: derived Q, corner shift, and no self-oscillation
+
+From `1 + k*H^2 = 0` with `H` a one-pole, the closed-loop poles are `s = wc*(-1 +/- j*sqrt(k))`:
+
+- `w0 = wc * sqrt(1 + k)` — resonance drags the corner *upward*
+- `Q = sqrt(1 + k) / 2` — Q grows only as the square root of k
+- real part is `-wc` for every k, so **the two-pole tap cannot self-oscillate at any resonance**
+
+Gain exactly at the shifted corner is therefore `Q/(1+k) = 1/(2*sqrt(1+k))`. Cutoff 500 Hz:
+
+| Resonance | Corner | Measured | Predicted |
+|---|---|---|---|
+| k = 0 | 500 Hz | −6.02062 dB | −6.0206 dB |
+| k = 3 | 1000 Hz | −12.0506 dB | −12.0412 dB |
+| k = 15 (max) | 2000 Hz | −18.1126 dB | −18.0618 dB |
+
+Ring-down at maximum resonance after 2 s of silence, with both saturators active: **−424.082 dBFS**.
+The four-pole tap under the same treatment oscillates forever. That contrast is the topology, not a
+parameter range.
+
+### The four-pole tap: self-oscillation and pitch tracking
+
+k = 4.5, above the derived threshold of 4:
+
+| Cutoff | Measured | Error |
+|---|---|---|
+| 110 Hz | 110.018 Hz | +0.276 cents |
+| 440 Hz | 440.064 Hz | +0.251 cents |
+| 1000 Hz | 1000.13 Hz | +0.230 cents |
+| 3000 Hz | 3000.4 Hz | +0.230 cents |
+
+### The feedback limiter sets the oscillation amplitude
+
+The claim that distinguishes this filter. Stage drive held at 1 throughout; only the feedback
+limiter changes:
+
+| Feedback drive | Oscillation level |
+|---|---|
+| 0.5 | −22.1261 dBFS |
+| 1 | −23.4227 dBFS |
+| 2 | −26.5413 dBFS |
+| 4 | −31.4048 dBFS |
+| 8 | −37.0837 dBFS |
+
+Monotonic, and asserted as such. A separate test confirms the two drives are not aliased onto each
+other: changing either alone moves the output, and they do not move it identically.
+
+### DC behaviour
+
+Resonance feedback is negative, so it costs passband level; at DC every stage is transparent, which
+makes `1/(1+k)` exact rather than approximate.
+
+| Tap | k | Measured | Predicted |
+|---|---|---|---|
+| Two-pole | 0 | 0.999933 | 1 |
+| Two-pole | 7.5 | 0.11765 | 0.117647 |
+| Two-pole | 15 | 0.0625017 | 0.0625 |
+| Four-pole | 0 | 0.999866 | 1 |
+| Four-pole | 1.8 | 0.357144 | 0.357143 |
+| Four-pole | 3.6 | 0.217394 | 0.217391 |
+
+The four-pole sweep stops at k = 3.6 on purpose. Above k = 4 it self-oscillates, so there is no
+settled DC gain to measure; feeding it DC at k = 4.5 returns −9.16, which is the oscillation. The
+first version of this test swept to k = 4.5 and failed for exactly that reason.
+
+### Solver convergence
+
+Worst sample deviation against four iterations, across four conditions (gentle, resonant,
+self-oscillating and hot, and a hard feedback limit):
+
+| Iterations | Worst deviation |
+|---|---|
+| 0 | −68.7268 dB |
+| 1 | **−144.494 dB** |
+| 2 | −600 dB (bit-identical) |
+| 3 | −600 dB (bit-identical) |
+
+One iteration is converged well below audibility and zero is 76 dB worse, which is what shows the
+solve is doing work rather than the linear seed being sufficient alone. Default is therefore 1, the
+same conclusion `LadderFilter` reached independently, re-measured here because the feedback limiter
+adds a term to the Newton derivative.
+
+This table was initially reported as a flat 0 dB for every iteration count. The accumulator was a
+`std::max` over negative dB values initialised to `0.0`, so it swallowed the entire sweep. The
+per-condition figures printed correctly throughout, which is the only reason it was caught.
+
+### Stability, aliasing, denormals
+
+- Cutoff swept 40 Hz to 16 kHz exponentially at 1.2 kHz, resonance 0.95, both drives at 4: peak
+  **0.187804** (two-pole), **0.140558** (four-pole) against a 0.8 input. No NaN, no inf.
+- Aliasing at 1× with no correction, 1319 Hz input at 0.8, cutoff 6 kHz, measured below 8 kHz:
+  **−104.699 dB** at drive 1, **−99.3271 dB** at drive 8. Not directly comparable with
+  `LadderFilter`'s −91.20/−64.92, which were measured at a different cutoff and input level; both
+  are baselines for their own filter, and both are what oversampling and ADAA must improve on.
+- Output after 10 s of silence following a loud burst: **4.25532e-21**, a normal float well above
+  the denormal floor of ~1.18e-38. The four-pole tap is regenerative, so the state is held up by an
+  injected DC rather than flushed, as in `LadderFilter`.
+- Largest sample step across repeated tap switches: **0.159226**, bounded and finite. Switching tap
+  changes which stage is read, so a step is inherent and no state handling removes it; a click-free
+  slope change needs a crossfade one level up (RELIC-012).

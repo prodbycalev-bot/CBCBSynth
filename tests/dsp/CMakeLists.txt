@@ -6,6 +6,7 @@ relic_add_test(relic_dsp_tests
         AgeTests.cpp
         LadderFilterTests.cpp
         OscillatorTests.cpp
+        OtaCascadeFilterTests.cpp
         SpectrumHarnessTests.cpp
         StateVariableFilterTests.cpp
     DEPS
