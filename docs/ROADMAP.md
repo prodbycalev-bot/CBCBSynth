@@ -6,8 +6,9 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and verified · `[!
 Each phase ends with: build green on all CI platforms, tests green, pluginval 10 green, docs updated, a
 commit, and a short written status (done / measured numbers / known issues / next).
 
-Current position: **Phase 2 in progress — harness, Age model, oscillators, transistor ladder and
-state-variable filter done.** 133 tests pass, the build is warning-free, clang-format and
+Current position: **Phase 2 in progress — harness, Age model, oscillators, and four of the five
+filters (transistor ladder, state-variable, OTA cascade, Sallen-Key) done; the diode ladder remains.**
+159 tests pass, the build is warning-free, clang-format and
 clang-tidy are clean, and the Phase 1 gates still hold (ASan+UBSan green, pluginval strictness 10
 SUCCESS on the Linux VST3). Measured DSP numbers are in `docs/DSP_MEASUREMENTS.md`. Phase 1's exit
 criterion remains partly unverifiable from this container: pluginval on macOS and Windows needs
@@ -103,7 +104,8 @@ CI, which needs a remote.
 - [x] Filters (ZDF/TPT): state-variable 12 dB — all outputs per evaluation, both bandpass
       conventions, corner gain matching Q to a thousandth of a dB
 - [x] Filters (ZDF/TPT): OTA cascade (two/four pole, separate feedback limiter)
-- [ ] Filters (ZDF/TPT): diode ladder, Sallen-Key
+- [x] Filters (ZDF/TPT): Sallen-Key (K = 3 threshold, gain-up passband, clipper in the bootstrap path)
+- [ ] Filters (ZDF/TPT): diode ladder
 - [~] Self-oscillation correct where the original self-oscillated; pitch tracking test for each
       (done for the transistor ladder)
 - [ ] Nonlinearities: ADAA 1st order (tanh, hard clip, diode, triode, wavefolder); 2nd order where measured
@@ -251,6 +253,7 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | RELIC-010 | No minBLEP path. The PolyBLEP oscillator's alias suppression near Nyquist is only ~8 dB, against ~31 dB in the midrange | Phase 2, after filters | A two-sample PolyBLEP's correction has nulls at multiples of the sample rate, so it helps least where the ear notices least. Measured in `DSP_MEASUREMENTS.md`; the brief lists minBLEP as optional, so it is sequenced after the blocks with no alternative |
 | RELIC-011 | `StateVariableFilter` is linear: no saturation anywhere | Phase 4 | The ladder saturates inside its loop because that is the original's character. Inventing a curve for the 12 dB section before an engine's voicing asks for one would be guessing; the decision gets made against something audible when Dream80 needs its filter pair to colour. `TODO(phase-4)` is in the header |
 | RELIC-012 | Changing `OtaCascadeFilter`'s slope steps the output | Phase 4 | The two-pole and four-pole taps are different signals, so no state handling inside the filter makes them equal; the step is inherent to changing the tap. A click-free slope change is a crossfade between the two taps, which belongs to whatever modulates the slope rather than to the filter. Measured bounded at 0.159 peak-to-peak in `DSP_MEASUREMENTS.md`; `TODO(phase-4)` is in the test |
+| RELIC-013 | `SallenKeyFilter`'s clipper is a `tanh`, not a diode-pair curve | When an engine voices it | A back-to-back diode pair has an exponential V-I curve and a harder knee. The position of the nonlinearity is modelled; its exact shape is not, and guessing it before a voicing asks for it would be inventing character. Swapping it means replacing the clip function and its derivative, nothing else |
 
 ---
 

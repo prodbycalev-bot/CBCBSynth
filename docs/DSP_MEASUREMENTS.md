@@ -360,11 +360,13 @@ within about 1e-5:
 
 | Frequency | Two-pole measured | Two-pole predicted | Four-pole measured | Four-pole predicted |
 |---|---|---|---|---|
-| 250 Hz | −0.525256 dB | −0.525211 dB | −1.05053 dB | −1.05042 dB |
-| 500 Hz | −1.93495 dB | −1.93448 dB | −3.87079 dB | −3.86896 dB |
-| **1000 Hz (cutoff)** | **−6.02062 dB** | **−6.0206 dB** | **−12.0412 dB** | **−12.0412 dB** |
-| 2000 Hz | −14.1055 dB | −14.0393 dB | −28.0796 dB | −28.0786 dB |
-| 4000 Hz | −24.974 dB | −24.9657 dB | −49.9647 dB | −49.9314 dB |
+| 250 Hz | −0.52521 dB | −0.525211 dB | −1.05042 dB | −1.05042 dB |
+| 500 Hz | −1.93448 dB | −1.93448 dB | −3.86896 dB | −3.86896 dB |
+| **1000 Hz (cutoff)** | **−6.0206 dB** | **−6.0206 dB** | **−12.0412 dB** | **−12.0412 dB** |
+| 2000 Hz | −14.0393 dB | −14.0393 dB | −28.0786 dB | −28.0786 dB |
+| 4000 Hz | −24.9657 dB | −24.9657 dB | −49.9314 dB | −49.9314 dB |
+
+Every point agrees with the prototype to the printed precision, and the test asserts 0.05 dB.
 
 Prototype slope across 4× to 8× cutoff: **12.9419 dB/octave** (two-pole) and **25.8839 dB/octave**
 (four-pole) — not 12 and 24, because of the Nyquist zeros above.
@@ -384,13 +386,17 @@ From `1 + k*H^2 = 0` with `H` a one-pole, the closed-loop poles are `s = wc*(-1 
 - `Q = sqrt(1 + k) / 2` — Q grows only as the square root of k
 - real part is `-wc` for every k, so **the two-pole tap cannot self-oscillate at any resonance**
 
-Gain exactly at the shifted corner is therefore `Q/(1+k) = 1/(2*sqrt(1+k))`. Cutoff 500 Hz:
+Gain exactly at the shifted corner is therefore `Q/(1+k) = 1/(2*sqrt(1+k))`. The corner is probed
+where the prewarp puts it, `fs/pi * atan(sqrt(1+k) * tan(pi*fc/fs))`, not at `fc*sqrt(1+k)` in plain
+Hz. Cutoff 500 Hz:
 
-| Resonance | Corner | Measured | Predicted |
-|---|---|---|---|
-| k = 0 | 500 Hz | −6.02062 dB | −6.0206 dB |
-| k = 3 | 1000 Hz | −12.0506 dB | −12.0412 dB |
-| k = 15 (max) | 2000 Hz | −18.1126 dB | −18.0618 dB |
+| Resonance | Analogue corner | Digital corner | Measured | Predicted |
+|---|---|---|---|---|
+| k = 0 | 500 Hz | 500 Hz | −6.0206 dB | −6.0206 dB |
+| k = 3 | 1000 Hz | 998.931 Hz | −12.0395 dB | −12.0412 dB |
+| k = 15 (max) | 2000 Hz | 1989.4 Hz | −18.0621 dB | −18.0618 dB |
+
+Asserted to 0.01 dB.
 
 Ring-down at maximum resonance after 2 s of silence, with both saturators active: **−424.082 dBFS**.
 The four-pole tap under the same treatment oscillates forever. That contrast is the topology, not a
@@ -476,3 +482,168 @@ per-condition figures printed correctly throughout, which is the only reason it 
 - Largest sample step across repeated tap switches: **0.159226**, bounded and finite. Switching tap
   changes which stage is read, so a step is inherent and no state handling removes it; a click-free
   slope change needs a crossfade one level up (RELIC-012).
+
+### Two measurement faults found after the OTA commit
+
+Both were caught while measuring `SallenKeyFilter`, and both made the OTA's figures look worse than
+the filter. Neither changed the filter.
+
+- **Peak sampling.** The response helper read gain from the largest output sample. At 4 kHz on a
+  48 kHz rate a sine has 12 samples per cycle, so the largest one can sit up to pi/12 radians from
+  the crest and under-read by as much as `1 - cos(pi/12)` = 0.30 dB, by an amount the filter's own
+  phase shift decides. The OTA's 4 kHz figures were up to 0.033 dB low and passed a 0.1 dB tolerance.
+  Gain is now an RMS ratio, which does not depend on sampling phase. `LadderFilter`'s helper has
+  always used RMS, which is why it never showed this.
+- **An unwarped probe frequency.** The two-pole corner was probed at `fc*sqrt(1+k)` in plain Hz,
+  but the digital filter reaches the analogue corner through the prewarp. At k = 15 that read
+  0.049 dB off, inside a 0.05 dB tolerance. That is how close a systematic error came to passing as
+  noise.
+
+Both tolerances have since been tightened, to 0.05 dB and 0.01 dB.
+
+---
+
+## Sallen-Key (`source/core/dsp/SallenKeyFilter.h`)
+
+Same machine and build as above. Reproduce with:
+
+```bash
+cmake --build --preset dev-debug --target relic_dsp_tests
+./build/dev-debug/tests/dsp/relic_dsp_tests "[sallenkey]" --success
+```
+
+### The prototype, and why it is a third filter rather than another two-pole
+
+Equal-R, equal-C Sallen-Key lowpass with a non-inverting buffer of gain K:
+
+    H(s) = K / (1 + (3 - K)*s/w0 + (s/w0)^2),   Q = 1/(3 - K),   |H(0)| = K,   |H(j*w0)| = K/(3 - K)
+
+| | `LadderFilter` | `OtaCascadeFilter` | `SallenKeyFilter` |
+|---|---|---|---|
+| How resonance arises | phase rotation | phase rotation | damping cancellation |
+| Self-oscillation threshold | k = 4 | k = 4 (four-pole tap only) | K = 3 |
+| Passband as resonance rises | sags, `1/(1+k)` | sags, `1/(1+k)` | **rises**, gain = K |
+| What bounds the oscillation | stage saturation | feedback limiter | clipper in the bootstrap path |
+
+### Frequency response
+
+Clipper at `kMinClipDrive`, input 0.01, gain by RMS ratio, prediction evaluated at the prewarped
+ratio `r = tan(pi*f/fs) / tan(pi*fc/fs)`. Cutoff 1 kHz. All twenty points agree with the prototype
+to the printed precision:
+
+| Frequency | K = 1 | K = 1.5 | K = 2 | K = 2.5 |
+|---|---|---|---|---|
+| 250 Hz | −0.525211 dB | +3.43809 dB | +6.28216 dB | +8.44153 dB |
+| 500 Hz | −1.93448 dB | +3.01185 dB | +6.92093 dB | +9.99535 dB |
+| 1000 Hz | −6.0206 dB | 0.0000 dB | +6.0206 dB | +13.9794 dB |
+| 2000 Hz | −14.0393 dB | −9.09949 dB | −5.19937 dB | −2.1346 dB |
+| 4000 Hz | −24.9657 dB | −21.0189 dB | −18.1889 dB | −16.0391 dB |
+
+Asserted to 0.05 dB. The first version of this test measured gain by peak sample and failed at one
+point, K = 2 at 4 kHz, by 0.284 dB. I first suspected the clipper, but a tenfold smaller input left
+the error unchanged to four decimals, which ruled that out. It was the peak-sampling bias described
+under the OTA above.
+
+### Q = 1/(3 - K), measured at the corner
+
+| K | Q | Measured | Predicted |
+|---|---|---|---|
+| 1 | 0.5 | −6.0206 dB | −6.0206 dB |
+| 2 | 1 | +6.0206 dB | +6.0206 dB |
+| 2.5 | 2 | +13.9794 dB | +13.9794 dB |
+| 2.8 | 5 | +22.9225 dB | +22.9226 dB |
+
+### The passband rises with resonance
+
+DC gain 1, 1.5, 2, 2.5 at K = 1, 1.5, 2, 2.5, exact to the printed precision. The sweep stops below
+K = 3 on purpose. At K = 3 the filter is undamped, so a DC input returns 3.52: that is the
+oscillation riding on the DC, not a gain.
+
+### The K = 3 threshold
+
+Kicked, then 2 s of silence, clip drive 1:
+
+| K | Level after 2 s |
+|---|---|
+| 2.95 | −390.604 dBFS |
+| 3.05 | −2.04901 dBFS |
+
+### Self-oscillation pitch
+
+Just past the threshold (K = 3.005, clip drive 1), the oscillation tracks the cutoff by FFT peak:
+
+| Cutoff | Measured | Error |
+|---|---|---|
+| 55 Hz | 54.998 Hz | −0.065 cents |
+| 110 Hz | 110.002 Hz | +0.032 cents |
+| 440 Hz | 440.003 Hz | +0.013 cents |
+| 1000 Hz | 999.994 Hz | −0.010 cents |
+| 3000 Hz | 3000 Hz | −0.002 cents |
+| 8000 Hz | 8000 Hz | +0.001 cents |
+
+That is within 0.07 cents, and within 0.003 cents by zero-crossing timing in a standalone probe. On
+the same FFT measure `LadderFilter` reaches 0.41 cents and `OtaCascadeFilter` 0.28.
+
+Driven further past the threshold, the oscillation goes progressively flat (cutoff 1 kHz):
+
+| K | 3.01 | 3.05 | 3.1 | 3.2 | 3.35 | 3.5 |
+|---|---|---|---|---|---|---|
+| cents | −0.018 | −0.264 | −1.009 | −3.888 | −11.161 | −21.366 |
+
+The first version of the pitch test ran at K = 3.5 and failed at −21.7 cents. A probe across K and
+clip drive showed the offset depends on K alone. It does not move with clip drive at all, and clip
+drive changes only the amplitude, exactly inversely (rms 8.41696, 2.10423, 0.526055 at clip drive
+0.25, 1, 4). That is the signature of a limit cycle whose shape is fixed and whose size scales: the
+clipper settles the oscillation where cancelled damping balances, and the further past K = 3 it
+starts, the squarer the waveform and the slower its zero-crossing rate. It is the topology, not a
+defect, and all three facts are now asserted. An engine that wants a tuned sine should sit just past
+K = 3.
+
+### The clipper sets the oscillation level
+
+K = 3.5, cutoff 500 Hz:
+
+| Clip drive | 0.5 | 1 | 2 | 4 | 8 |
+|---|---|---|---|---|---|
+| Level | +12.48 dBFS | +6.46 dBFS | +0.44 dBFS | −5.58 dBFS | −11.60 dBFS |
+
+Monotonic, about 6.02 dB per doubling. The level is not normalised: like the passband gain, it is
+left raw for an engine to scale.
+
+### Solver convergence: two iterations, not one
+
+Worst deviation from four iterations:
+
+| Condition | 1 iteration | 2 | 3 |
+|---|---|---|---|
+| gentle (K 1.2) | −134.95 dB | −134.95 dB | −132.45 dB |
+| resonant (K 2.8) | −76.54 dB | −119.39 dB | −122.91 dB |
+| past threshold, hot (K 3.5, clip 8) | −71.00 dB | −120.41 dB | −122.91 dB |
+| hard knee (K 2.95, clip 16) | −52.82 dB | −121.57 dB | −120.41 dB |
+| **worst** | **−52.82 dB** | **−119.39 dB** | −120.41 dB |
+
+This is where the Sallen-Key differs from the other two filters. One iteration is not converged
+here, and the default is two. The clipper sits in a positive-feedback path, so in `F'(u)` its
+derivative subtracts from the damping and can nearly cancel it, which slows Newton exactly where the
+filter is most nonlinear.
+
+Zero iterations is clamped away. The seed is the exact linear solution, so without an iteration the
+clipper does not exist at all, and above K = 3 nothing bounds the filter: on a four-second render
+at K = 3.5, zero iterations reached +708 dB.
+
+### Stability, aliasing, denormals
+
+- K = 3.5 with poles in the right half plane, driven by a 0.8 sine for 4 s: peak **5.82**, bounded
+  by the clipper alone.
+- Cutoff swept 40 Hz to 16 kHz at 1.2 kHz, resonance 0.9, clip drive 2: peak **3.90**, finite.
+- Aliasing at 1× below 8 kHz, K = 2.8, cutoff 5 kHz, 1319 Hz input at 0.8: **−84.65 dB** at clip
+  drive 1 and **−85.08 dB** at clip drive 8. These are a baseline for oversampling and ADAA, not
+  comparable with the other filters' figures, which were taken at other settings.
+- Output after 10 s of silence: **1.5e-20**, the injected floor, a normal float.
+
+### Modelled versus approximated
+
+Modelled: the transfer-function family, the K = 3 threshold, the gain-up passband, and the position
+of the nonlinearity (the bootstrap path, not the signal path). Approximated: the clipper is a `tanh`.
+A back-to-back diode pair has an exponential V-I curve and a harder knee, which the hard-knee
+convergence condition only gestures at. The exact curve is RELIC-013.

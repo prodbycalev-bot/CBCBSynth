@@ -62,29 +62,42 @@ using Slope = OtaCascadeFilter::Slope;
     return filter;
 }
 
-[[nodiscard]] float
-gainDbAt(OtaCascadeFilter& filter, double freqHz, double amplitude = 0.25, double settleSeconds = 0.5)
-{
-    const auto settle = static_cast<int>(settleSeconds * kSampleRate);
-    const auto phaseStep = kTwoPiD * freqHz / kSampleRate;
+/** Gain at a frequency, by RMS ratio rather than by peak sample.
 
+    Peak-of-samples is biased low and increasingly so with frequency: at 4 kHz on a 48 kHz rate a
+    sine has 12 samples per cycle, so the largest sample can sit up to pi/12 radians from the true
+    crest and under-read by 1 - cos(pi/12) = 0.30 dB, by an amount that depends on the filter's own
+    phase shift and so varies from point to point. This helper originally used peak, and its 4 kHz
+    readings were up to 0.033 dB pessimistic for no reason in the filter; they passed a 0.1 dB
+    tolerance, which is how the bias survived. A sine's RMS is its amplitude over root two whatever
+    the sampling phase, which is why `LadderFilter`'s equivalent helper never showed this. The
+    amplitude is small so the saturators stay in their linear region. */
+[[nodiscard]] float
+gainDbAt(OtaCascadeFilter& filter, double freqHz, double amplitude = 0.02, double settleSeconds = 0.5)
+{
+    const auto phaseStep = kTwoPiD * freqHz / kSampleRate;
     auto phase = 0.0;
-    for (auto i = 0; i < settle; ++i)
+
+    for (auto i = 0; i < static_cast<int>(settleSeconds * kSampleRate); ++i)
     {
         (void)filter.processSample(static_cast<float>(amplitude * std::sin(phase)));
         phase += phaseStep;
     }
 
-    auto peak = 0.0;
     const auto measureSamples = static_cast<int>(0.25 * kSampleRate);
+    auto sumOfSquares = 0.0;
+
     for (auto i = 0; i < measureSamples; ++i)
     {
         const auto y = filter.processSample(static_cast<float>(amplitude * std::sin(phase)));
-        peak = std::max(peak, std::abs(static_cast<double>(y)));
+        sumOfSquares += static_cast<double>(y) * y;
         phase += phaseStep;
     }
 
-    return static_cast<float>(20.0 * std::log10(peak / amplitude));
+    const auto outputRms = std::sqrt(sumOfSquares / measureSamples);
+    const auto inputRms = amplitude * std::numbers::sqrt2_v<double> * 0.5;
+
+    return static_cast<float>(20.0 * std::log10(outputRms / inputRms));
 }
 } // namespace
 
@@ -111,7 +124,7 @@ TEST_CASE("OtaCascadeFilter response matches the prewarped prototype on both tap
             WARN(label << " at " << freqHz << " Hz: " << measured << " dB, prewarped prototype "
                        << predicted);
 
-            CHECK_THAT(measured, Catch::Matchers::WithinAbs(predicted, 0.1));
+            CHECK_THAT(measured, Catch::Matchers::WithinAbs(predicted, 0.05));
         }
 
         const auto slopeDb =
@@ -152,7 +165,13 @@ TEST_CASE("OtaCascadeFilter two-pole resonance follows the derived Q and corner 
 
         const auto k = filter.resonanceRaw();
         const auto shift = std::sqrt(1.0 + static_cast<double>(k));
-        const auto cornerHz = static_cast<double>(kCutoff) * shift;
+        // The analogue corner sits at sqrt(1+k) times the cutoff, but the digital filter reaches it
+        // through the prewarp, so it is probed where tan() maps it rather than at the plain Hz
+        // ratio. Probing at fc*sqrt(1+k) instead put the k = 15 reading 0.049 dB off -- inside a
+        // 0.05 dB tolerance, which is how close a systematic error came to passing as noise.
+        constexpr auto kPiD = std::numbers::pi_v<double>;
+        const auto cornerHz = kSampleRate / kPiD *
+                              std::atan(shift * std::tan(kPiD * static_cast<double>(kCutoff) / kSampleRate));
         const auto predictedDb = 20.0 * std::log10(1.0 / (2.0 * shift));
 
         const auto measured = gainDbAt(filter, cornerHz);
@@ -160,7 +179,7 @@ TEST_CASE("OtaCascadeFilter two-pole resonance follows the derived Q and corner 
         WARN("two-pole " << point.label << ": corner shifted to " << cornerHz << " Hz, gain " << measured
                          << " dB, predicted " << predictedDb);
 
-        CHECK_THAT(measured, Catch::Matchers::WithinAbs(predictedDb, 0.2));
+        CHECK_THAT(measured, Catch::Matchers::WithinAbs(predictedDb, 0.01));
     }
 }
 
