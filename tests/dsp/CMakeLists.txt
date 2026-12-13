@@ -4,6 +4,7 @@
 relic_add_test(relic_dsp_tests
     SOURCES
         AgeTests.cpp
+        LadderFilterTests.cpp
         OscillatorTests.cpp
         SpectrumHarnessTests.cpp
     DEPS

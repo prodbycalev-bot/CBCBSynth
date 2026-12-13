@@ -69,7 +69,12 @@ green result.
 - **A gate run over the wrong file list.** `clang-format` and `clang-tidy` are only clean over the
   files you hand them. New files added in the same change are the ones most likely to be left out,
   and that is exactly how two commits went in with 40 formatting violations and 11 clang-tidy
-  errors while being reported as clean. Run both over `git ls-files`, not over a remembered list.
+  errors while being reported as clean. Run both over `git ls-files`, not over a remembered list —
+  **and `git add` first**, because `git ls-files` lists only tracked files, so a brand new source
+  file is invisible to it. A header is worse than invisible: it is only analysed through a
+  translation unit that includes it, so leaving out one new test file silently skips the new header
+  it tests. Stage, then lint, then commit. In CI the question does not arise, since everything
+  there is already committed.
 - **A build tree configured before the target existed.** `cmake --build --preset X --target Y`
   fails with "No rule to make target" if that preset was configured earlier. Reconfigure the
   preset after adding a target, for every preset, not just the one you are working in.

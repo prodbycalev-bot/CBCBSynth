@@ -6,11 +6,12 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and verified · `[!
 Each phase ends with: build green on all CI platforms, tests green, pluginval 10 green, docs updated, a
 commit, and a short written status (done / measured numbers / known issues / next).
 
-Current position: **Phase 2 in progress — measurement harness, Age model and oscillators done.**
-105 tests pass, the build is warning-free, clang-format and clang-tidy are clean, and the Phase 1
-gates still hold (ASan+UBSan green, pluginval strictness 10 SUCCESS on the Linux VST3). Measured
-DSP numbers are in `docs/DSP_MEASUREMENTS.md`. Phase 1's exit criterion remains partly
-unverifiable from this container: pluginval on macOS and Windows needs CI, which needs a remote.
+Current position: **Phase 2 in progress — harness, Age model, oscillators and the transistor
+ladder done.** 118 tests pass, the build is warning-free, clang-format and clang-tidy are clean,
+and the Phase 1 gates still hold (ASan+UBSan green, pluginval strictness 10 SUCCESS on the Linux
+VST3). Measured DSP numbers are in `docs/DSP_MEASUREMENTS.md`. Phase 1's exit criterion remains
+partly unverifiable from this container: pluginval on macOS and Windows needs CI, which needs a
+remote.
 
 ---
 
@@ -97,9 +98,11 @@ unverifiable from this container: pluginval on macOS and Windows needs CI, which
 - [ ] Oscillators: hard sync (needs a BLEP at the reset discontinuity), soft sync
 - [ ] Optional minBLEP path behind a compile/runtime switch; measured against PolyBLEP (RELIC-010)
 - [ ] Drift model: slow pitch drift, per-voice tuning tolerance, temperature wander — all seeded
-- [ ] Filters (ZDF/TPT): transistor ladder 4-pole with per-stage tanh, diode ladder, OTA cascade,
-      state-variable 12 dB, Sallen-Key
-- [ ] Self-oscillation correct where the original self-oscillated; pitch tracking test for each
+- [x] Filters (ZDF/TPT): transistor ladder 4-pole with per-stage tanh — in-sample feedback solve,
+      self-oscillation tracking the cutoff within 0.41 cents
+- [ ] Filters (ZDF/TPT): diode ladder, OTA cascade, state-variable 12 dB, Sallen-Key
+- [~] Self-oscillation correct where the original self-oscillated; pitch tracking test for each
+      (done for the transistor ladder)
 - [ ] Nonlinearities: ADAA 1st order (tanh, hard clip, diode, triode, wavefolder); 2nd order where measured
       worthwhile
 - [ ] Oversampling: polyphase IIR (live) + linear-phase FIR (HQ), 1/2/4/8×, click-free switching with

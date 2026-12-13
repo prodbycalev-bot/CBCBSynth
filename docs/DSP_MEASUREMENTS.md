@@ -115,3 +115,115 @@ than correcting a step.
 Hard sync, soft sync and the minBLEP path. Hard sync needs its own BLEP correction at the reset
 discontinuity or the sync edge aliases on its own account; the `wrapped()` contract a syncing
 oscillator reads is already in place and tested.
+
+---
+
+## Transistor ladder (`LadderFilter.h`)
+
+Four one-pole TPT sections in series with global feedback, per-stage `tanh`, and the feedback loop
+resolved within the sample: the exact linear ZDF solution seeds a bounded Newton solve on the
+scalar loop variable. 48 kHz.
+
+### Linear response
+
+Measured at `kMinDrive`, where the saturation differs from a straight wire by about 3e-5 over the
+signal range used.
+
+| Property | Measured | Analogue prototype |
+|---|---|---|
+| Gain at cutoff (fc = 200 Hz, res 0) | **−12.0404 dB** | −12.04 dB |
+| Gain at 4·fc | −49.2453 dB | −49.3 dB |
+| Gain at 8·fc | −72.6399 dB | −72.5 dB |
+| Slope across that octave | **23.39 dB/octave** | 23.2 dB, approaching 24 asymptotically |
+
+The cutoff is the per-section cutoff, which is what a panel marking means on the original: each
+section is 3 dB down there, so four in series are 12.04 dB down.
+
+### Passband sag with resonance
+
+Not compensated — the bass loss as resonance rises is a signature of the original. Probed two
+octaves below cutoff.
+
+| Resonance | k | Measured | 1/(1+k) predicts |
+|---|---|---|---|
+| 0.00 | 0.000 | −0.027 dB | 0 dB |
+| 0.25 | 1.125 | −6.557 dB | −6.547 dB |
+| 0.50 | 2.250 | −10.247 dB | −10.238 dB |
+
+Within 0.01 dB of the analytic prediction. On DC the agreement is exact to float precision:
+resonance 0.5 settles at 0.0307692 against a predicted 0.0307692.
+
+### Resonance and self-oscillation
+
+| Property | Measured |
+|---|---|
+| Peak at cutoff, resonance 0.85 | **+15.13 dB** (against −12.04 dB at resonance 0) |
+| Ring-down below threshold, after 2 s | −200 dBFS — fully decayed |
+
+Self-oscillation pitch tracking, resonance 1.0 (k = 4.5), drive 1.0, started with a single impulse
+and then measured on the filter's own output with no input at all:
+
+| Cutoff | Oscillates at | Error | Level |
+|---|---|---|---|
+| 110 Hz | 110.026 Hz | **+0.41 cents** | −21.60 dBFS |
+| 440 Hz | 440.096 Hz | **+0.38 cents** | −21.60 dBFS |
+| 1000 Hz | 1000.21 Hz | **+0.36 cents** | −21.60 dBFS |
+| 3000 Hz | 3000.58 Hz | **+0.34 cents** | −21.60 dBFS |
+
+Under half a cent across five octaves. This is the measurement that justifies resolving the loop
+inside the sample: a one-sample-delayed feedback detunes the resonant peak by an amount that grows
+with cutoff and changes with the sample rate, so it could not track like this.
+
+### How many Newton iterations the feedback needs
+
+Measured across four conditions — saw at resonance 0.85 and drive 8; saw self-oscillating at
+maximum drive; pulse at resonance 0.95, drive 16, cutoff 4 kHz; sine at resonance 0.5, drive 1 —
+against a four-iteration reference. Worst case over all four:
+
+| Iterations | Worst error | Reading |
+|---|---|---|
+| 0 | −52.7 dB | Real error: the linear seed with one saturating pass |
+| 1 | **−138.6 dB** | Converged — float round-off |
+| 2 | −161.4 dB | Converged |
+| 3 | −140.3 dB | Converged |
+
+One, two and three are not monotonic, which is the proof that all three are converged and the
+differences are ULP jitter in the final Newton step rather than solver error. **The default is
+therefore 1**, which costs two cascade evaluations per sample instead of three — a third off the
+hot path for no audible change. The first draft defaulted to 2 on a guess; the measurement is what
+moved it, and the test re-measures it and fails if one iteration ever stops being converged.
+
+### Saturation aliasing at 1x
+
+The nonlinearity makes harmonics and at 1x nothing stops those above Nyquist folding back. Input a
+1319.1 Hz sine, cutoff open at 8 kHz so the harmonics are not simply filtered away.
+
+| Drive | Alias-to-signal |
+|---|---|
+| 1 | −91.20 dB |
+| 8 | −64.92 dB |
+
+Better than a bare saturator would manage, because the filter's own rolloff attenuates the upper
+harmonics before they fold. These are the baseline numbers that oversampling and ADAA have to
+improve on.
+
+### Other measured behaviour
+
+| Property | Measured |
+|---|---|
+| Peak under audio-rate cutoff (20 Hz–20 kHz at 3 kHz) and resonance (through self-oscillation at 1.7 kHz) modulation, full-scale saw in, drive 4 | 0.307 (−10.25 dBFS), all finite |
+| Output after 10 s of silence, resonance 0 | exactly 1e-20 — `kAntiDenormalDc`, not a denormal |
+| Output after 10 s of silence, resonance 0.95 | −0.083 — above threshold, so still oscillating |
+
+> The anti-denormal DC was first added to the Newton solve's *starting guess*, which does nothing:
+> the solver converges to the solution of the equation it is given, so at zero resonance
+> `F(u) = u − x` and the very first step sets `u = x` exactly, discarding the offset. The filter
+> then sat at 4.06e-44 — a denormal — after ten seconds of silence. The guard has to be part of the
+> equation being solved, not the seed. Audio-thread rule 8 is specific about recursive filters for
+> this reason, and only the test caught it.
+
+### Not yet implemented
+
+Tap mixing for the 12 dB, bandpass and highpass outputs the ladder's intermediate stages can
+provide; it lands when an engine needs it. Oversampling is a separate block, next on the Phase 2
+list.
