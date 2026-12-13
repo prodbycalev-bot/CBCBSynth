@@ -227,3 +227,100 @@ improve on.
 Tap mixing for the 12 dB, bandpass and highpass outputs the ladder's intermediate stages can
 provide; it lands when an engine needs it. Oversampling is a separate block, next on the Phase 2
 list.
+
+---
+
+## State-variable filter (`StateVariableFilter.h`)
+
+Two trapezoidal integrators with the loop resolved within the sample, in the optimised linear
+trapezoidal form. One evaluation yields lowpass, both bandpass conventions, highpass, notch, peak
+and allpass together. Linear by design — see the note at the end. 48 kHz.
+
+### The structural identity
+
+`lowpass + highpass + bandpass` must reconstruct the input exactly. Checked sample by sample over
+one second of a 93 Hz sawtooth at Q = 4:
+
+| Property | Measured |
+|---|---|
+| Worst reconstruction error | **1.19e-07** — one float ULP |
+
+This is the cheapest possible check that every coefficient in the update is right: get any of them
+wrong and the three outputs stop recombining.
+
+### Corner gain against the second-order prototype
+
+At the corner the lowpass and highpass magnitudes both equal Q exactly.
+
+| Q | Lowpass at fc | Highpass at fc | Q predicts |
+|---|---|---|---|
+| 0.500 | −6.02126 dB | −6.02127 dB | −6.0206 dB |
+| 0.707 | **−3.01096 dB** | −3.01097 dB | −3.0103 dB |
+| 2.000 | +6.01994 dB | +6.01994 dB | +6.0206 dB |
+| 8.000 | +18.0611 dB | +18.0611 dB | +18.0618 dB |
+
+Agreement to about a thousandth of a dB across more than four octaves of Q.
+
+### The two bandpass conventions
+
+| Q | `bandpass` (predicts 0 dB) | `bandpassQ` (predicts Q) |
+|---|---|---|
+| 0.5 | +0.00066 dB | −6.01994 dB (predicts −6.0206) |
+| 1 | +0.00067 dB | +0.00067 dB (predicts 0) |
+| 4 | +0.00065 dB | +12.0418 dB (predicts 12.0412) |
+| 16 | +0.00060 dB | +24.083 dB (predicts 24.0824) |
+
+> The first version of this class returned only the raw integrator output and called it
+> `bandpass`, while its own test asserted unity peak gain. The two conventions agree **only at
+> Q = 1**, so the mismatch was invisible until the test asked for a specific number at a specific
+> Q and read +24.08 dB — exactly a gain of 16 — where it wanted 0 dB. Neither side was wrong on
+> its own; conflating them was. Both are now named and both are asserted against their own
+> prediction.
+
+### Slopes and band edges
+
+| Property | Measured | Prototype |
+|---|---|---|
+| Lowpass, 4·fc to 8·fc | 12.22 dB/octave | 12.0 dB |
+| Highpass, fc/4 to fc/8 | 12.03 dB/octave | 12.0 dB |
+| Highpass at 20 kHz | −1.8e-05 dB | 0 dB — the bilinear transform maps infinite frequency to Nyquist |
+| Notch at centre (Q = 4) | **−108.54 dB** | a null |
+| Notch one octave either side | −0.017 dB / −0.018 dB | 0 dB |
+| Allpass, 100 Hz to 10 kHz | flat within 0.012 dB | 0 dB |
+
+The lowpass reads slightly steeper than 12 dB across its octave because the bilinear warping
+compresses the upper spectrum, which adds attenuation there. That is the discretisation behaving
+as it should, not a coefficient error — the highpass, measured below the corner where warping is
+negligible, comes in at 12.03.
+
+### Series highpass into lowpass — the Dream80 arrangement
+
+The original puts a highpass and a lowpass in series per layer, with the two corners moving
+independently, rather than using a single bandpass. Corners at 300 Hz and 3 kHz, both Butterworth:
+
+| Probe | Measured |
+|---|---|
+| 950 Hz (geometric centre) | **−0.084 dB** |
+| 40 Hz | −35.04 dB |
+| 20 kHz | −50.93 dB |
+
+### Other measured behaviour
+
+| Property | Measured |
+|---|---|
+| DC: lowpass gain | 1.0 to within 1e-4 |
+| DC: highpass and bandpass | 0 to within 1e-5 |
+| Peak under audio-rate cutoff (20 Hz–20 kHz at 2.7 kHz) and Q (at 1.3 kHz) modulation | LP 1.92, HP 2.98, all finite |
+| State after 10 s of silence, Q 0.707 and Q 40 | exactly 0 |
+
+Unlike the ladder, this filter cannot self-oscillate — Q is finite so the damping term is always
+positive — so its state is simply flushed to keep denormals out, with no DC offset in the signal
+path. The contrast between the two choices is deliberate and documented in both headers.
+
+### Not yet implemented
+
+Saturation. The ladder saturates inside its feedback loop because that is where the original's
+character lives; this filter has no nonlinearity at all, and adding one would mean inventing a
+curve before any engine's voicing has asked for it. Deferred as RELIC-011 with a
+`TODO(phase-4)` in the header, to be decided against something audible when Dream80 needs its
+filter pair to colour.

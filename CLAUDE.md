@@ -56,7 +56,7 @@ Inside `processBlock` and anything it calls — including every `Engine`, `ModMa
 
 ### Traps when running the gates
 
-Four ways a gate has silently reported a pass it did not earn. Check for them before believing a
+Five ways a gate has silently reported a pass it did not earn. Check for them before believing a
 green result.
 
 - **A stale test binary.** `ctest` happily runs the last binary that built. If the build failed,
@@ -75,6 +75,10 @@ green result.
   translation unit that includes it, so leaving out one new test file silently skips the new header
   it tests. Stage, then lint, then commit. In CI the question does not arise, since everything
   there is already committed.
+- **One compiler's silence is not the other's.** `dev-debug` is GCC without `-Werror`;
+  `ci-linux-asan` is clang with it, and the two do not warn about the same things —
+  `-Wunused-const-variable` fires on clang and not on GCC, so a "0 warnings" dev-debug build has
+  already hidden an error that fails CI. Build the clang preset too before calling a change clean.
 - **A build tree configured before the target existed.** `cmake --build --preset X --target Y`
   fails with "No rule to make target" if that preset was configured earlier. Reconfigure the
   preset after adding a target, for every preset, not just the one you are working in.

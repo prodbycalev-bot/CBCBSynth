@@ -7,6 +7,7 @@ relic_add_test(relic_dsp_tests
         LadderFilterTests.cpp
         OscillatorTests.cpp
         SpectrumHarnessTests.cpp
+        StateVariableFilterTests.cpp
     DEPS
         relic_dsp
     LABELS
