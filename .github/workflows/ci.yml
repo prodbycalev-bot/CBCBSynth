@@ -82,7 +82,11 @@ jobs:
         run: cmake --preset ci-release
 
       - name: Build
-        run: cmake --build --preset ci-release --parallel
+        # An explicit job count. A bare --parallel hands the Makefile generator a bare -j, which is
+        # unlimited: dozens of JUCE unity files compile at once, the runner runs out of memory and is
+        # shut down mid-build ("The runner has received a shutdown signal"). 4 is the vCPU count of
+        # GitHub's standard runners.
+        run: cmake --build --preset ci-release --parallel 4
 
       - name: Test
         run: ctest --preset ci-release
@@ -163,7 +167,7 @@ jobs:
         run: cmake --preset ci-linux-asan
 
       - name: Build
-        run: cmake --build --preset ci-linux-asan --parallel
+        run: cmake --build --preset ci-linux-asan --parallel 4
 
       - name: Test
         env:
