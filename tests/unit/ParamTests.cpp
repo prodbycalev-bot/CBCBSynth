@@ -909,7 +909,7 @@ TEST_CASE("migrate reports a gap in the chain instead of guessing", "[params][mi
 
     const auto result = migrate(values, 0, kStateSchemaVersion);
 
-    if (kStateSchemaVersion > 0)
+    if constexpr (kStateSchemaVersion > 0)
     {
         CHECK_FALSE(result.ok());
         CHECK(result.outcome == MigrationOutcome::missingStep);
