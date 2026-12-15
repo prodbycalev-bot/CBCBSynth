@@ -14,13 +14,15 @@ constexpr std::array<std::string_view, 7> kModDivisorChoices{ "1", "2", "4", "8"
 
 constexpr std::array<int, 7> kModDivisorValues{ 1, 2, 4, 8, 16, 32, 64 };
 
-/** The Phase 1 global set.
+/** The global set: parameters that exist independently of any engine, modulator or effect.
 
-    Deliberately small: these are the parameters that exist independently of any engine, modulator
-    or effect. Voice-detail parameters (unison spread, glide, bend range) arrive with the voice
-    system in Phase 3, and are added to the registry by that module rather than bolted on here.
+    The last three are the MIDI input settings (ADR-019). They live here rather than in
+    source/core/voice because they are engine-agnostic globals like the rest, and because every
+    registry in the code base (plugin, manifest tool, tests) is built from this one table, so a
+    second table would be a second place for the build order to drift. Voice-detail parameters
+    (unison spread, glide) still arrive with the allocator.
 */
-const std::array<ParamSpec, 6> table{
+const std::array<ParamSpec, 9> table{
     ParamSpec{
         .id = ids::kMasterGain,
         .name = "Master",
@@ -111,6 +113,55 @@ const std::array<ParamSpec, 6> table{
         .modRate = ModRate::Control,
         .automatable = false, // changing it recompiles the modulation plan
         .choices = std::span<const std::string_view>{ kModDivisorChoices },
+    },
+    ParamSpec{
+        .id = ids::kMpe,
+        .name = "MPE",
+        .range = ParamRange::integral(0, 1),
+        // Off by default. With MPE on, channel 1 is the lower zone's master and channels 2–16 are
+        // members with a ±48 semitone bend, so an ordinary keyboard set to channel 2 would bend
+        // four octaves. The controller that wants MPE is the one that should switch it on.
+        .defaultPlain = 0.0f,
+        .type = ParamType::Bool,
+        .unit = ParamUnit::None,
+        .smoothing = SmoothMode::None,
+        .smoothingMs = 0.0f,
+        .isModDestination = false,
+        .modScope = ModScope::Global,
+        .modRate = ModRate::Control,
+        // A setting, not a control: toggling it releases every note.
+        .automatable = false,
+    },
+    ParamSpec{
+        .id = ids::kBendRange,
+        .name = "Bend Range",
+        // Every MIDI channel's range with MPE off; the zone master's with MPE on. 48 covers every
+        // keyboard convention in use (2, 12, 24 and 48).
+        .range = ParamRange::integral(0, 48),
+        .defaultPlain = 2.0f, // the General MIDI default, and the MPE spec's master-channel default
+        .type = ParamType::Int,
+        .unit = ParamUnit::Semitones,
+        .smoothing = SmoothMode::None,
+        .smoothingMs = 0.0f,
+        .isModDestination = false,
+        .modScope = ModScope::Global,
+        .modRate = ModRate::Control,
+        .automatable = false,
+    },
+    ParamSpec{
+        .id = ids::kMpeBendRange,
+        .name = "MPE Bend Range",
+        // The member-channel range. 96 is the largest any MPE controller offers.
+        .range = ParamRange::integral(0, 96),
+        .defaultPlain = 48.0f, // MPE spec §2.4 default
+        .type = ParamType::Int,
+        .unit = ParamUnit::Semitones,
+        .smoothing = SmoothMode::None,
+        .smoothingMs = 0.0f,
+        .isModDestination = false,
+        .modScope = ModScope::Global,
+        .modRate = ModRate::Control,
+        .automatable = false,
     },
 };
 

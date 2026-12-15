@@ -95,10 +95,10 @@ public:
     virtual void setState (const EngineState&) = 0;  // carries stateVersion; migrates or rejects
 
     // ---- RT (audio thread). See CLAUDE.md §"Rules of the audio thread". ----
-    virtual void startVoice   (VoiceSlot, const NoteEvent&) noexcept = 0;
-    virtual void releaseVoice (VoiceSlot, const NoteEvent&) noexcept = 0;
+    virtual void startVoice   (VoiceSlot, const NoteOnEvent&) noexcept = 0;
+    virtual void releaseVoice (VoiceSlot, const NoteOffEvent&) noexcept = 0;
     virtual void killVoice    (VoiceSlot) noexcept = 0;             // steal: short fade, then free
-    virtual void updateVoiceExpression (VoiceSlot, const MpeState&) noexcept = 0;
+    virtual void updateVoiceExpression (VoiceSlot, const NoteExpression&) noexcept = 0;
     virtual void renderVoices (const ModulationContext&, VoiceRenderList, AudioBlock out) noexcept = 0;
     virtual VoiceActivity voiceActivity (VoiceSlot) const noexcept = 0;  // steal-quietest + auto-free
 
@@ -235,10 +235,15 @@ destination reads a single shared zero buffer, so an empty matrix costs almost n
 
 ## 6. Voices and SIMD
 
-- `VoiceAllocator`: fixed pool sized `maxVoices`. Modes poly / mono / legato / unison (1–8 voices per note
-  with detune and stereo spread). Steal policies oldest / quietest / same-note. MPE zones (lower/upper) with
-  per-note channel tracking; falls back to channel-wide expression for non-MPE input. A stolen voice gets a
-  2–5 ms fade before reuse — no clicks.
+- `MidiRouter` (`source/core/voice`, built): raw MIDI 1.0 in; note events and per-note expression out,
+  through a `NoteSink`, keyed by a router-assigned note id. It owns pedals, RPN 0, MPE zones (lower/upper,
+  configured by MCM), and per-note bend, pressure and slide, with channel-wide expression for non-MPE input.
+  It also owns the global MIDI sources. Settings are `global.mpe`, `global.bendRange` and
+  `global.mpeBendRange`. See ADR-019.
+- `VoiceAllocator` (Phase 3): the `NoteSink`. A fixed pool sized `maxVoices`. Modes poly / mono / legato /
+  unison (1–8 voices per note with detune and stereo spread). Steal policies oldest / quietest / same-note
+  (same note *id*: in MPE one note number can sound on several channels). A stolen voice gets a 2–5 ms fade
+  before reuse — no clicks.
 - Engines process voices in **lanes of 4** (`xsimd::batch<float, 4>` → SSE2 / NEON; wider lanes later if
   benchmarks justify them) where topology allows. Voice state is SoA per lane. An engine with heavy
   per-voice branching may run scalar; the benchmark decides, not taste (ADR-008).

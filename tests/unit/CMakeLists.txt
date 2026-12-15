@@ -31,3 +31,13 @@ relic_add_test(relic_output_tap_tests
         relic_util
     LABELS
         "plugin;rt-safety")
+
+# The MIDI and MPE input layer. JUCE-free, so it is driven with raw bytes, including a long seeded
+# random stream under RtGuard (ADR-019).
+relic_add_test(relic_midi_tests
+    SOURCES
+        MidiRouterTests.cpp
+    DEPS
+        relic_voice
+    LABELS
+        "voice;rt-safety")

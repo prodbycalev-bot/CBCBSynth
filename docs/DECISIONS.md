@@ -509,3 +509,74 @@ has to hold now and still hold when those systems arrive.
   bottom dock, meters or undo/redo, and it shows one fixed layout, where §11 has per-engine views and
   an eight-slot FX rack. The editor follows the reference, as the handoff asked. Those conflicts are
   open questions 1, 2 and 6 in `docs/GUI_PARAMETER_REVIEW.md`, to be settled before Phase 5 closes.
+
+---
+
+## ADR-019 — Our own MIDI and MPE layer, and where its settings live
+
+**Date** 2026-12-15 · **Status** Accepted · **Revisit at Phase 3** (when the `VoiceAllocator` consumes
+it) **and if a host is found that sends per-note expression only natively** (RELIC-018)
+
+**Context.** The brief asks for "full MPE support (per-note pitch bend, pressure, slide) routed into the
+mod matrix", and ARCHITECTURE §1 puts a `MidiRouter` in front of the `VoiceAllocator`. JUCE offers
+`juce::MPEInstrument`, which already does zone tracking and per-note dimensions. It also takes a
+`juce::CriticalSection` on every message (`juce_MPEInstrument.h`), which breaks rule 2 of the audio
+thread, and it reports through a listener list. It also does not cover what a synthesiser needs beyond
+MPE: sostenuto, CA-031 high-resolution velocity, RP-015's reset list, or global sources for the
+matrix.
+
+**Decision.**
+
+1. **`relic::MidiRouter` in `source/core/voice`, JUCE-free.** It takes raw MIDI 1.0 bytes and calls a
+   `NoteSink` (the allocator, from Phase 3) synchronously: `noteOn`, `noteOff`, `noteKill`,
+   `noteExpression`. Notes are keyed by an id the router assigns, never by note number, because in
+   MPE the same note number sounds on several channels at once. All state is inline and fixed-size
+   (16 × 128 key slots); every call is `noexcept`, allocates nothing and does bounded work. The
+   caller provides sample accuracy by handing each message over after rendering up to its sample
+   position, so the router needs no event queue and has nothing to overflow.
+2. **What it implements.** Note-on and note-off with release velocity; velocity 0 as note-off; CC 88
+   high-resolution velocity; retrigger of a key that is still sounding (the old note is released
+   first). Sustain and sostenuto, zone-wide when sent on an MPE master channel. CC 120 kills, CC 121
+   resets RP-015's list, and CC 123–127 are all-notes-off, which pedals still hold. RPN 0 with cents;
+   NRPN tracked so its data entry is not misread. MPE zones from MCM with the spec's overlap rule:
+   the newer zone wins and the older one shrinks. A member note's bend is its own plus its master's.
+   Per-note pressure and CC 74 slide. Outside MPE, a channel's bend applies to that channel's notes,
+   and polyphonic aftertouch is per-note pressure. The global sources are a 14-bit mod wheel, bend,
+   channel pressure and every CC. In MPE only master channels and channels outside every zone feed
+   them.
+3. **Three parameters, all non-automatable:** `global.mpe` (off by default),
+   `global.bendRange` (0–48, default 2) and `global.mpeBendRange` (0–96, default 48). They are in the
+   global table rather than a voice-module table, because every registry (plugin, manifest tool,
+   tests) is built from that one table, and a second table would be a second build order to keep in
+   step. They are parameters rather than private state because they belong in a preset: a patch built
+   for a ±48 controller is wrong on a ±2 one.
+4. **Bend ranges: the most recent of parameter, RPN 0 and MCM wins.** A parameter change applies to
+   every channel and zone. A later RPN 0 or MCM overrides it until the parameter next changes. An MCM
+   resets its zone to 2 and 48 as the MPE spec requires, and a controller that wants a different
+   range follows the MCM with RPN 0. The parameter is for controllers that send no configuration.
+5. **MPE off by default.** With MPE on, channel 1 is a master and channels 2–16 bend ±48 semitones,
+   so an ordinary keyboard on channel 2 would bend four octaves. MCMs received while MPE is off are
+   kept and take effect when MPE is turned on. Turning MPE on or off releases every sounding note,
+   because its channel no longer means what it did.
+6. **Hosts.** `supportsMPE()` returns true. AU hosts then send MPE, and the CLAP wrapper advertises the
+   MIDI-MPE dialect. VST3 has no MIDI events for controllers; JUCE's VST3 wrapper exposes per-channel
+   CC, pressure and bend as hidden parameters (`JUCE_VST3_EMULATE_MIDI_CC_WITH_PARAMETERS`, on by
+   default), which is how MPE reaches a JUCE VST3. CLAP's native note expressions and VST3's
+   `INoteExpressionController` are not implemented (RELIC-018).
+
+**Rejected.**
+- *`juce::MPEInstrument` on the audio thread*: it locks on every message.
+- *Wrap `MPEInstrument` and accept the lock as uncontended*: an uncontended lock is still a lock,
+  `RtMutex` asserts on it in debug builds, and "uncontended" stops being true the first time the GUI
+  queries note state.
+- *An event queue between router and allocator*: it needs a capacity, dense MPE streams can exceed
+  any capacity, and dropping expression silently is worse than calling the sink directly.
+- *MPE settings as plugin state outside the registry*: they would miss presets, automation snapshots
+  and the manifest check, and would need their own migration path.
+
+**Consequences.** Until the allocator exists, `RelicProcessor` hands events to a sink that drops them
+(`TODO(phase-3)`, RELIC-006), so nothing is audible yet. Pedal, RPN, zone and controller state are
+live from the first block, and the allocator plugs in without touching the MIDI path.
+`relic_midi_tests` covers each rule above, plus a 200,000-message seeded random stream run under
+`RtGuard` that checks the sink contract: every note-off, kill and expression names a sounding note,
+no id is started twice, and nothing allocates.

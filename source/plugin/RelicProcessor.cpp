@@ -7,6 +7,8 @@
 #include <relic/RelicConfig.h>
 
 #include <cmath>
+#include <span>
+#include <string_view>
 
 namespace relic
 {
@@ -62,13 +64,28 @@ void RelicProcessor::prepareToPlay(double sampleRate, int maximumExpectedSamples
     // Only the parameters the output stage actually uses. The frame exists so that the eventual
     // ~1500-parameter union (ADR-002) costs nothing per block.
     std::vector<int> tracked;
-    const auto masterIndex = registry.indexOf(ids::kMasterGain);
 
-    if (masterIndex >= 0)
-        tracked.push_back(masterIndex);
+    for (const auto id : { ids::kMasterGain, ids::kMpe, ids::kBendRange, ids::kMpeBendRange })
+    {
+        if (const auto index = registry.indexOf(id); index >= 0)
+            tracked.push_back(index);
+    }
 
     globalFrame.prepare(registry, tracked, sampleRate);
-    masterGainSlot = masterIndex >= 0 ? globalFrame.slotFor(masterIndex) : -1;
+
+    const auto slotOf = [this](std::string_view id)
+    {
+        const auto index = registry.indexOf(id);
+        return index >= 0 ? globalFrame.slotFor(index) : -1;
+    };
+
+    masterGainSlot = slotOf(ids::kMasterGain);
+    mpeSlot = slotOf(ids::kMpe);
+    bendRangeSlot = slotOf(ids::kBendRange);
+    mpeBendRangeSlot = slotOf(ids::kMpeBendRange);
+
+    // The voices are reset with the engine, so the notes they were playing are forgotten too.
+    midiRouter.reset();
 
     tap.setSampleRate(sampleRate);
 
@@ -105,7 +122,29 @@ void RelicProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
     const RtGuard::Scope rtScope;
     const juce::ScopedNoDenormals noDenormals;
 
-    juce::ignoreUnused(midi); // TODO(phase-3): route to the voice allocator (RELIC-006)
+    globalFrame.snapshotTargets(registry);
+
+    // MIDI first, in order. Settings apply before the block's messages, so a bend range changed
+    // together with a note arriving in the same block already covers that note.
+    MidiSettings midiSettings;
+    midiSettings.mpeEnabled = mpeSlot >= 0 && globalFrame.base(mpeSlot) >= 0.5f;
+
+    if (bendRangeSlot >= 0)
+        midiSettings.bendRange = globalFrame.base(bendRangeSlot);
+
+    if (mpeBendRangeSlot >= 0)
+        midiSettings.mpeBendRange = globalFrame.base(mpeBendRangeSlot);
+
+    midiRouter.setSettings(midiSettings, noteSink);
+
+    for (const auto metadata : midi)
+    {
+        // TODO(phase-4): render the engine up to metadata.samplePosition before each message, so
+        // note starts and expression are sample-accurate. With no engine there is nothing to
+        // render, and handling them at the block start changes nothing audible. RELIC-006.
+        midiRouter.handleMessage(std::span{ metadata.data, static_cast<std::size_t>(metadata.numBytes) },
+                                 noteSink);
+    }
 
     const auto numSamples = buffer.getNumSamples();
     const auto numOutputChannels = getMainBusNumOutputChannels();
@@ -119,8 +158,6 @@ void RelicProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
     // TODO(phase-4): render the active engine into the output bus here. Until then the output is
     // silence, and what follows is the real output stage operating on it. Silence is the honest
     // answer for an instrument with no engine; nothing here fakes a signal. Tracked as RELIC-006.
-
-    globalFrame.snapshotTargets(registry);
 
     if (masterGainSlot >= 0 && numOutputChannels > 0)
     {
@@ -183,6 +220,11 @@ bool RelicProcessor::producesMidi() const
 bool RelicProcessor::isMidiEffect() const
 {
     return false;
+}
+
+bool RelicProcessor::supportsMPE() const
+{
+    return true;
 }
 
 double RelicProcessor::getTailLengthSeconds() const

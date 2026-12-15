@@ -23,6 +23,11 @@ inline constexpr std::string_view kVoiceMode = "global.voiceMode";
 inline constexpr std::string_view kExtendedVoices = "global.extendedVoices";
 inline constexpr std::string_view kModDivisor = "global.modDivisor";
 
+// MIDI input settings (ADR-019).
+inline constexpr std::string_view kMpe = "global.mpe";
+inline constexpr std::string_view kBendRange = "global.bendRange";
+inline constexpr std::string_view kMpeBendRange = "global.mpeBendRange";
+
 } // namespace ids
 
 /** Voice allocation modes, in the order their choice indices are stored. Append only. */

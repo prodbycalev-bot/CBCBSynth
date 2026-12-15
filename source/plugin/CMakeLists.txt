@@ -65,6 +65,7 @@ target_link_libraries(Relic
         relic_params
         relic_presets
         relic_util
+        relic_voice
         # The editor's interface. Only RelicEditor.cpp includes it; the processor does not (ADR-018).
         relic_gui_kit
         juce::juce_audio_processors

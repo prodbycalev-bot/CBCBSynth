@@ -8,14 +8,16 @@ commit, and a short written status (done / measured numbers / known issues / nex
 
 Current position: **Phase 2 in progress — harness, Age model, oscillators, four of the five
 filters (transistor ladder, state-variable, OTA cascade, Sallen-Key) and the ADAA saturators (tanh,
-hard clip, triangle wavefolder) done; the diode ladder, oversampling and envelopes remain.**
-218 tests pass (119 DSP, 23 GUI, 6 output-tap, and the unit suites), the build is warning-free, clang-format and
+hard clip, triangle wavefolder) done; the diode ladder, oversampling and envelopes remain.** Oversampling
+was started (design only, no code) and paused when MIDI and MPE input was brought forward from Phase 3
+(ADR-019). 257 tests pass (119 DSP, 39 MIDI, 23 GUI, 6 output-tap, and the unit suites), the build is warning-free, clang-format and
 clang-tidy are clean, and the Phase 1 gates still hold (ASan+UBSan green, pluginval strictness 10
 SUCCESS on the Linux VST3). Brought forward from Phase 5: the CBCB editor from the GUI handoff
 (ADR-018). Two controls are bound to parameters; the rest wait for their systems and are listed in
 `docs/GUI_PARAMETER_REVIEW.md`. Measured DSP numbers are in `docs/DSP_MEASUREMENTS.md`. Phase 1's exit
-criterion remains partly unverifiable from this container: pluginval on macOS and Windows needs
-CI, which needs a remote.
+criterion is now testable: the repository has a GitHub remote and CI runs on every push. Its first run
+failed on Windows (MSVC C4324, fixed) and never started on macOS (the `macos-14` runner image is
+retired, moved to `macos-15`); the macOS and Windows plugins have not yet been built green.
 
 ---
 
@@ -129,8 +131,14 @@ CI, which needs a remote.
 ## Phase 3 — Voice and modulation system
 
 - [ ] `VoiceAllocator`: poly/mono/legato/unison, steal oldest/quietest/same-note, fade-before-reuse
-- [ ] MPE: zones, per-note channel tracking, pressure/slide/bend, non-MPE fallback
-- [ ] Mod sources: envelopes ×3, voice LFOs ×2, global LFOs ×2, macros ×8, MIDI (wheel/bend/AT/CC learn),
+- [x] MIDI and MPE input (`MidiRouter`, ADR-019), brought forward from Phase 3 at the user's request:
+      notes with release and high-resolution velocity, sustain and sostenuto, channel-mode messages,
+      RPN 0, MCM zones with the overlap rule, per-note bend/pressure/slide, non-MPE fallback with poly
+      aftertouch, global MIDI sources. `global.mpe`, `global.bendRange`, `global.mpeBendRange`;
+      `supportsMPE()`. 39 tests, including a 200,000-message random stream under `RtGuard`.
+      Events go nowhere until the allocator exists (RELIC-006)
+- [ ] Mod sources: envelopes ×3, voice LFOs ×2, global LFOs ×2, macros ×8, MIDI (wheel/bend/AT/CC learn —
+      the values exist in `MidiRouter::sources()`; the sources that read them do not),
       transport ramps, sidechain follower, Lorenz, MSEG ×2 (32 breakpoints, loop, per-segment curves),
       step sequencer (32 steps, glide, probability)
 - [ ] `ModMatrix`: 32 slots with source/via/dest/amount/curve/lag/polarity/clamp/bypass
@@ -262,7 +270,7 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | RELIC-003 | `ReleasePool` is constructed in `RelicProcessor` but has no users | Phase 3 | Nothing structural is swapped yet; it exists so the swap protocol has somewhere to retire objects when engines arrive |
 | RELIC-004 | Only the 6 global parameters are registered; mod, macro, engine and FX parameters are absent | Phases 3, 4, 6 | Each block registers its own; the union in ADR-002 is assembled as they land |
 | RELIC-005 | No AAX target. The stanza and docs are in place but guarded off | Phase 10 | Avid's SDK cannot be committed and needs a developer account (ADR-017) |
-| RELIC-006 | `preparePlayback`/`processBlock` render nothing; `getTailLengthSeconds` returns 0 | Phases 4, 6 | No engine and no FX exist yet. `processBlock` clears its output rather than returning a plausible-looking signal |
+| RELIC-006 | `preparePlayback`/`processBlock` render nothing; `getTailLengthSeconds` returns 0; MIDI note events are dropped | Phases 3, 4, 6 | No allocator, engine or FX exist yet. `processBlock` clears its output rather than returning a plausible-looking signal. The `MidiRouter` runs on every block, but its `NoteSink` is a placeholder that drops events until the `VoiceAllocator` replaces it (Phase 3). Messages are handled at the block start; splitting the render at each message's sample position arrives with the first engine (Phase 4) |
 | RELIC-007 | CI has never executed. The macOS and Windows legs, the AU format and the clap-validator step are unverified | When a GitHub remote exists | This container is Linux only and nothing has been pushed; see ADR-013 |
 | RELIC-008 | `clap-validator` was not run locally against the built `.clap` | When a validator binary is available | Building it from source in this session was declined by the sandbox; CI installs it from a pinned tag |
 | RELIC-009 | No test instantiates `RelicProcessor`, so `processBlock` never runs under ASan/UBSan or in the unit suite | Phase 3 | The processor's code is in the plugin target, which is not linkable by a test. A `relic_plugin_core` library, or a processor-level fixture, lands with the voice system |
@@ -274,6 +282,8 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | RELIC-015 | The node graph and the matrix list are display-only, and empty in the plugin | Phase 3 | They draw `gui::ModRouting`, which has nothing to mirror until the 32-slot matrix and its `mod.slotNN.*` parameters exist. The snapshot tool's `--design` mode fills it, for visual comparison only. `TODO(phase-3)` is in `ModRouting.h` and `ModViews.cpp` |
 | RELIC-016 | Parameter edits from the editor do not go through an `UndoManager` | Phase 5 | Brief §8.4 puts every state change through one. Edits already arrive as host gestures (ADR-018), and `ParamBinding` is the single place an undo transaction per gesture goes; it waits for the undo/redo buttons, which the reference design does not have (`docs/GUI_PARAMETER_REVIEW.md`, open question 1) |
 | RELIC-017 | No diode or triode saturator curve | Phase 6 (Drive effect) | Their shape is the circuit's: which diode, what series resistance, one diode or an antiparallel pair; which tube stage at what bias. Choosing one before the Drive effect's voicing would be inventing character, the same reason as RELIC-013. The ADAA operators take them unchanged: the resistor-diode clipper's output and both antiderivatives have closed forms in the Wright omega function. `TODO(phase-6)` is in `Saturator.h` |
+| RELIC-018 | No CLAP native note expressions; no VST3 `INoteExpressionController` | Phase 9, or sooner if a target host needs it | MPE arrives as MIDI: AU through `supportsMPE()`, CLAP through the MIDI-MPE dialect, VST3 through JUCE's per-channel controller emulation. A host that sends per-note expression only in its native form (VST3 note expression in Cubase) delivers notes without it. Supporting CLAP's form means `supportsNoteDialectClap` and translating `CLAP_EVENT_NOTE_EXPRESSION` into `NoteSink` calls, beside the router rather than through MIDI |
+| RELIC-019 | The MPE and bend-range parameters have no control in the editor | Phase 5 (settings panel) | The reference design has no settings or keyboard/MPE view (`docs/GUI_PARAMETER_REVIEW.md`). The host's generic parameter list shows them meanwhile |
 
 ---
 

@@ -6,6 +6,7 @@
 #include "core/params/ParameterRegistry.h"
 #include "core/util/ReleasePool.h"
 #include "core/util/RtGuard.h"
+#include "core/voice/MidiRouter.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -50,6 +51,10 @@ public:
     bool acceptsMidi() const override;
     bool producesMidi() const override;
     bool isMidiEffect() const override;
+
+    /** True: Relic handles MPE zones itself (MidiRouter). Hosts that ask (AU, CLAP's MIDI-MPE
+        dialect) then send per-note channels rather than folding everything onto one. */
+    bool supportsMPE() const override;
     double getTailLengthSeconds() const override;
 
     int getNumPrograms() override;
@@ -85,6 +90,28 @@ private:
     ParamFrame globalFrame;
 
     int masterGainSlot = -1;
+    int mpeSlot = -1;
+    int bendRangeSlot = -1;
+    int mpeBendRangeSlot = -1;
+
+    /** Where note events go until the voice allocator exists. It drops them, and says so: the
+        router still runs, so pedal, RPN, MPE-zone and controller state are live and correct from
+        the first block, and the allocator plugs in here without touching the MIDI path.
+        TODO(phase-3): replace with the VoiceAllocator. Tracked as RELIC-006. */
+    class UnconnectedNoteSink final : public NoteSink
+    {
+    public:
+        void noteOn(const NoteOnEvent&) noexcept override {}
+
+        void noteOff(const NoteOffEvent&) noexcept override {}
+
+        void noteKill(std::uint32_t) noexcept override {}
+
+        void noteExpression(std::uint32_t, const NoteExpression&) noexcept override {}
+    };
+
+    MidiRouter midiRouter;
+    UnconnectedNoteSink noteSink;
 
     /** Retires objects swapped out by the audio thread. Drained from the editor's timer and on
         state load; see docs/ARCHITECTURE.md §8.
