@@ -137,7 +137,8 @@ jobs:
       - name: Validate (pluginval strictness 10, clap-validator)
         shell: bash
         run: |
-          STRICTNESS="${PLUGINVAL_STRICTNESS}" ./scripts/validate.sh build/ci-release
+          # A runner is throwaway, so letting the script install the AU into ~/Library is safe here.
+          RELIC_VALIDATE_INSTALL_AU=1 STRICTNESS="${PLUGINVAL_STRICTNESS}" ./scripts/validate.sh build/ci-release
 
       - name: Upload artefacts
         if: always()
