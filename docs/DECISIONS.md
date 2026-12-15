@@ -79,6 +79,8 @@ host*, which this achieves: core tests build and run headless.
 
 **Consequences.** `tests/unit` and `tests/dsp` link core targets only and need no display. The oversampling
 layer wraps `juce::dsp::Oversampling` for the IIR path, with our own FIR path for HQ mode.
+*Amended by ADR-020:* the oversampler does not wrap `juce::dsp::Oversampling` after all. It uses
+`juce::dsp::FilterDesign` for the coefficients and runs its own stages, for both modes.
 
 ---
 
@@ -580,3 +582,53 @@ live from the first block, and the allocator plugs in without touching the MIDI 
 `relic_midi_tests` covers each rule above, plus a 200,000-message seeded random stream run under
 `RtGuard` that checks the sink contract: every note-off, kill and expression names a sounding note,
 no id is started twice, and nothing allocates.
+
+---
+
+## ADR-020 — Our own oversampling stages, with JUCE designing the filters
+
+**Date** 2026-12-15 · **Status** Accepted · amends ADR-003's consequences
+
+**Context.** ADR-003 planned to wrap `juce::dsp::Oversampling` for the live IIR path and write our own
+FIR for HQ. Reading that class against what the plugin needs turned up three problems:
+
+1. **It couples down to up.** Its stages hold the oversampled data in their own buffers, filled by
+   `processSamplesUp`. Synth voices are generated at the high rate and only need downsampling, so
+   every block would have to upsample a block of silence to obtain a buffer to render into.
+2. **It reports one latency, for the round trip.** A source's path is down only, so in HQ mode the
+   host would be told the wrong figure, and the class's integer-latency correction (a fractional
+   delay sized for the round trip) would then misalign the source by the difference.
+3. **Its stopbands are looser than this product wants.** Its best downsampler stops at 75 dB.
+   Stages can be added with custom specifications, so this alone would not have decided it.
+
+Its denormal handling was not a problem: `JUCE_DSP_ENABLE_SNAP_TO_ZERO` defaults to 1. It flushes once
+per block where this project's rule 8 asks for a guard in the recursion itself, but that is a matter
+of degree.
+
+**Decision.** `relic::dsp::Oversampler` runs its own 2x halfband stages: a polyphase IIR allpass pair
+(Live) and a linear-phase FIR (HighQuality), with coefficients from `juce::dsp::FilterDesign`.
+
+- It is built for a use, `Source` or `Effect`, which fixes its path and so its latency.
+- `sourceBlock()` hands out a zeroed high-rate buffer without upsampling anything.
+- HighQuality pads the path with a short top-rate delay, at most 2^L − 1 samples, so the latency
+  is a whole number of host samples. No fractional-delay filter is needed.
+- Live reports 0, as ARCHITECTURE §7 specifies. Its real delay, 1.8–5.6 host samples, is exposed
+  as `filterDelay()` and recorded in DSP_MEASUREMENTS.md.
+- Every IIR register is flushed with `flushDenormal` as it is written.
+- The specification is derived from the audio band (DSP_MEASUREMENTS.md): first-stage transition
+  0.045, later stages 0.2, stopbands 96 dB Live and 120 dB HighQuality. The FIR is designed for
+  123 dB, because the designer was measured to undershoot by up to 1.7 dB.
+
+**Rejected.**
+- *Wrapping `juce::dsp::Oversampling` with custom stages and upsampling silence for sources.* It
+  works, but it costs an upsample per block for nothing, and it still cannot report a source's
+  latency correctly.
+- *Our own filter design (elliptic allpass or Parks-McClellan).* JUCE's designers are adequate once
+  their shortfall is measured and compensated, and ADR-003 already allows them in core.
+
+**Consequences.** About 400 lines we own instead of a wrapper, all covered by
+`relic_dsp_tests "[oversampling]"`: rejection, flatness, exact latency, block-size independence,
+denormals and no allocation. Changing factor or mode still means a new `Oversampler`, built off the
+audio thread and crossfaded in (`Crossfade`, 20 ms). Wiring that swap into an engine's chain is
+Phase 4 work (RELIC-021), since no engine runs at the oversampled rate yet.
+

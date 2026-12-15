@@ -8,9 +8,9 @@ commit, and a short written status (done / measured numbers / known issues / nex
 
 Current position: **Phase 2 in progress — harness, Age model, oscillators, four of the five
 filters (transistor ladder, state-variable, OTA cascade, Sallen-Key) and the ADAA saturators (tanh,
-hard clip, triangle wavefolder) done; the diode ladder, oversampling and envelopes remain.** Oversampling
-was started (design only, no code) and paused when MIDI and MPE input was brought forward from Phase 3
-(ADR-019). 257 tests pass (119 DSP, 39 MIDI, 23 GUI, 6 output-tap, and the unit suites), the build is warning-free, clang-format and
+hard clip, triangle wavefolder) and oversampling (ADR-020) done; the diode ladder, envelopes,
+smoothers and benchmarks remain.** MIDI and MPE input was brought forward from Phase 3 (ADR-019).
+270 tests pass (131 DSP, 39 MIDI, 23 GUI, 6 output-tap, and the unit suites), the build is warning-free, clang-format and
 clang-tidy are clean, and the Phase 1 gates still hold (ASan+UBSan green, pluginval strictness 10
 SUCCESS on the Linux VST3). Brought forward from Phase 5: the CBCB editor from the GUI handoff
 (ADR-018). Two controls are bound to parameters; the rest wait for their systems and are listed in
@@ -117,8 +117,10 @@ retired, moved to `macos-15`); the macOS and Windows plugins have not yet been b
       worthwhile — first and second order done, with tanh (first order only: its second antiderivative
       needs the dilogarithm), hard clip and triangle wavefolder (both orders); tolerances chosen by a
       measured sweep. Diode and triode deferred to Phase 6 (RELIC-017)
-- [ ] Oversampling: polyphase IIR (live) + linear-phase FIR (HQ), 1/2/4/8×, click-free switching with
-      crossfade
+- [x] Oversampling: polyphase IIR (live) + linear-phase FIR (HQ), 1/2/4/8×, click-free switching with
+      crossfade. Own stages, JUCE-designed filters (ADR-020); Live rejects ≥ 100 dB, HQ ≥ 121 dB with
+      exact whole-sample latency per path (DSP_MEASUREMENTS.md). Wiring the swap into an engine chain:
+      RELIC-021
 - [ ] Envelopes: RC-curve ADSR, DAHDSR, per-segment curve control, trapezoid (VCS3), CS-80-style
       initial/attack levels
 - [ ] Smoothers: linear, multiplicative, one-pole, per-block and per-sample variants
@@ -285,6 +287,7 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | RELIC-018 | No CLAP native note expressions; no VST3 `INoteExpressionController` | Phase 9, or sooner if a target host needs it | MPE arrives as MIDI: AU through `supportsMPE()`, CLAP through the MIDI-MPE dialect, VST3 through JUCE's per-channel controller emulation. A host that sends per-note expression only in its native form (VST3 note expression in Cubase) delivers notes without it. Supporting CLAP's form means `supportsNoteDialectClap` and translating `CLAP_EVENT_NOTE_EXPRESSION` into `NoteSink` calls, beside the router rather than through MIDI |
 | RELIC-019 | The MPE and bend-range parameters have no control in the editor | Phase 5 (settings panel) | The reference design has no settings or keyboard/MPE view (`docs/GUI_PARAMETER_REVIEW.md`). The host's generic parameter list shows them meanwhile |
 | RELIC-020 | Windows CI is off, and its release build fails on MSVC warning C4723 | When Windows CI is re-enabled | CI runs only the macOS build on push for now (the user's call; Linux, Windows and the lint jobs still run by manual dispatch). The last Windows run stopped on C4723 "potential divide by 0" at `ParamRange.h:50,101` and `Saturator.h:222,234`: divisions already guarded against zero that MSVC's optimiser flags once Release builds use `/fp:precise` instead of `/fp:fast`. Restructure the guards so the division is unreachable on the zero path, then restore the matrix entries in `ci.yml` |
+| RELIC-021 | An oversampling factor or mode change is not yet swapped into a running chain | Phase 4 (first engine) | `Oversampler` and `Crossfade` exist and a crossfaded 1x to 2x change measures no click (DSP_MEASUREMENTS.md). Nothing runs at the oversampled rate until an engine does, so the swap protocol (build off-thread, `CommandFifo`, 20 ms crossfade, `ReleasePool`) is wired when Dream80's chain exists |
 
 ---
 

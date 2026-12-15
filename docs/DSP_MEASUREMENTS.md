@@ -226,8 +226,8 @@ loop the Newton solve resolves.
 ### Not yet implemented
 
 Tap mixing for the 12 dB, bandpass and highpass outputs the ladder's intermediate stages can
-provide; it lands when an engine needs it. Oversampling is a separate block, next on the Phase 2
-list.
+provide; it lands when an engine needs it. Run oversampled, the drive-8 figure above falls from
+−64.92 dB to −91.21 dB at 2x (see "Oversampling" below).
 
 ---
 
@@ -777,3 +777,73 @@ against these numbers.
   the intended pairing.
 - SIMD. The operators run per sample in `double`; their cost is measured with the other blocks'
   benchmarks.
+
+---
+
+## Oversampling (`source/core/dsp/Oversampler.h`)
+
+Cascaded 2x halfband stages, 1x / 2x / 4x / 8x. **Live** uses polyphase IIR allpass pairs and
+reports 0 latency; **HighQuality** uses linear-phase FIR and reports its exact latency, always a
+whole number of host samples. Filters are designed by `juce::dsp::FilterDesign`; the stages are our
+own (ADR-020). Measured by `relic_dsp_tests "[oversampling]"` at a 44.1 kHz host rate, the hardest
+common rate, since it leaves the least room above 20 kHz.
+
+### Specification and where it comes from
+
+| | Value | Why |
+|---|---|---|
+| First-stage transition | 0.045 of the stage rate | passband edge 0.25 − 0.0225 = 20.07 kHz at 44.1 kHz; 0.0465 is the most that still passes 20 kHz |
+| Later-stage transition | 0.2 | those stages only have to keep the audio band, at most 0.113 of their rate |
+| Live stopband | 96 dB | the 16-bit floor; JUCE's own maximum-quality downsampler stops at 75 dB |
+| HighQuality stopband | 120 dB, designed for 123 | JUCE's closed-form FIR halfband undershoots its request by 0.5–1.7 dB (measured below) |
+
+### Measured
+
+| | 2x | 4x | 8x |
+|---|---|---|---|
+| Live: worst alias into 0–20 kHz | −103.10 dB | −100.20 dB | −100.20 dB |
+| Live: worst upsampling image | −102.77 dB | −100.14 dB | −100.13 dB |
+| Live: passband deviation, 20 Hz–20 kHz, round trip | 2e-8 dB | 2e-8 dB | 4e-8 dB |
+| Live: delay at low frequency, source / effect path (host samples, reported as 0) | 1.83 / 3.66 | 2.48 / 4.96 | 2.81 / 5.62 |
+| HighQuality: worst alias into 0–20 kHz | −122.71 dB | −122.71 dB | −122.73 dB |
+| HighQuality: worst upsampling image | −120.97 dB | −121.97 dB | −122.37 dB |
+| HighQuality: passband deviation, round trip | 1.2e-5 dB | 1.2e-5 dB | 1.2e-5 dB |
+| HighQuality: reported latency, source / effect path | 45 / 89 | 50 / 100 | 53 / 105 |
+| HighQuality: worst error against the input delayed by that latency | 3.0e-7 | 3.0e-7 | 3.9e-7 |
+
+How each is measured, without trusting a window: the harness's Blackman-Harris floor is near
+−92 dB, above every stopband here.
+
+- **Aliasing**: a tone generated at the top rate, swept in 517 Hz steps across every frequency that
+  folds below 20 kHz. It can reach the host rate only by folding, so the whole output is alias,
+  measured by RMS.
+- **Imaging**: the upsampler's full impulse response, transformed unwindowed, is its exact
+  frequency response. The test requires the response to have died below 1e-9 inside the frame.
+- **Passband**: amplitude by quadrature over a whole number of cycles. An RMS over a fractional
+  cycle count reads a delay as a level change: it reported 0.02 dB at 20 Hz for HighQuality's
+  87-sample delay before the measurement was corrected.
+- **Latency**: the HighQuality output compared sample by sample with the input delayed by the
+  reported latency, on both paths. Live's `filterDelay()` (the group delay at DC, computed from the
+  coefficients) agrees with the measured phase delay of a 54 Hz tone to within 1e-5 samples.
+
+The FIR designer's shortfall: asked for 120 dB it delivered 118.3 dB (2x imaging) to 119.5 dB.
+Designing in double precision changed nothing to the reported digit, so it is the method,
+Zahradnik's closed-form approximation to equiripple, not float rounding. Asking for 123 dB
+(`kFirDesignMarginDb`) delivers 121–122.7 dB, at the cost of one to three samples of latency.
+
+### Other properties
+
+| Property | Measured |
+|---|---|
+| Subnormal outputs after an impulse and 11.6 s of silence | 0 in every mode and factor; the IIR output reaches exact zero |
+| Output with ragged block sizes (1, 7, 128, 3, 64, 127, 2) | identical, bit for bit, to 128-sample blocks |
+| Allocation or locking in `sourceBlock`, `upsample`, `downsample`, `reset` | none (`RtGuard`) |
+| Largest sample step switching 1x to 2x Live on a 1 kHz tone through a 20 ms crossfade | 0.07113, against the tone's own 0.07118; a hard switch gives 0.1106 |
+| Transistor ladder, drive 8, 1319.1 Hz, alias-to-signal below 8 kHz | 1x −64.92 dB, 2x −91.21 dB, 4x −91.24 dB |
+
+The ladder figures at 2x and 4x sit on the window's floor: 2x buys at least 26 dB, and what 4x
+adds cannot be seen by this measurement.
+
+Not measured yet: CPU cost. That waits for the benchmark target, the next Phase 2 item, and goes into
+`docs/PERFORMANCE.md` with the machine it ran on.
+

@@ -264,6 +264,10 @@ voices (OS rate) ─▶ voice sum ─▶ engine global stage (OS rate) ─▶ do
 - Factor 1× / 2× / 4× / 8× per engine. Live mode uses polyphase IIR (minimum latency, 0 reported);
   HQ/offline mode uses linear-phase FIR with its latency reported to the host, switched only when the
   transport is stopped or for offline render.
+- `relic::dsp::Oversampler` (ADR-020) is built for one use. **Source**: voices render straight into
+  a high-rate block and it only downsamples. **Effect**: it upsamples, the effect processes, and it
+  downsamples. The two paths have different delays, and HQ reports the exact delay of the path in
+  use, padded to a whole number of host samples.
 - Factor changes are click-free: build and `prepare()` the new chain off-thread, then the audio thread
   crossfades old → new over 20 ms and retires the old chain through the `ReleasePool`.
 - Saturators and folders use first-order ADAA (second-order where measurement justifies the cost), which is

@@ -7,12 +7,14 @@
 relic_add_module(relic_dsp
     SOURCES
         AgeModel.cpp
+        Oversampler.cpp
     HEADERS
         AgeModel.h
         DspMath.h
         LadderFilter.h
         Oscillator.h
         OtaCascadeFilter.h
+        Oversampler.h
         SallenKeyFilter.h
         Saturator.h
         StateVariableFilter.h
