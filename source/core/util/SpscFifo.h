@@ -21,6 +21,14 @@ namespace relic
     @tparam T  must be trivially copyable — this moves plain data, not ownership. To hand ownership
                across threads use ReleasePool, which is built on top of this.
 */
+// MSVC C4324 says the class was padded because of an alignment specifier. The padding is the point:
+// the two indices below are aligned to separate cache lines on purpose (see their comment). The
+// warning reports the design working, so it is silenced for this class alone, and only on MSVC.
+#if defined(_MSC_VER)
+    #pragma warning(push)
+    #pragma warning(disable : 4324)
+#endif
+
 template<typename T>
 class SpscFifo
 {
@@ -116,5 +124,9 @@ private:
     alignas(64) std::atomic<std::size_t> writeIndex{ 0 };
     alignas(64) std::atomic<std::size_t> readIndex{ 0 };
 };
+
+#if defined(_MSC_VER)
+    #pragma warning(pop)
+#endif
 
 } // namespace relic

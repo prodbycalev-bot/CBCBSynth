@@ -58,7 +58,7 @@ jobs:
             os: ubuntu-24.04
             pluginval_asset: pluginval_Linux.zip
           - name: macOS universal
-            os: macos-14
+            os: macos-15
             pluginval_asset: pluginval_macOS.zip
           - name: Windows x64
             os: windows-2022
