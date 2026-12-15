@@ -1,5 +1,6 @@
 #include "ParamFormat.h"
 
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -60,6 +61,25 @@ int decimalsForMagnitude(float magnitude) noexcept
     return 0;
 }
 
+/** The value to hand to printf for a readout with `decimals` places: unchanged, unless it rounds to
+    zero at that precision, in which case +0.
+
+    printf keeps the sign of a negative value that rounds to zero, so -1.43e-6 prints as "-0.0".
+    Such values are not rare: a default of 0 stored normalised comes back a few ULPs either side of
+    zero, and which side depends on whether the compiler fused the conversion into an FMA, which
+    Apple arm64 does and x86-64 baseline does not.
+*/
+double displayValue(float value, int decimals) noexcept
+{
+    static constexpr std::array<double, 4> kScale{ 1.0, 10.0, 100.0, 1000.0 };
+
+    if (!std::isfinite(value) || decimals < 0 || decimals >= static_cast<int>(kScale.size()))
+        return static_cast<double>(value);
+
+    const auto scaled = std::fabs(static_cast<double>(value)) * kScale[static_cast<std::size_t>(decimals)];
+    return std::llround(scaled) == 0LL ? 0.0 : static_cast<double>(value);
+}
+
 /** Writes "<number><suffix>" with the given precision.
 
     Uses snprintf's "%.*f" rather than assembling a format string, so there is no scratch buffer and
@@ -74,7 +94,7 @@ int writeNumberWithSuffix(char* out, int capacity, float value, int decimals, co
                                        static_cast<std::size_t>(capacity),
                                        "%.*f%s",
                                        decimals,
-                                       static_cast<double>(value),
+                                       displayValue(value, decimals),
                                        suffix != nullptr ? suffix : "");
 
     if (written < 0)
@@ -166,7 +186,7 @@ int formatValue(const ParamSpec& spec, float plain, char* out, int capacity) noe
             return writeString(out, capacity, spec.choices[index]);
 
         // Out-of-range choice: show the number rather than silently printing the wrong name.
-        return writeFormatted(out, capacity, "%.0f", static_cast<double>(plain));
+        return writeFormatted(out, capacity, "%.0f", displayValue(plain, 0));
     }
 
     case ParamType::Int: return writeNumberWithSuffix(out, capacity, plain, 0, unitSuffix(spec.unit));
@@ -195,13 +215,13 @@ int formatValue(const ParamSpec& spec, float plain, char* out, int capacity) noe
         if (plain <= spec.range.minValue)
             return writeString(out, capacity, "-inf dB");
 
-        return writeFormatted(out, capacity, "%+.1f dB", static_cast<double>(plain));
+        return writeFormatted(out, capacity, "%+.1f dB", displayValue(plain, 1));
 
-    case ParamUnit::Percent: return writeFormatted(out, capacity, "%.1f %%", static_cast<double>(plain));
+    case ParamUnit::Percent: return writeFormatted(out, capacity, "%.1f %%", displayValue(plain, 1));
 
-    case ParamUnit::Cents: return writeFormatted(out, capacity, "%+.0f ct", static_cast<double>(plain));
+    case ParamUnit::Cents: return writeFormatted(out, capacity, "%+.0f ct", displayValue(plain, 0));
 
-    case ParamUnit::Semitones: return writeFormatted(out, capacity, "%+.2f st", static_cast<double>(plain));
+    case ParamUnit::Semitones: return writeFormatted(out, capacity, "%+.2f st", displayValue(plain, 2));
 
     case ParamUnit::Seconds:
     case ParamUnit::Ratio:

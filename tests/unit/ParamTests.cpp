@@ -26,6 +26,16 @@ using Catch::Approx;
 
 namespace
 {
+/** How far master gain's plain value may sit from an exact decibel figure after a trip through the
+    normalised float the registry stores.
+
+    One float ULP at 0.83 (where 0 dB sits in -60..+12) is 2^-24, which is 72 * 2^-24 = 4.3e-6 dB
+    on that span. Whether the conversion lands on the figure or a ULP away depends on the target:
+    x86-64 baseline rounds the product and happens to recover 0 exactly, Apple arm64 fuses it into an
+    FMA and reports -1.43e-6. Both are correct; a test that wants an exact zero is testing luck.
+*/
+constexpr double kMasterGainResolutionDb = 1.0e-5;
+
 /** A finalised registry holding the global table.
 
     ParameterRegistry is deliberately neither copyable nor movable: the audio thread reads it in
@@ -170,6 +180,27 @@ TEST_CASE("formatValue renders units the way a readout should", "[params][format
     CHECK(formatted(unit, 7.0f) == "7");
 }
 
+TEST_CASE("formatValue never shows a negative zero", "[params][format]")
+{
+    // A value that rounds to zero at the readout's precision must read as zero. The concrete case:
+    // master gain defaults to 0 dB, is stored normalised as 60/72, and comes back as -1.43e-6 dB
+    // wherever the compiler fuses the conversion into an FMA (Apple arm64 does, x86-64 baseline
+    // does not). printf's "%+.1f" renders that as "-0.0 dB", which is what a Mac user would see.
+    const auto& master = globalSpec(ids::kMasterGain);
+    CHECK(formatted(master, -1.43e-6f) == "+0.0 dB");
+    CHECK(formatted(master, -0.04f) == "+0.0 dB");
+    CHECK(formatted(master, -0.06f) == "-0.1 dB"); // rounds away from zero: keeps its sign
+
+    const auto& age = globalSpec(ids::kAge);
+    CHECK(formatted(age, -1.0e-6f) == "0.0 %");
+
+    const auto& bend = globalSpec(ids::kBendRange);
+    CHECK(formatted(bend, -1.0e-6f) == "0 st");
+
+    const auto& unit = globalSpec(ids::kUnitSeed);
+    CHECK(formatted(unit, -0.2f) == "0");
+}
+
 TEST_CASE("formatValue switches to kHz and seconds where it reads better", "[params][format]")
 {
     const ParamSpec frequency{ .id = "test.freq",
@@ -312,7 +343,7 @@ TEST_CASE("ParameterRegistry starts at the specified defaults", "[params][regist
     GlobalRegistry fixture;
     auto& registry = fixture.registry;
 
-    CHECK(registry.plain(registry.indexOf(ids::kMasterGain)) == Approx(0.0f));
+    CHECK(registry.plain(registry.indexOf(ids::kMasterGain)) == Approx(0.0f).margin(kMasterGainResolutionDb));
     CHECK(registry.plain(registry.indexOf(ids::kAge)) == Approx(25.0f));
     CHECK(registry.plain(registry.indexOf(ids::kUnitSeed)) == Approx(0.0f));
     CHECK(registry.plain(registry.indexOf(ids::kVoiceMode)) == Approx(0.0f));
@@ -344,7 +375,7 @@ TEST_CASE("ParameterRegistry round-trips plain and normalised values", "[params]
     CHECK(registry.plain(master) == Approx(12.0f));
 
     registry.resetToDefaults();
-    CHECK(registry.plain(master) == Approx(0.0f));
+    CHECK(registry.plain(master) == Approx(0.0f).margin(kMasterGainResolutionDb));
 }
 
 TEST_CASE("ParameterRegistry value pointers alias the stored atomics", "[params][registry]")
@@ -740,7 +771,7 @@ TEST_CASE("ParamFrame snapshotTargets picks up host changes and smooths them", "
     frame.prepare(registry, tracked, 48000.0);
     const auto slot = frame.slotFor(master);
 
-    CHECK(frame.base(slot) == Approx(0.0f));
+    CHECK(frame.base(slot) == Approx(0.0f).margin(kMasterGainResolutionDb));
 
     registry.setPlain(master, -24.0f);
     frame.snapshotTargets(registry);
