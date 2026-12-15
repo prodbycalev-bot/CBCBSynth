@@ -632,3 +632,55 @@ denormals and no allocation. Changing factor or mode still means a new `Oversamp
 audio thread and crossfaded in (`Crossfade`, 20 ms). Wiring that swap into an engine's chain is
 Phase 4 work (RELIC-021), since no engine runs at the oversampled rate yet.
 
+
+---
+
+## ADR-021 — Envelope timing: attack by rate, decay and release by time
+
+**Date** 2026-12-15 · **Status** Accepted
+
+**Context.** An envelope's time parameters are stored in every preset, so what "attack 50 ms" means
+cannot change after release without changing how saved sounds play. Two meanings are common:
+
+- *Fixed time.* Each segment takes its set time whatever distance it covers. A legato retrigger at
+  0.9 takes as long to reach the peak as one from 0.
+- *Fixed rate.* The time is how long the full distance takes; a shorter distance takes less.
+
+An analog RC envelope is neither throughout. Its attack is a capacitor charging toward a voltage
+beyond the peak, cut off by a comparator: started higher up, it gets there sooner. Its decay and
+release are discharges toward a target, and an exponential covers the same fraction of the way in
+the same time from any start: the time constant does not depend on the distance.
+
+**Decision.** `relic::dsp::Envelope` follows the circuit:
+
+- **Attack runs at a fixed rate.** It is the full-distance curve, startLevel to peakLevel, entered
+  at the current level. A retrigger from 0.5 with a 100 ms attack reaches the peak in 66 ms
+  (measured 3171 samples against 4800, as predicted to the sample).
+- **Decay and release take their set time** from wherever they start, including a release from part
+  way up the attack.
+- **Curves** run from −1 to +1: `shape(k, x) = (1 − e^(−kx)) / (1 − e^(−k))` with `k = curve · ln 1000`.
+  0 is a straight line, +1 an RC that would cover 60 dB of the way to its target in the segment's
+  time and is aimed so that it lands exactly on the end level. The GUI's editor draws the same
+  function, so what is drawn is what plays.
+- **Sustain follows a changed level** at the decay's RC rate, with no step.
+- **A time changed mid-segment** keeps the level and the fraction already done; the rest takes the
+  new time's share. Modulating a time every block therefore neither stalls nor steps a segment.
+- **A new gate continues from the current level** by default. `retriggerFromStart` restarts from
+  startLevel, which steps the output, for the engines whose original did that.
+- **Start, peak and end levels** are parameters, not constants, for the CS-80-style initial and
+  attack levels. **Trapezoid mode** (VCS3-style) runs attack, on, decay, off, optionally looping, and
+  ignores the end of the gate.
+
+**Rejected.**
+- *Fixed time for every segment.* Simpler to state, but a fast legato line would get the same full
+  attack on every note, which is not how the instruments being modelled respond.
+- *Fixed rate for every segment.* A release from a low sustain would end early, and a release time
+  would mean different things at different sustain levels.
+- *Linear segments with a separate curve table.* Cheaper per sample at no audible gain: the RC
+  recursion is one multiply-add, and it is exact rather than interpolated.
+
+**Consequences.** These meanings are part of the preset format from the first preset on. Engine
+parameter specs (Phase 3/4) store times in seconds and curves as −1..+1, and must not rescale them
+later. Whether the Dream80 and Matrix VC originals match these defaults in detail (attack overshoot
+ratio, trapezoid timing ranges) is checked against their DSP notes in Phases 4 and 8; their per-engine
+specifics are parameters, so no change to this envelope is expected.

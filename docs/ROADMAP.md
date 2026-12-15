@@ -8,16 +8,17 @@ commit, and a short written status (done / measured numbers / known issues / nex
 
 Current position: **Phase 2 in progress — harness, Age model, oscillators, four of the five
 filters (transistor ladder, state-variable, OTA cascade, Sallen-Key) and the ADAA saturators (tanh,
-hard clip, triangle wavefolder) and oversampling (ADR-020) done; the diode ladder, envelopes,
-smoothers and benchmarks remain.** MIDI and MPE input was brought forward from Phase 3 (ADR-019).
-270 tests pass (131 DSP, 39 MIDI, 23 GUI, 6 output-tap, and the unit suites), the build is warning-free, clang-format and
+hard clip, triangle wavefolder), oversampling (ADR-020) and envelopes (ADR-021) done; the diode
+ladder, smoothers and benchmarks remain.** MIDI and MPE input was brought forward from Phase 3 (ADR-019).
+287 tests pass (148 DSP, 39 MIDI, 23 GUI, 6 output-tap, and the unit suites), the build is warning-free, clang-format and
 clang-tidy are clean, and the Phase 1 gates still hold (ASan+UBSan green, pluginval strictness 10
 SUCCESS on the Linux VST3). Brought forward from Phase 5: the CBCB editor from the GUI handoff
 (ADR-018). Two controls are bound to parameters; the rest wait for their systems and are listed in
 `docs/GUI_PARAMETER_REVIEW.md`. Measured DSP numbers are in `docs/DSP_MEASUREMENTS.md`. Phase 1's exit
-criterion is now testable: the repository has a GitHub remote and CI runs on every push. Its first run
-failed on Windows (MSVC C4324, fixed) and never started on macOS (the `macos-14` runner image is
-retired, moved to `macos-15`); the macOS and Windows plugins have not yet been built green.
+criterion is now testable: the repository has a GitHub remote and CI runs on every push. CI on push is
+macOS-only for now: the universal build, all tests, pluginval 10 (VST3 and AU), `auval -strict` and
+clap-validator are green there. Linux, Windows and the lint jobs run on manual dispatch; Windows
+needs RELIC-020 first.
 
 ---
 
@@ -121,8 +122,9 @@ retired, moved to `macos-15`); the macOS and Windows plugins have not yet been b
       crossfade. Own stages, JUCE-designed filters (ADR-020); Live rejects ≥ 100 dB, HQ ≥ 121 dB with
       exact whole-sample latency per path (DSP_MEASUREMENTS.md). Wiring the swap into an engine chain:
       RELIC-021
-- [ ] Envelopes: RC-curve ADSR, DAHDSR, per-segment curve control, trapezoid (VCS3), CS-80-style
-      initial/attack levels
+- [x] Envelopes: RC-curve ADSR, DAHDSR, per-segment curve control, trapezoid (VCS3), CS-80-style
+      initial/attack levels. Attack by rate, decay and release by time (ADR-021); timings exact to
+      the sample (DSP_MEASUREMENTS.md). Per-engine voicing is checked in Phases 4 and 8
 - [ ] Smoothers: linear, multiplicative, one-pole, per-block and per-sample variants
 - [ ] Tests per block: frequency response, stability under audio-rate modulation, DC behaviour, aliasing
       below threshold, denormal behaviour

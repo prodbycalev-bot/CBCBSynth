@@ -847,3 +847,40 @@ adds cannot be seen by this measurement.
 Not measured yet: CPU cost. That waits for the benchmark target, the next Phase 2 item, and goes into
 `docs/PERFORMANCE.md` with the machine it ran on.
 
+
+## Envelopes (`source/core/dsp/Envelope.h`)
+
+The timing rules are ADR-021. Everything below is from `relic_dsp_tests "[envelope]"` at 48 kHz unless
+stated; the tests check each figure and fail if it changes.
+
+### Timing and levels
+
+| Property | Measured |
+|---|---|
+| Linear attack 10 ms, decay 20 ms, release 30 ms | lands on 1.0, sustain and 0 exactly at samples 480, 960 and 1440; midpoints within 1e-7 |
+| Delay 5 ms and hold 10 ms | exactly 240 and 480 samples |
+| Attack 10 ms at 44.1, 96 and 192 kHz | ends on the sample `round(0.01 · rate)` |
+| RC decay against `shape(k, x)`, curves −1 to +1 | worst error below 1e-6 over 4800 samples |
+| Release from part way up a 1 s attack, release 50 ms | reaches 0 on sample 2400 exactly |
+| Legato retrigger from 0.5, attack 100 ms, curve 0.2 | reaches the peak in 3171 samples, predicted 3171; full attack 4800 |
+| Decay doubled half way through a 100 ms linear decay | no step; ends 4800 samples later, as the new time's remaining half |
+| Decay time nudged every 32-sample block | segment of 4800 nominal samples ends after 4832, monotonic |
+| Start 0.3, peak 0.8, sustain 0.5, end 0.3 | every segment lands on its level, nothing leaves 0.3–0.8 |
+
+### Robustness
+
+| Property | Measured |
+|---|---|
+| Every curve from −1 to +1 in steps of 0.25 | attack, decay and release all monotonic and inside their end points |
+| Sustain moved from 1 to 0 with decay 10 ms | no subnormal output in 1 s; settles to exact 0 |
+| Zero attack, decay and release; looping trapezoid with zero times | no NaN; zero-time segments jump, a looping trapezoid's off lasts one sample |
+| 20,000 blocks of random settings, levels −1..+1 and random gates | always finite, never outside the levels it was given |
+| Allocation or locking in `setParams`, `gateOn`, `gateOff`, `process` | none (`RtGuard`) |
+
+The tests were checked by breaking the envelope on purpose: restarting a segment when a time changes,
+removing the denormal flush, and changing the curve constant each fail at least one test.
+
+### Not measured yet
+
+CPU cost per voice waits for the benchmark target. The recursion is one multiply-add per sample in
+double precision; sustain is one more.
