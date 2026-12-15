@@ -4,6 +4,14 @@ name: CI
 # desktop platforms. The container this repo is developed in is Linux only, so macOS and Windows
 # are verified here and nowhere else — see docs/DECISIONS.md ADR-013.
 
+# FOCUS: macOS ONLY, for now (the user's call, 2026-12-15). Push and pull-request runs build and
+# validate macOS and nothing else, so each iteration costs one runner and is not cancelled by work
+# on other platforms. The Linux and Windows builds are commented out of the matrix below; the
+# Linux-hosted gates (format, sanitizers, tidy, manifest, trademark guard) run only when the
+# workflow is started by hand (workflow_dispatch). The same Linux gates still run locally before
+# every commit (CLAUDE.md). To restore everything: uncomment the two matrix entries and delete the
+# five `if: github.event_name == 'workflow_dispatch'` lines.
+
 on:
   push:
     branches: [main]
@@ -26,6 +34,7 @@ jobs:
   # ---------------------------------------------------------------------------------------------
   format:
     name: clang-format
+    if: github.event_name == 'workflow_dispatch' # macOS focus, see top of file
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -54,15 +63,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Linux x64
-            os: ubuntu-24.04
-            pluginval_asset: pluginval_Linux.zip
+          # macOS focus, see top of file.
+          # - name: Linux x64
+          #   os: ubuntu-24.04
+          #   pluginval_asset: pluginval_Linux.zip
           - name: macOS universal
             os: macos-15
             pluginval_asset: pluginval_macOS.zip
-          - name: Windows x64
-            os: windows-2022
-            pluginval_asset: pluginval_Windows.zip
+          # - name: Windows x64
+          #   os: windows-2022
+          #   pluginval_asset: pluginval_Windows.zip
 
     steps:
       - uses: actions/checkout@v4
@@ -149,6 +159,7 @@ jobs:
   # ---------------------------------------------------------------------------------------------
   sanitizers:
     name: ASan + UBSan
+    if: github.event_name == 'workflow_dispatch' # macOS focus, see top of file
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -179,6 +190,7 @@ jobs:
 
   tidy:
     name: clang-tidy
+    if: github.event_name == 'workflow_dispatch' # macOS focus, see top of file
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -223,6 +235,7 @@ jobs:
   # ---------------------------------------------------------------------------------------------
   manifest:
     name: Parameter manifest
+    if: github.event_name == 'workflow_dispatch' # macOS focus, see top of file
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -255,6 +268,7 @@ jobs:
   # ---------------------------------------------------------------------------------------------
   naming:
     name: Trademark guard
+    if: github.event_name == 'workflow_dispatch' # macOS focus, see top of file
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
