@@ -439,7 +439,7 @@ TEST_CASE("reset all controllers restores RP-015's list and nothing else", "[voi
 
 // ------------------------------------------------------------------------------ bend and RPN 0
 
-TEST_CASE("pitch bend reaches exactly ± the range at the 14-bit extremes", "[voice][midi][bend]")
+TEST_CASE("pitch bend reaches exactly plus or minus the range at the 14-bit extremes", "[voice][midi][bend]")
 {
     Fixture f;
     const auto id = f.play(0, 60);
@@ -617,7 +617,8 @@ TEST_CASE("MPE default layout is a lower zone of 15 members", "[voice][midi][mpe
     CHECK(f.router.bendRangeFor(15) == Approx(48.0f).margin(kTolerance));
 }
 
-TEST_CASE("MPE: a member note's bend is its own plus its zone master's (spec §2.3)", "[voice][midi][mpe]")
+TEST_CASE("MPE: a member note's bend is its own plus its zone master's (spec section 2.3)",
+          "[voice][midi][mpe]")
 {
     Fixture f(mpeOn());
     const auto a = f.play(1, 60);
@@ -672,7 +673,8 @@ TEST_CASE("MPE: member channels are per-note and do not move the global sources"
     CHECK(g.modWheel == Approx(1.0f).margin(kTolerance));
 }
 
-TEST_CASE("MPE: the master channel's pedal holds the whole zone (spec §2.5)", "[voice][midi][mpe][pedal]")
+TEST_CASE("MPE: the master channel's pedal holds the whole zone (spec section 2.5)",
+          "[voice][midi][mpe][pedal]")
 {
     Fixture f(mpeOn());
     const auto a = f.play(1, 60);
@@ -707,7 +709,8 @@ TEST_CASE("MPE: all sound off on the master channel covers the zone", "[voice][m
     CHECK(f.sink.ofKind(Event::Kind::Kill).size() == 1);
 }
 
-TEST_CASE("MCM configures zones; the newer zone wins and the older shrinks (spec §2.2)", "[voice][midi][mpe]")
+TEST_CASE("MCM configures zones; the newer zone wins and the older shrinks (spec section 2.2)",
+          "[voice][midi][mpe]")
 {
     Fixture f(mpeOn());
 
@@ -764,7 +767,7 @@ TEST_CASE("MCM: channel roles follow the layout", "[voice][midi][mpe]")
     static_cast<void>(lower);
 }
 
-TEST_CASE("MCM resets the zone's bend ranges to 2 and 48 (spec §2.4)", "[voice][midi][mpe]")
+TEST_CASE("MCM resets the zone's bend ranges to 2 and 48 (spec section 2.4)", "[voice][midi][mpe]")
 {
     MidiSettings settings = mpeOn();
     settings.mpeBendRange = 24.0f;

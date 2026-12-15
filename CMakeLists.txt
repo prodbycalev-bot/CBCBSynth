@@ -35,12 +35,17 @@ if(APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "" FORCE)
 endif()
 
+# The same floating-point model on every compiler: IEEE semantics, with fused multiply-add allowed.
+# Fast-math is deliberately NOT used anywhere: it breaks the denormal handling assumptions and the NaN
+# checks the fuzz suite relies on, and it lets the compiler rewrite `(a + b) - a` as `b`, which
+# defeats the stall detection in ValueSmoother. MSVC Release builds used /fp:fast until the first
+# Windows CI run showed exactly that (a smoother that never settled). Individual DSP files may opt
+# into finer-grained flags.
 if(MSVC)
     add_compile_options(/MP)                  # parallel compile
-    add_compile_options($<$<CONFIG:Release>:/fp:fast>)
+    # /fp:contract needs /fp:precise (the default) or /fp:strict, and VS 2022 or later.
+    add_compile_options($<$<CONFIG:Release>:/fp:precise> $<$<CONFIG:Release>:/fp:contract>)
 else()
-    # -ffast-math is deliberately NOT used: it breaks denormal handling assumptions and NaN checks
-    # that the fuzz suite relies on. Individual DSP files may opt into finer-grained flags.
     add_compile_options($<$<CONFIG:Release>:-ffp-contract=fast>)
 endif()
 

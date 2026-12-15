@@ -153,6 +153,9 @@ AU and macOS/Windows packaging are verified in CI (ADR-013).
 - Every engine gets a benchmark, and its number goes into `docs/PERFORMANCE.md` with the machine it was
   measured on. No unlabelled numbers, no numbers from a different machine than the one stated (ADR-013).
 - Golden files change only through `scripts/update_golden.sh`, as a deliberate, separately reviewed commit.
+- Test names (`TEST_CASE`, `SECTION`) are ASCII only. CTest passes each name to the test binary on the
+  command line, and on Windows a `§` or `±` arrives mangled, so Catch2 matches nothing and the test fails
+  without running.
 
 ### Deferred work
 
