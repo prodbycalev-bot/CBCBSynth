@@ -140,6 +140,26 @@ jobs:
           # A runner is throwaway, so letting the script install the AU into ~/Library is safe here.
           RELIC_VALIDATE_INSTALL_AU=1 STRICTNESS="${PLUGINVAL_STRICTNESS}" ./scripts/validate.sh build/ci-release
 
+      # Benchmarks (ADR-013 tier 2): the DSP blocks' cost on this runner, recorded per commit. The
+      # numbers are not checked against a threshold, since shared runners are too noisy to gate on;
+      # they go to the job summary and an artefact so a regression can be seen and compared.
+      - name: Benchmark (DSP blocks)
+        shell: bash
+        run: |
+          set -euo pipefail
+          bench=$(find build/ci-release -type f -name 'relic_bench' -perm -u+x | head -n 1)
+          "$bench" --json "${{ runner.temp }}/relic-bench.json" | tee "${{ runner.temp }}/relic-bench.md"
+          cat "${{ runner.temp }}/relic-bench.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: relic-bench-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/relic-bench.json
+            ${{ runner.temp }}/relic-bench.md
+
       - name: Upload artefacts
         if: always()
         uses: actions/upload-artifact@v4

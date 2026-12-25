@@ -9,8 +9,8 @@ commit, and a short written status (done / measured numbers / known issues / nex
 Current position: **Phase 2 in progress — harness, Age model, oscillators, four of the five
 filters (transistor ladder, state-variable, OTA cascade, Sallen-Key) and the ADAA saturators (tanh,
 hard clip, triangle wavefolder), oversampling (ADR-020), envelopes (ADR-021) and smoothers (ADR-022)
-done; benchmarks, oscillator sync and the diode ladder remain.** MIDI and MPE input was brought forward from Phase 3 (ADR-019).
-292 tests pass (148 DSP, 39 MIDI, 23 GUI, 6 output-tap, and the unit suites), the build is warning-free, clang-format and
+and benchmarks done; oscillator sync and the diode ladder remain.** MIDI and MPE input was brought forward from Phase 3 (ADR-019).
+293 tests pass (148 DSP, 39 MIDI, 23 GUI, 6 output-tap, and the unit suites), the build is warning-free, clang-format and
 clang-tidy are clean, and the Phase 1 gates still hold (ASan+UBSan green, pluginval strictness 10
 SUCCESS on the Linux VST3). Brought forward from Phase 5: the CBCB editor from the GUI handoff
 (ADR-018). Two controls are bound to parameters; the rest wait for their systems and are listed in
@@ -130,7 +130,9 @@ needs RELIC-020 first.
       rate belongs to the mod buffers (ARCHITECTURE §6) and is tested in Phase 3
 - [ ] Tests per block: frequency response, stability under audio-rate modulation, DC behaviour, aliasing
       below threshold, denormal behaviour
-- [ ] Benchmarks per block; first `docs/PERFORMANCE.md` numbers
+- [x] Benchmarks per block; first `docs/PERFORMANCE.md` numbers. `relic_bench` (release builds), run
+      locally and on every macOS CI push. Finding: the transistor ladder (259 ns/sample) and OTA
+      cascade (310 ns) dominate everything else: RELIC-023
 
 ---
 
@@ -292,6 +294,8 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | RELIC-019 | The MPE and bend-range parameters have no control in the editor | Phase 5 (settings panel) | The reference design has no settings or keyboard/MPE view (`docs/GUI_PARAMETER_REVIEW.md`). The host's generic parameter list shows them meanwhile |
 | RELIC-020 | Windows CI is off, and its release build fails on MSVC warning C4723 | When Windows CI is re-enabled | CI runs only the macOS build on push for now (the user's call; Linux, Windows and the lint jobs still run by manual dispatch). The last Windows run stopped on C4723 "potential divide by 0" at `ParamRange.h:50,101` and `Saturator.h:222,234`: divisions already guarded against zero that MSVC's optimiser flags once Release builds use `/fp:precise` instead of `/fp:fast`. Restructure the guards so the division is unreachable on the zero path, then restore the matrix entries in `ci.yml` |
 | RELIC-021 | An oversampling factor or mode change is not yet swapped into a running chain | Phase 4 (first engine) | `Oversampler` and `Crossfade` exist and a crossfaded 1x to 2x change measures no click (DSP_MEASUREMENTS.md). Nothing runs at the oversampled rate until an engine does, so the swap protocol (build off-thread, `CommandFifo`, 20 ms crossfade, `ReleasePool`) is wired when Dream80's chain exists |
+| RELIC-022 | `relic_bench` measures DSP blocks only; no whole-engine benchmark (`--engine`, voices, mod slots, FX) | Phase 4 (first engine) | The brief's budget is for a whole engine, and none exists yet. The block numbers in PERFORMANCE.md show where it will go |
+| RELIC-023 | The transistor ladder (259 ns/sample) and OTA cascade (310 ns) are too slow for the budget at full polyphony | Phase 4, before Dream80 is benchmarked | Measured on the local tier (PERFORMANCE.md): 8 tanh evaluations in series per sample are latency-bound. Plan: a cheaper tanh with a measured error bound, then four voices per SIMD lane group (ADR-008). Each step re-measured; the accuracy tests in DSP_MEASUREMENTS.md must still pass |
 
 ---
 

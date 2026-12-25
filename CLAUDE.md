@@ -100,8 +100,9 @@ ctest --preset dev-debug -L rt-safety                        # by label: rt-safe
 ```
 
 ```bash
-cmake --preset dev-release && cmake --build --preset dev-release --target relic_bench
-./build/dev-release/tests/benchmarks/relic_bench --engine dream80 --sr 48000 --block 128 --os 2
+cmake --preset ci-release && cmake --build --preset ci-release --target relic_bench
+./build/ci-release/tests/benchmarks/relic_bench              # DSP blocks; --filter TEXT, --json PATH
+# Whole-engine options (--engine, --os, voices) arrive with the first engine (RELIC-022).
 ```
 
 ```bash

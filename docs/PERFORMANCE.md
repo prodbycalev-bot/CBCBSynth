@@ -1,0 +1,110 @@
+# Relic — Performance
+
+Every number here names the machine, compiler and build it was measured with (ADR-013). Numbers from
+different machines are not compared with each other, and nothing measured here is reported as
+meeting the brief's Apple M1 budget.
+
+## The budget, and what can be measured today
+
+The brief's budget (§5): one engine at full polyphony, 8 mod slots, 4 effects, 2x oversampling, 48 kHz,
+128-sample buffers, at most **8 % of one core on an Apple M1**. That is 1,667 ns of work per host sample
+for everything.
+
+No engine exists yet, so the whole-engine figure cannot be measured. What is measured is each DSP
+building block on its own, which shows where the budget will go. The last column of the table below
+is one instance's share of that 1,667 ns when it runs at 2x oversampling (two samples per host sample),
+**on the machine named, not on an M1**.
+
+| Tier (ADR-013) | Status |
+|---|---|
+| 1. Local, Linux x86_64 container | measured below |
+| 2. CI runners | macOS arm64 measured on every push: job summary and the `relic-bench-macOS` artefact |
+| 3. Apple M1 hardware | unverified: not measured on M1 yet |
+
+## How to run it
+
+```bash
+cmake --preset ci-release && cmake --build --preset ci-release --target relic_bench
+./build/ci-release/tests/benchmarks/relic_bench                 # full run, Markdown table
+./build/ci-release/tests/benchmarks/relic_bench --filter ladder  # a subset
+./build/ci-release/tests/benchmarks/relic_bench --json out.json  # also as JSON
+```
+
+Each block runs on one thread in 128-sample blocks at 48 kHz: a warm-up, then 15 repetitions of 48,000
+samples. The median, fastest and slowest repetitions are reported. Inputs are generated before timing:
+full-scale white noise (x4 for the saturators), and an 80 Hz to 8 kHz cutoff sweep for the modulated
+rows. A debug build labels itself as such; its numbers mean nothing. `ctest -L benchmark` runs a
+one-repetition smoke test that checks the tool still works, not its numbers.
+
+## Local: Linux x86_64, 2026-12-25
+
+- CPU: Intel(R) Xeon(R) Processor @ 2.30GHz, 4 logical cores, in a shared cloud container
+- Compiler and build: gcc 13.3.0, `ci-release` (Release, `-ffp-contract=fast`, no `-march`)
+- Repeatability: two full runs agreed within 2.6 % on every median
+
+| Group | Block | Median ns/sample | Fastest | Slowest | % of a core at 48 kHz | at 96 kHz (2x) | Share of 8 % budget, one instance at 2x |
+|---|---|---:|---:|---:|---:|---:|---:|
+| oscillator | saw, fixed pitch | 2.28 | 2.27 | 2.63 | 0.011 | 0.022 | 0.3 % |
+| oscillator | pulse, fixed pitch | 3.15 | 3.14 | 3.96 | 0.015 | 0.030 | 0.4 % |
+| oscillator | triangle, fixed pitch | 3.51 | 3.49 | 4.50 | 0.017 | 0.034 | 0.4 % |
+| oscillator | sine, fixed pitch | 4.32 | 4.31 | 4.79 | 0.021 | 0.042 | 0.5 % |
+| oscillator | pulse, pitch and width set every sample | 5.17 | 5.14 | 5.81 | 0.025 | 0.050 | 0.6 % |
+| filter | transistor ladder, fixed cutoff | 258.62 | 256.96 | 261.49 | 1.241 | 2.483 | 31.0 % |
+| filter | transistor ladder, cutoff and resonance every sample | 262.83 | 261.15 | 264.61 | 1.262 | 2.523 | 31.5 % |
+| filter | state-variable, fixed cutoff | 10.30 | 10.00 | 11.11 | 0.049 | 0.099 | 1.2 % |
+| filter | state-variable, cutoff and resonance every sample | 18.44 | 18.32 | 19.04 | 0.088 | 0.177 | 2.2 % |
+| filter | OTA cascade 4-pole, fixed cutoff | 309.76 | 309.12 | 310.38 | 1.487 | 2.974 | 37.2 % |
+| filter | OTA cascade 4-pole, cutoff and resonance every sample | 321.20 | 320.60 | 326.54 | 1.542 | 3.084 | 38.5 % |
+| filter | Sallen-Key, fixed cutoff | 78.69 | 78.37 | 80.70 | 0.378 | 0.755 | 9.4 % |
+| filter | Sallen-Key, cutoff and resonance every sample | 81.82 | 81.49 | 82.63 | 0.393 | 0.785 | 9.8 % |
+| saturator | std::tanh, no anti-aliasing | 13.13 | 12.81 | 13.26 | 0.063 | 0.126 | 1.6 % |
+| saturator | tanh, first-order ADAA | 12.16 | 11.85 | 12.98 | 0.058 | 0.117 | 1.5 % |
+| saturator | hard clip, first-order ADAA | 4.01 | 3.79 | 4.23 | 0.019 | 0.038 | 0.5 % |
+| saturator | hard clip, second-order ADAA | 4.62 | 4.47 | 5.19 | 0.022 | 0.044 | 0.6 % |
+| saturator | triangle fold, first-order ADAA | 10.62 | 10.23 | 11.05 | 0.051 | 0.102 | 1.3 % |
+| saturator | triangle fold, second-order ADAA | 12.08 | 11.58 | 12.55 | 0.058 | 0.116 | 1.4 % |
+| oversampling | live 2x, source (down only) | 11.52 | 11.23 | 11.64 | 0.055 | n/a | 0.7 % |
+| oversampling | live 2x, effect (up and down) | 13.59 | 13.18 | 13.94 | 0.065 | n/a | 0.8 % |
+| oversampling | live 4x, source (down only) | 24.33 | 24.16 | 24.93 | 0.117 | n/a | 1.5 % |
+| oversampling | live 4x, effect (up and down) | 29.21 | 28.99 | 30.27 | 0.140 | n/a | 1.8 % |
+| oversampling | live 8x, source (down only) | 50.50 | 50.09 | 51.41 | 0.242 | n/a | 3.0 % |
+| oversampling | live 8x, effect (up and down) | 60.40 | 60.13 | 61.01 | 0.290 | n/a | 3.6 % |
+| oversampling | HQ 2x, source (down only) | 55.87 | 55.31 | 57.00 | 0.268 | n/a | 3.4 % |
+| oversampling | HQ 2x, effect (up and down) | 98.82 | 96.94 | 100.28 | 0.474 | n/a | 5.9 % |
+| oversampling | HQ 4x, source (down only) | 88.00 | 87.19 | 89.44 | 0.422 | n/a | 5.3 % |
+| oversampling | HQ 4x, effect (up and down) | 152.33 | 151.51 | 174.04 | 0.731 | n/a | 9.1 % |
+| oversampling | HQ 8x, source (down only) | 154.34 | 153.46 | 155.84 | 0.741 | n/a | 9.3 % |
+| oversampling | HQ 8x, effect (up and down) | 264.79 | 263.60 | 268.26 | 1.271 | n/a | 15.9 % |
+| modulation | envelope, gated every 100 ms | 3.72 | 3.71 | 4.07 | 0.018 | 0.036 | 0.4 % |
+| modulation | smoother, linear, always moving | 2.09 | 2.09 | 2.42 | 0.010 | 0.020 | 0.3 % |
+| modulation | smoother, geometric, always moving | 4.85 | 4.85 | 5.14 | 0.023 | 0.047 | 0.6 % |
+| modulation | smoother, one-pole, always moving | 8.21 | 8.20 | 8.55 | 0.039 | 0.079 | 1.0 % |
+
+### What this says
+
+- **The two nonlinear ladders dominate everything else.** The transistor ladder costs 259 ns per sample
+  and the OTA cascade 310 ns: 25 to 30 times the linear state-variable filter, and more than every
+  oscillator, saturator, envelope and smoother put together. At 2x oversampling one ladder voice takes
+  31 % of the whole engine's budget on this machine, so 8 voices with one ladder each would need
+  about 2.5 times the budget before anything else runs.
+- **The cost is latency, not arithmetic.** Each sample of the ladder evaluates `tanh` 8 times, and each
+  evaluation waits for the one before it: four stages in series, twice (one Newton step, then the
+  committing pass). `std::tanh` alone measures 13 ns, because independent calls overlap in the
+  pipeline; the ladder's calls cannot. The Sallen-Key, with one nonlinearity per pass, costs 79 ns.
+- **Modulating the cutoff every sample is nearly free** for the nonlinear filters (+2 to +4 %), since the
+  coefficient work is small beside the solver. For the linear SVF it nearly doubles the cost (10 to
+  18 ns), which is still small.
+- **Oversampling is affordable in Live mode** (12 ns per host sample at 2x for a source) and costs about
+  five times more in HighQuality, as expected for 120 dB linear-phase FIR filters; HQ is meant for
+  offline rendering.
+- Everything else is small: oscillators 2 to 5 ns, ADAA saturators 4 to 12 ns (first-order tanh ADAA is
+  no dearer than plain `std::tanh`), the envelope 4 ns, the smoothers 2 to 8 ns.
+
+### Consequence
+
+The ladders as written do not fit the budget at full polyphony on this machine. Whether an M1 is fast
+enough to close a 2.5x gap is not known until it is measured, and it should not be counted on. Two changes are planned rather than guessed at, and each will be measured here:
+a cheaper `tanh` with a known error bound, and processing four voices at once across SIMD lanes
+(ADR-008), which hides exactly this kind of latency. Tracked as RELIC-023, to be done before Dream80
+is benchmarked in Phase 4.
+
