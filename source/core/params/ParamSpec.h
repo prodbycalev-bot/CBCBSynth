@@ -53,10 +53,11 @@ enum class ModRate : std::uint8_t
 
 enum class SmoothMode : std::uint8_t
 {
-    None,                ///< switches and choices: a jump is correct
-    Block,               ///< one value per block; fine for anything not in the signal path
-    SampleLinear,        ///< per-sample linear ramp
-    SampleMultiplicative ///< per-sample exponential ramp; right for gain and frequency
+    None,           ///< switches and choices: a jump is correct
+    Block,          ///< one value per block; fine for anything not in the signal path
+    SampleLinear,   ///< per-sample linear ramp; lands exactly after smoothingMs
+    SampleOnePole,  ///< per-sample one-pole approach; smoothingMs is the time constant
+    SampleGeometric ///< per-sample equal-ratio ramp for frequency-like values; range must be > 0
 };
 
 /** Formats a plain value as display text. Writes at most @p capacity bytes including the

@@ -397,6 +397,22 @@ TEST_CASE("ParameterRegistry value pointers alias the stored atomics", "[params]
 
 TEST_CASE("ParameterRegistry rejects malformed spec tables", "[params][registry]")
 {
+    SECTION("geometric smoothing on a range that reaches zero")
+    {
+        static constexpr std::array<ParamSpec, 1> kSpecs{
+            ParamSpec{ .id = "a.cutoff",
+                       .name = "Cutoff",
+                       .range = ParamRange::linear(0.0f, 20000.0f),
+                       .smoothing = SmoothMode::SampleGeometric },
+        };
+
+        ParameterRegistry registry;
+        registry.add(kSpecs);
+        const auto error = registry.finalise();
+        CHECK(error.find("a.cutoff") != std::string::npos);
+        CHECK(error.find("geometric") != std::string::npos);
+    }
+
     SECTION("duplicate id")
     {
         static constexpr std::array<ParamSpec, 2> kSpecs{
@@ -627,11 +643,11 @@ TEST_CASE("ValueSmoother linear ramp is monotonic in both directions", "[params]
     CHECK(smoother.current() == Approx(-1.0f));
 }
 
-TEST_CASE("ValueSmoother exponential approach settles and reaches target exactly", "[params][smoothing]")
+TEST_CASE("ValueSmoother one-pole approach settles and reaches target exactly", "[params][smoothing]")
 {
     ValueSmoother smoother;
     smoother.snapTo(0.0f);
-    smoother.prepare(48000.0, 20.0f, SmoothMode::SampleMultiplicative);
+    smoother.prepare(48000.0, 20.0f, SmoothMode::SampleOnePole);
     smoother.setTarget(1.0f);
 
     // One time constant: about 63% of the way.
@@ -648,12 +664,12 @@ TEST_CASE("ValueSmoother exponential approach settles and reaches target exactly
     CHECK_FALSE(smoother.isSmoothing());
 }
 
-TEST_CASE("ValueSmoother exponential approach handles a zero target", "[params][smoothing]")
+TEST_CASE("ValueSmoother one-pole approach handles a zero target", "[params][smoothing]")
 {
-    // A geometric ramp cannot go to zero; this is why the mode is implemented as a one-pole.
+    // A geometric ramp cannot go to zero; a one-pole can, which is why gain in dB-to-zero cases uses it.
     ValueSmoother smoother;
     smoother.snapTo(1.0f);
-    smoother.prepare(48000.0, 5.0f, SmoothMode::SampleMultiplicative);
+    smoother.prepare(48000.0, 5.0f, SmoothMode::SampleOnePole);
     smoother.setTarget(0.0f);
 
     for (int i = 0; i < 48000; ++i)
@@ -666,19 +682,139 @@ TEST_CASE("ValueSmoother exponential approach handles a zero target", "[params][
     CHECK_FALSE(smoother.isSmoothing());
 }
 
+TEST_CASE("ValueSmoother geometric ramp moves by equal ratios and lands exactly", "[params][smoothing]")
+{
+    // 100 Hz to 6400 Hz is six octaves over 600 samples: one octave every 100 samples.
+    ValueSmoother smoother;
+    smoother.snapTo(100.0f);
+    smoother.prepare(48000.0, 12.5f, SmoothMode::SampleGeometric); // 600 samples
+    smoother.setTarget(6400.0f);
+
+    double worstOctaves = 0.0;
+    for (int i = 1; i <= 600; ++i)
+    {
+        const auto value = smoother.nextSample();
+        const auto expectedOctaves = static_cast<double>(i) / 100.0;
+        worstOctaves = std::max(worstOctaves, std::fabs(std::log2(value / 100.0) - expectedOctaves));
+    }
+
+    WARN("geometric ramp, worst deviation from a straight line in octaves: " << worstOctaves);
+    CHECK(worstOctaves < 1.0e-4);
+    CHECK(smoother.current() == 6400.0f); // exactly, not approximately
+    CHECK_FALSE(smoother.isSmoothing());
+
+    SECTION("down takes the same time as up, octave for octave")
+    {
+        smoother.setTarget(100.0f);
+        for (int i = 0; i < 300; ++i)
+            (void)smoother.nextSample();
+        CHECK(smoother.current() == Approx(800.0f).epsilon(1.0e-4)); // three octaves down
+    }
+}
+
+TEST_CASE("ValueSmoother one-pole is wrong for frequency, which is why geometric exists",
+          "[params][smoothing]")
+{
+    // Documenting the measured difference rather than asserting a preference: a one-pole on hertz
+    // covers most octaves of an upward sweep in its first time constant, and few of a downward one.
+    const auto octavesAfterOneTau = [](float from, float to)
+    {
+        ValueSmoother smoother;
+        smoother.snapTo(from);
+        smoother.prepare(48000.0, 10.0f, SmoothMode::SampleOnePole); // tau 480 samples
+        smoother.setTarget(to);
+        for (int i = 0; i < 480; ++i)
+            (void)smoother.nextSample();
+        return std::fabs(std::log2(smoother.current() / from));
+    };
+
+    const auto up = octavesAfterOneTau(100.0f, 10000.0f);
+    const auto down = octavesAfterOneTau(10000.0f, 100.0f);
+    WARN("one-pole over 6.64 octaves, after one time constant: up " << up << ", down " << down);
+    CHECK(up > 5.5f);
+    CHECK(down < 1.5f);
+}
+
+TEST_CASE("ValueSmoother geometric ramp retargets mid-ramp without a step", "[params][smoothing]")
+{
+    ValueSmoother smoother;
+    smoother.snapTo(200.0f);
+    smoother.prepare(48000.0, 10.0f, SmoothMode::SampleGeometric); // 480 samples
+    smoother.setTarget(3200.0f);
+
+    for (int i = 0; i < 240; ++i)
+        (void)smoother.nextSample();
+    const auto midway = smoother.current();
+    CHECK(midway == Approx(800.0f).epsilon(1.0e-4)); // two of four octaves
+
+    smoother.setTarget(100.0f);
+    const auto next = smoother.nextSample();
+    CHECK(next < midway);
+    CHECK(next > midway * 0.98f); // a small step down, not a jump
+
+    for (int i = 0; i < 479; ++i)
+        (void)smoother.nextSample();
+    CHECK(smoother.current() == 100.0f);
+}
+
+TEST_CASE("ValueSmoother geometric ramp falls back to linear across zero", "[params][smoothing]")
+{
+    // The registry refuses geometric smoothing on a range that reaches zero, so this is a safety
+    // net, not a feature: the value must still arrive, finite, in the configured time.
+    ValueSmoother smoother;
+    smoother.snapTo(-1.0f);
+    smoother.prepare(48000.0, 10.0f, SmoothMode::SampleGeometric);
+    smoother.setTarget(1.0f);
+
+    for (int i = 0; i < 480; ++i)
+        REQUIRE(std::isfinite(smoother.nextSample()));
+    CHECK(smoother.current() == 1.0f);
+    CHECK_FALSE(smoother.isSmoothing());
+}
+
+TEST_CASE("ValueSmoother times do not depend on the sample rate", "[params][smoothing]")
+{
+    for (const auto rate : { 44100.0, 96000.0, 192000.0 })
+    {
+        const auto samplesIn10Ms = static_cast<int>(std::lround(0.010 * rate));
+
+        for (const auto mode : { SmoothMode::SampleLinear, SmoothMode::SampleGeometric })
+        {
+            ValueSmoother smoother;
+            smoother.snapTo(1.0f);
+            smoother.prepare(rate, 10.0f, mode);
+            smoother.setTarget(4.0f);
+            for (int i = 0; i < samplesIn10Ms - 1; ++i)
+                (void)smoother.nextSample();
+            CHECK(smoother.isSmoothing());
+            (void)smoother.nextSample();
+            CHECK(smoother.current() == 4.0f);
+        }
+
+        ValueSmoother onePole;
+        onePole.snapTo(0.0f);
+        onePole.prepare(rate, 10.0f, SmoothMode::SampleOnePole);
+        onePole.setTarget(1.0f);
+        for (int i = 0; i < samplesIn10Ms; ++i)
+            (void)onePole.nextSample();
+        CHECK(onePole.current() == Approx(1.0 - std::exp(-1.0)).margin(1.0e-3));
+    }
+}
+
 TEST_CASE("ValueSmoother skip() agrees with stepping sample by sample", "[params][smoothing]")
 {
-    for (const auto mode : { SmoothMode::SampleLinear, SmoothMode::SampleMultiplicative })
+    for (const auto mode :
+         { SmoothMode::SampleLinear, SmoothMode::SampleOnePole, SmoothMode::SampleGeometric })
     {
         ValueSmoother stepped;
-        stepped.snapTo(0.0f);
+        stepped.snapTo(0.5f);
         stepped.prepare(48000.0, 10.0f, mode);
-        stepped.setTarget(1.0f);
+        stepped.setTarget(2.0f);
 
         ValueSmoother skipped;
-        skipped.snapTo(0.0f);
+        skipped.snapTo(0.5f);
         skipped.prepare(48000.0, 10.0f, mode);
-        skipped.setTarget(1.0f);
+        skipped.setTarget(2.0f);
 
         for (int i = 0; i < 100; ++i)
             stepped.nextSample();
@@ -705,10 +841,11 @@ TEST_CASE("ValueSmoother block and none modes jump", "[params][smoothing]")
 
 TEST_CASE("ValueSmoother with a zero time constant jumps immediately", "[params][smoothing]")
 {
-    for (const auto mode : { SmoothMode::SampleLinear, SmoothMode::SampleMultiplicative })
+    for (const auto mode :
+         { SmoothMode::SampleLinear, SmoothMode::SampleOnePole, SmoothMode::SampleGeometric })
     {
         ValueSmoother smoother;
-        smoother.snapTo(0.0f);
+        smoother.snapTo(0.5f);
         smoother.prepare(48000.0, 0.0f, mode);
         smoother.setTarget(1.0f);
 
@@ -776,7 +913,7 @@ TEST_CASE("ParamFrame snapshotTargets picks up host changes and smooths them", "
     registry.setPlain(master, -24.0f);
     frame.snapshotTargets(registry);
 
-    // Master is SampleMultiplicative, so it must approach rather than jump.
+    // Master is SampleOnePole, so it must approach rather than jump.
     CHECK(frame.isSmoothing());
     CHECK(frame.base(slot) > -24.0f);
 

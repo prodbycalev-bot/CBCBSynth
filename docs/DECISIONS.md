@@ -684,3 +684,35 @@ parameter specs (Phase 3/4) store times in seconds and curves as −1..+1, and m
 later. Whether the Dream80 and Matrix VC originals match these defaults in detail (attack overshoot
 ratio, trapezoid timing ranges) is checked against their DSP notes in Phases 4 and 8; their per-engine
 specifics are parameters, so no change to this envelope is expected.
+
+---
+
+## ADR-022 — A geometric smoother for frequency, and the one-pole called what it is
+
+**Date** 2026-12-25 · **Status** Accepted
+
+**Context.** Phase 1's `ValueSmoother` had a mode named `SampleMultiplicative`, documented as right for
+gain and frequency because "equal ratios should take equal time". It was a one-pole approach on the
+plain value, which does not do that. Measured on a sweep between 100 Hz and 10 kHz (6.64 octaves), a
+10 ms one-pole covers 5.99 octaves in its first time constant going up and 1.42 going down. A cutoff
+smoothed that way lurches up and crawls down. Nothing was affected yet: the only parameter using the
+mode is master gain, which is smoothed in decibels, where a one-pole is a reasonable choice.
+
+**Decision.**
+- The one-pole mode is renamed `SampleOnePole`, with its behaviour unchanged and its documentation
+  corrected. Smoothing modes are not stored in presets or the parameter manifest, so the rename breaks
+  nothing saved.
+- A new `SampleGeometric` mode ramps by a constant ratio per sample and lands exactly on its target in
+  the configured time, like `SampleLinear`. Every octave takes the same time in both directions: a
+  six-octave ramp stays within 1.7e-6 octaves of a straight line. The ratio is computed in double.
+- The registry refuses `SampleGeometric` on a range that reaches zero, at startup. If the smoother meets
+  a crossing anyway, it ramps linearly instead of producing NaN.
+
+**Rejected.**
+- *A one-pole on the logarithm of the value.* It has the right shape per octave, but costs a `log` and
+  an `exp` per sample and never lands exactly, so `isSmoothing()` needs a tolerance again.
+- *Keeping the old name for the new behaviour.* Master gain would silently change how it moves.
+
+**Consequences.** Engine parameter specs (Phase 4) use `SampleGeometric` for cutoffs, rates and other
+frequency-like values, `SampleLinear` for positions and amounts, and `SampleOnePole` where a value
+must be able to approach zero smoothly.

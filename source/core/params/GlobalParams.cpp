@@ -34,7 +34,7 @@ const std::array<ParamSpec, 9> table{
         .unit = ParamUnit::Decibels,
         // Exponential approach rather than a linear ramp: a linear ramp in dB is audibly uneven,
         // and this is the one parameter guaranteed to be moved while sound is playing.
-        .smoothing = SmoothMode::SampleMultiplicative,
+        .smoothing = SmoothMode::SampleOnePole,
         .smoothingMs = 20.0f,
         .isModDestination = true,
         .modScope = ModScope::Global,

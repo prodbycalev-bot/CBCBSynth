@@ -97,6 +97,11 @@ std::string ParameterRegistry::finalise()
         if (spec.versionHint < 1)
             return std::string{ spec.id } + ": versionHint must be at least 1";
 
+        // An equal-ratio ramp is undefined through zero. The smoother falls back to a linear ramp
+        // if it meets one, but a spec that allows it is a mistake worth refusing at startup.
+        if (spec.smoothing == SmoothMode::SampleGeometric && spec.range.minValue <= 0.0f)
+            return std::string{ spec.id } + ": geometric smoothing needs a range above zero";
+
         if (spec.type == ParamType::Choice && spec.choices.empty())
             return std::string{ spec.id } + ": Choice parameter has no choices";
 

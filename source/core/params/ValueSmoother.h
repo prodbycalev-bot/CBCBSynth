@@ -10,16 +10,21 @@ namespace relic
 
 /** Smooths a parameter value so that moving a control does not produce a step in the signal.
 
-    Three behaviours, chosen by the parameter's SmoothMode:
+    Four behaviours, chosen by the parameter's SmoothMode:
 
       - `SampleLinear` — a linear ramp that reaches the target in exactly the configured time.
         Right for anything where overshoot or an asymptote would be wrong: pan, pulse width, a
         morph position.
 
-      - `SampleMultiplicative` — a one-pole exponential approach. Right for gain and frequency,
-        where equal ratios should take equal time, which is how hearing works. Note this is an
-        exponential *approach*, not a geometric ramp between two values: it handles a target of
-        zero, which a geometric ramp cannot.
+      - `SampleGeometric` — an equal-ratio ramp that reaches the target in exactly the configured
+        time: every octave of a cutoff sweep takes the same time, up or down. Right for frequency
+        and anything else heard on a ratio scale. Undefined through zero, so the registry refuses
+        it on a range that reaches zero; if it meets one anyway it ramps linearly instead.
+
+      - `SampleOnePole` — a one-pole exponential approach, fast at first and slow to settle. It
+        follows continuous automation smoothly and can approach zero. It is wrong for hertz: a
+        one-pole covers 6 of the 6.6 octaves from 100 Hz to 10 kHz in its first time constant
+        going up, and 1.4 going down (measured in ParamTests).
 
       - `Block` / `None` — the value jumps, either once per block or immediately. Correct for
         switches, choices and anything not in the signal path.
@@ -30,8 +35,9 @@ class ValueSmoother
 {
 public:
     /** @param sampleRate  the rate nextSample() will be called at
-        @param timeMs      for SampleLinear, the ramp length; for SampleMultiplicative, the time
-                           constant after which ~63% of the distance is covered
+        @param timeMs      for SampleLinear and SampleGeometric, the ramp length; for
+                           SampleOnePole, the time constant after which ~63% of the distance is
+                           covered
         @param mode        from the parameter's spec
     */
     void prepare(double sampleRate, float timeMs, SmoothMode mode) noexcept
@@ -41,15 +47,17 @@ public:
         countdown = 0;
         increment = 0.0f;
         coefficient = 1.0f;
+        ratio = 1.0;
+        geometricStep = false;
 
         const auto samplesPerMs = sampleRate / 1000.0;
 
-        if (mode == SmoothMode::SampleLinear)
+        if (mode == SmoothMode::SampleLinear || mode == SmoothMode::SampleGeometric)
         {
             rampSamples = static_cast<int>(std::lround(static_cast<double>(timeMs) * samplesPerMs));
             rampSamples = rampSamples > 0 ? rampSamples : 0;
         }
-        else if (mode == SmoothMode::SampleMultiplicative)
+        else if (mode == SmoothMode::SampleOnePole)
         {
             const auto tauSamples = static_cast<double>(timeMs) * samplesPerMs;
 
@@ -68,6 +76,8 @@ public:
         currentValue = value;
         countdown = 0;
         increment = 0.0f;
+        ratio = 1.0;
+        geometricStep = false;
     }
 
     /** Sets the value to move towards. */
@@ -86,7 +96,7 @@ public:
 
         targetValue = value;
 
-        if (smoothMode == SmoothMode::SampleLinear)
+        if (smoothMode == SmoothMode::SampleLinear || smoothMode == SmoothMode::SampleGeometric)
         {
             if (rampSamples <= 0)
             {
@@ -96,6 +106,13 @@ public:
 
             countdown = rampSamples;
             increment = (targetValue - currentValue) / static_cast<float>(rampSamples);
+
+            // Equal ratios need both ends on the same side of zero. Computed in double so that
+            // the per-sample ratio is exact to well below float precision over a long ramp.
+            const auto from = static_cast<double>(currentValue);
+            const auto to = static_cast<double>(targetValue);
+            geometricStep = smoothMode == SmoothMode::SampleGeometric && from * to > 0.0;
+            ratio = geometricStep ? std::pow(to / from, 1.0 / static_cast<double>(rampSamples)) : 1.0;
         }
     }
 
@@ -105,9 +122,11 @@ public:
         switch (smoothMode)
         {
         case SmoothMode::SampleLinear:
+        case SmoothMode::SampleGeometric:
             if (countdown > 0)
             {
-                currentValue += increment;
+                currentValue = geometricStep ? static_cast<float>(static_cast<double>(currentValue) * ratio)
+                                             : currentValue + increment;
                 --countdown;
 
                 if (countdown == 0)
@@ -115,7 +134,7 @@ public:
             }
             break;
 
-        case SmoothMode::SampleMultiplicative:
+        case SmoothMode::SampleOnePole:
         {
             const auto previous = currentValue;
             currentValue += (targetValue - currentValue) * coefficient;
@@ -155,6 +174,7 @@ public:
         switch (smoothMode)
         {
         case SmoothMode::SampleLinear:
+        case SmoothMode::SampleGeometric:
             if (countdown > 0)
             {
                 if (numSamples >= countdown)
@@ -164,13 +184,15 @@ public:
                 }
                 else
                 {
-                    currentValue += increment * static_cast<float>(numSamples);
+                    currentValue = geometricStep ? static_cast<float>(static_cast<double>(currentValue) *
+                                                                      std::pow(ratio, numSamples))
+                                                 : currentValue + increment * static_cast<float>(numSamples);
                     countdown -= numSamples;
                 }
             }
             break;
 
-        case SmoothMode::SampleMultiplicative:
+        case SmoothMode::SampleOnePole:
         {
             // (1 - coeff)^n in one step instead of n multiplies.
             const auto previous = currentValue;
@@ -194,10 +216,10 @@ public:
 
     [[nodiscard]] bool isSmoothing() const noexcept
     {
-        if (smoothMode == SmoothMode::SampleLinear)
+        if (smoothMode == SmoothMode::SampleLinear || smoothMode == SmoothMode::SampleGeometric)
             return countdown > 0;
 
-        if (smoothMode == SmoothMode::SampleMultiplicative)
+        if (smoothMode == SmoothMode::SampleOnePole)
             return !isEffectivelyEqual(currentValue, targetValue);
 
         return false;
@@ -234,6 +256,8 @@ private:
     float targetValue = 0.0f;
     float increment = 0.0f;
     float coefficient = 1.0f;
+    double ratio = 1.0; ///< per-sample factor of a geometric ramp
+    bool geometricStep = false;
     int rampSamples = 0;
     int countdown = 0;
     SmoothMode smoothMode = SmoothMode::Block;

@@ -156,7 +156,7 @@ manifests and diffs readable.
 
 Stable ID · display name · range (min/max/interval) · skew (or a named mapping: `Frequency`, `Time`,
 `Decibels`, `Linear`) · default · unit · formatter + parser pair · smoothing time (ms) and mode (per-sample
-linear / per-sample multiplicative / per-block / none) · `isModDestination` · `modScope`
+linear / per-sample geometric / per-sample one-pole / per-block / none) · `isModDestination` · `modScope`
 (global | per-voice) · `modRate` (control | audio) · `automatable`.
 
 ### 4.3 Runtime path

@@ -8,9 +8,9 @@ commit, and a short written status (done / measured numbers / known issues / nex
 
 Current position: **Phase 2 in progress — harness, Age model, oscillators, four of the five
 filters (transistor ladder, state-variable, OTA cascade, Sallen-Key) and the ADAA saturators (tanh,
-hard clip, triangle wavefolder), oversampling (ADR-020) and envelopes (ADR-021) done; the diode
-ladder, smoothers and benchmarks remain.** MIDI and MPE input was brought forward from Phase 3 (ADR-019).
-287 tests pass (148 DSP, 39 MIDI, 23 GUI, 6 output-tap, and the unit suites), the build is warning-free, clang-format and
+hard clip, triangle wavefolder), oversampling (ADR-020), envelopes (ADR-021) and smoothers (ADR-022)
+done; benchmarks, oscillator sync and the diode ladder remain.** MIDI and MPE input was brought forward from Phase 3 (ADR-019).
+292 tests pass (148 DSP, 39 MIDI, 23 GUI, 6 output-tap, and the unit suites), the build is warning-free, clang-format and
 clang-tidy are clean, and the Phase 1 gates still hold (ASan+UBSan green, pluginval strictness 10
 SUCCESS on the Linux VST3). Brought forward from Phase 5: the CBCB editor from the GUI handoff
 (ADR-018). Two controls are bound to parameters; the rest wait for their systems and are listed in
@@ -125,7 +125,9 @@ needs RELIC-020 first.
 - [x] Envelopes: RC-curve ADSR, DAHDSR, per-segment curve control, trapezoid (VCS3), CS-80-style
       initial/attack levels. Attack by rate, decay and release by time (ADR-021); timings exact to
       the sample (DSP_MEASUREMENTS.md). Per-engine voicing is checked in Phases 4 and 8
-- [ ] Smoothers: linear, multiplicative, one-pole, per-block and per-sample variants
+- [x] Smoothers: linear, geometric (equal ratios, for frequency), one-pole, per-block and none, each
+      with per-sample and skip() paths (ADR-022). Interpolating control-rate modulation to the sample
+      rate belongs to the mod buffers (ARCHITECTURE §6) and is tested in Phase 3
 - [ ] Tests per block: frequency response, stability under audio-rate modulation, DC behaviour, aliasing
       below threshold, denormal behaviour
 - [ ] Benchmarks per block; first `docs/PERFORMANCE.md` numbers
