@@ -14,6 +14,7 @@ relic_add_module(relic_dsp
         DspMath.h
         Envelope.h
         LadderFilter.h
+        LadderFilterLanes.h
         Oscillator.h
         OtaCascadeFilter.h
         Oversampler.h
@@ -23,4 +24,5 @@ relic_add_module(relic_dsp
     DEPS
         relic_util
         juce::juce_dsp
+        xsimd
     NO_GUI)

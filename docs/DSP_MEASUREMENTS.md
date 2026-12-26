@@ -243,6 +243,14 @@ loop the Newton solve resolves.
 > equation being solved, not the seed. Audio-thread rule 8 is specific about recursive filters for
 > this reason, and only the test caught it.
 
+### Four voices at once (`LadderFilterLanes.h`)
+
+The same filter over SIMD lanes, one voice per lane. Every lane is bit-identical to `LadderFilter`
+here (24 one-second comparisons, 0 to 2 iterations, fixed and modulated, one lane self-oscillating
+at maximum drive), so every measurement in this section holds for it unchanged. Its own tests show
+that one lane's input and settings cannot change another lane by a single bit, that `resetLane`
+clears only its lane, and that no lane decays into denormals. Cost: `docs/PERFORMANCE.md`.
+
 ### Not yet implemented
 
 Tap mixing for the 12 dB, bandpass and highpass outputs the ladder's intermediate stages can

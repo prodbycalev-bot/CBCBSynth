@@ -78,6 +78,10 @@ CPMAddPackage(
         "BUILD_TESTS OFF"
 )
 
+# Its headers are third-party code: include them as system headers so the project's own warning
+# flags (-Wpedantic, -Wsign-conversion, -Werror in CI) apply to our code and not to xsimd's.
+set_target_properties(xsimd PROPERTIES SYSTEM TRUE)
+
 # ---------------------------------------------------------------------------------------------
 # CLAP support
 # ---------------------------------------------------------------------------------------------

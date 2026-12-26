@@ -99,6 +99,19 @@ inline constexpr float kSemitonesPerOctave = 12.0f;
 /** Input beyond which fastTanh() returns its value at the clamp, 0.99999936. */
 inline constexpr float kFastTanhClamp = 7.0f;
 
+/** fastTanh()'s coefficients, from tools/dsp/fit_tanh.py (clamp 7.0): tanh(x) ~ x * P(x^2) / Q(x^2)
+    with P = 1 + kP1 y + kP2 y^2 + kP3 y^3 and Q likewise. Shared with the SIMD version in
+    LadderFilterLanes.h so the two cannot drift apart. */
+struct FastTanhFit
+{
+    static constexpr float kP1 = 0.12321694325920909f;
+    static constexpr float kP2 = 0.0022926654027448558f;
+    static constexpr float kP3 = 3.9937022007753586e-06f;
+    static constexpr float kQ1 = 0.45654356557523468f;
+    static constexpr float kQ2 = 0.021149834650238748f;
+    static constexpr float kQ3 = 0.0001439357312289984f;
+};
+
 /** tanh(x) as an odd rational, cubic over cubic in x^2, for the nonlinear filters' inner loops.
  *
  *  Fitted by tools/dsp/fit_tanh.py to the smallest worst-case absolute error over [0, 7], with the
@@ -117,18 +130,10 @@ inline constexpr float kFastTanhClamp = 7.0f;
  */
 [[nodiscard]] inline float fastTanh(float x) noexcept
 {
-    // The fit's coefficients (tools/dsp/fit_tanh.py, clamp 7.0).
-    constexpr float kP1 = 0.12321694325920909f;
-    constexpr float kP2 = 0.0022926654027448558f;
-    constexpr float kP3 = 3.9937022007753586e-06f;
-    constexpr float kQ1 = 0.45654356557523468f;
-    constexpr float kQ2 = 0.021149834650238748f;
-    constexpr float kQ3 = 0.0001439357312289984f;
-
     const auto c = std::clamp(x, -kFastTanhClamp, kFastTanhClamp);
     const auto y = c * c;
-    const auto p = 1.0f + y * (kP1 + y * (kP2 + y * kP3));
-    const auto q = 1.0f + y * (kQ1 + y * (kQ2 + y * kQ3));
+    const auto p = 1.0f + y * (FastTanhFit::kP1 + y * (FastTanhFit::kP2 + y * FastTanhFit::kP3));
+    const auto q = 1.0f + y * (FastTanhFit::kQ1 + y * (FastTanhFit::kQ2 + y * FastTanhFit::kQ3));
     return c * p / q;
 }
 

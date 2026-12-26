@@ -15,6 +15,7 @@
 
 #include "core/dsp/Envelope.h"
 #include "core/dsp/LadderFilter.h"
+#include "core/dsp/LadderFilterLanes.h"
 #include "core/dsp/Oscillator.h"
 #include "core/dsp/OtaCascadeFilter.h"
 #include "core/dsp/Oversampler.h"
@@ -75,10 +76,11 @@ struct Result
     std::string group;
     std::string name;
     std::string note;
-    double medianNs = 0.0; ///< per sample processed
+    double medianNs = 0.0; ///< per sample processed, and per voice when voices > 1
     double minNs = 0.0;
     double maxNs = 0.0;
     double samplesPerHostSample = 1.0; ///< 2 for a block running at 2x oversampling, etc.
+    int voices = 1;                    ///< voices processed per call; times are per voice
 };
 
 /** Input signals, generated once so their cost is not measured. */
@@ -114,13 +116,16 @@ struct Signals
 volatile double gSink = 0.0;
 
 /** Runs @p process over @p total samples in 128-sample blocks, repeatedly, and records the time per
-    sample. @p process receives the block's offset into the signals and an output block. */
+    sample. @p process receives the block's offset into the signals and an output block. When one
+    call processes several voices at once (SIMD lanes), @p voices divides the time, so the figure
+    stays per voice and per sample and can be compared with the scalar rows. */
 Result measure(const Options& options,
                std::string group,
                std::string name,
                std::string note,
                double samplesPerHostSample,
-               const std::function<void(int offset, std::span<float> out)>& process)
+               const std::function<void(int offset, std::span<float> out)>& process,
+               int voices = 1)
 {
     const auto total = options.quick ? kQuickSamples : kSamplesPerRep;
     const auto reps = options.quick ? 1 : kReps;
@@ -151,7 +156,7 @@ Result measure(const Options& options,
         runOnce();
         const auto stop = std::chrono::steady_clock::now();
         const auto ns = std::chrono::duration<double, std::nano>(stop - start).count();
-        perSample.push_back(ns / static_cast<double>(total));
+        perSample.push_back(ns / (static_cast<double>(total) * static_cast<double>(voices)));
     }
 
     std::sort(perSample.begin(), perSample.end());
@@ -164,6 +169,7 @@ Result measure(const Options& options,
     result.minNs = perSample.front();
     result.maxNs = perSample.back();
     result.samplesPerHostSample = samplesPerHostSample;
+    result.voices = voices;
     return result;
 }
 
@@ -281,11 +287,12 @@ std::vector<Result> runAll(const Options& options)
                          const std::string& name,
                          const std::string& note,
                          double samplesPerHostSample,
-                         const std::function<void(int, std::span<float>)>& process)
+                         const std::function<void(int, std::span<float>)>& process,
+                         int voices = 1)
     {
         if (!wanted(group, name))
             return;
-        results.push_back(measure(options, group, name, note, samplesPerHostSample, process));
+        results.push_back(measure(options, group, name, note, samplesPerHostSample, process, voices));
         const auto& r = results.back();
         std::cerr << "  " << std::left << std::setw(14) << r.group << ' ' << std::setw(56) << r.name
                   << std::right << std::fixed << std::setprecision(2) << std::setw(9) << r.medianNs
@@ -368,6 +375,51 @@ std::vector<Result> runAll(const Options& options)
     {
         LadderFilter ladder;
         filterPair("transistor ladder", "4-pole, tanh per stage, 1 Newton step", ladder);
+    }
+    {
+        // Four voices per call, one per SIMD lane, each with its own settings; times are per voice.
+        LadderFilterLanes lanes;
+        lanes.prepare(kRate);
+        for (auto lane = 0; lane < LadderFilterLanes::kNumLanes; ++lane)
+        {
+            lanes.setCutoff(lane, 500.0f * static_cast<float>(lane + 1));
+            lanes.setResonance(lane, 0.5f);
+        }
+        const auto laneInput = [&](int offset, std::size_t i)
+        {
+            const auto x = at(sig.noise, offset, i);
+            return FloatLanes(x, -x, 0.5f * x, -0.5f * x);
+        };
+        add(
+            "filter",
+            "transistor ladder, 4 voices per SIMD batch, fixed cutoff",
+            "LadderFilterLanes; ns per voice",
+            1.0,
+            [&](int offset, std::span<float> out)
+            {
+                for (std::size_t i = 0; i < out.size(); ++i)
+                    out[i] = xsimd::reduce_add(lanes.processSample(laneInput(offset, i)));
+            },
+            LadderFilterLanes::kNumLanes);
+        lanes.reset();
+        add(
+            "filter",
+            "transistor ladder, 4 voices per SIMD batch, cutoff and resonance every sample",
+            "LadderFilterLanes; ns per voice",
+            1.0,
+            [&](int offset, std::span<float> out)
+            {
+                for (std::size_t i = 0; i < out.size(); ++i)
+                {
+                    for (auto lane = 0; lane < LadderFilterLanes::kNumLanes; ++lane)
+                    {
+                        lanes.setCutoff(lane, at(sig.cutoffs, offset, i) * static_cast<float>(lane + 1));
+                        lanes.setResonance(lane, at(sig.resonances, offset, i));
+                    }
+                    out[i] = xsimd::reduce_add(lanes.processSample(laneInput(offset, i)));
+                }
+            },
+            LadderFilterLanes::kNumLanes);
     }
     {
         StateVariableFilter svf;
@@ -619,8 +671,8 @@ bool writeJson(const std::string& path, const std::vector<Result>& results, cons
         file << "    { " << quoted("group") << ": " << quoted(r.group) << ", " << quoted("name") << ": "
              << quoted(r.name) << ", " << quoted("note") << ": " << quoted(r.note) << ", "
              << quoted("medianNsPerSample") << ": " << r.medianNs << ", " << quoted("minNsPerSample") << ": "
-             << r.minNs << ", " << quoted("maxNsPerSample") << ": " << r.maxNs << " }"
-             << (i + 1 < results.size() ? "," : "") << "\n";
+             << r.minNs << ", " << quoted("maxNsPerSample") << ": " << r.maxNs << ", " << quoted("voices")
+             << ": " << r.voices << " }" << (i + 1 < results.size() ? "," : "") << "\n";
     }
     file << "  ]\n}\n";
     return static_cast<bool>(file);

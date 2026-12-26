@@ -152,3 +152,33 @@ need 1.4 times it: closer, still not there. The rational tanh is still one divis
 chain of eight, so the remaining cost is mostly latency. Step 2 is four voices per SIMD batch
 (ADR-008), which runs four independent chains side by side.
 
+## RELIC-023, step 2: four voices per SIMD batch
+
+`LadderFilterLanes` (`source/core/dsp/LadderFilterLanes.h`) runs four transistor ladders in the lanes
+of one register, one voice per lane, each with its own cutoff, resonance, drive and state (ADR-008,
+xsimd, SSE2 on x86_64 and NEON on arm64). It is LadderFilter's algorithm, operation for operation.
+On this machine, in both the debug and the release build, every lane's output is **bit-identical**
+to a scalar `LadderFilter` fed the same signal: 24 comparisons, one second each, at 0, 1 and 2
+Newton iterations, fixed and modulated every sample, one lane self-oscillating at maximum drive. The
+test allows 1e-4, not zero, because a compiler may fuse multiply-adds differently in the scalar and
+vector code on targets with FMA.
+
+Linux container, Release, two runs agreeing within 1 %; times per voice and per sample:
+
+| Transistor ladder | Scalar | 4 per batch | Speed-up |
+|---|---|---|---|
+| fixed cutoff | 146 ns | **41 ns** | 3.6x |
+| cutoff and resonance set every sample | 146 ns | **49 ns** | 3.0x |
+
+Against the first measurement (259 ns), the ladder is now 6.3 times cheaper per voice.
+
+**What it means for the budget, on this machine.** Eight voices at 2x oversampling cost
+8 x 2 x 41 = 656 ns per host sample: **39 %** of the 8 % budget for the filters alone, leaving 61 %
+for the oscillators, envelopes, modulation and effects. As first written they needed 248 %. This is
+the filter in isolation, not an engine: whether a whole Dream80 voice fits is RELIC-022's question,
+answered only once the engine exists.
+
+**Not yet done.** The OTA cascade (176 ns) has the same shape and would gain the same way; it is
+not ported until an engine uses it, so the lane version cannot drift from a filter nobody runs yet
+(RELIC-024). The macOS runner's numbers for both steps arrive with the CI run of each commit.
+
