@@ -195,7 +195,7 @@ public:
         {
             const auto probe = evaluateCascade(u, taps);
             const auto scaled = resonance * probe.output;
-            const auto limited = std::tanh(feedbackDrive * scaled);
+            const auto limited = fastTanh(feedbackDrive * scaled);
 
             const auto f = u - input + limited * inverseFeedbackDrive;
 
@@ -213,7 +213,7 @@ public:
         for (auto stage = 0; stage < taps; ++stage)
         {
             const auto index = static_cast<std::size_t>(stage);
-            const auto saturated = std::tanh(drive * stageInput) * inverseDrive;
+            const auto saturated = fastTanh(drive * stageInput) * inverseDrive;
             const auto v = bigG * (saturated - state[index]);
             const auto y = v + state[index];
 
@@ -240,7 +240,7 @@ private:
 
     [[nodiscard]] float saturateFeedback(float z) const noexcept
     {
-        return std::tanh(feedbackDrive * z) * inverseFeedbackDrive;
+        return fastTanh(feedbackDrive * z) * inverseFeedbackDrive;
     }
 
     [[nodiscard]] CascadeProbe evaluateCascade(float u, int taps) const noexcept
@@ -250,7 +250,7 @@ private:
 
         for (auto stage = 0; stage < taps; ++stage)
         {
-            const auto t = std::tanh(drive * stageInput);
+            const auto t = fastTanh(drive * stageInput);
             derivative *= 1.0f - t * t;
 
             const auto s = state[static_cast<std::size_t>(stage)];

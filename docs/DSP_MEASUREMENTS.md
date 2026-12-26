@@ -118,6 +118,26 @@ oscillator reads is already in place and tested.
 
 ---
 
+## The tanh inside the nonlinear filters
+
+The ladder, the OTA cascade and the Sallen-Key's clipper evaluate tanh in their inner loops through
+`fastTanh` (`DspMath.h`), an odd rational fitted by `tools/dsp/fit_tanh.py`, not `std::tanh`. It was
+swapped in for speed (`docs/PERFORMANCE.md`, RELIC-023). Measured against `std::tanh` in double:
+
+| Property | Measured |
+|---|---|
+| Worst absolute error, all inputs | 1.30e-6 (−118 dB); the fit alone is 1.03e-6, float rounding adds the rest |
+| Worst relative error below 0.1 | 2.2e-7 |
+| Symmetry and bound | Exactly odd; always below 1 in magnitude |
+| Monotonicity | The fit is monotonic; in float, rounding steps back by up to 4.8e-7 here and there |
+| Its slope against the 1 − t² the Newton solves use | Within 1.8e-4 |
+
+Every figure in the three filter sections below was re-measured after the swap. The largest change
+anywhere is in the Sallen-Key's convergence, from −119.39 to −118.47 dB at two iterations, still
+converged; the self-oscillation pitch moved by at most 0.0002 cents and the levels and alias
+figures by at most 0.003 dB. The Newton iteration counts did not change. The ADAA saturators still
+use `std::tanh`, because their antiderivatives are of tanh itself.
+
 ## Transistor ladder (`LadderFilter.h`)
 
 Four one-pole TPT sections in series with global feedback, per-stage `tanh`, and the feedback loop
@@ -183,9 +203,9 @@ against a four-iteration reference. Worst case over all four:
 | Iterations | Worst error | Reading |
 |---|---|---|
 | 0 | −52.7 dB | Real error: the linear seed with one saturating pass |
-| 1 | **−138.6 dB** | Converged — float round-off |
-| 2 | −161.4 dB | Converged |
-| 3 | −140.3 dB | Converged |
+| 1 | **−139.2 dB** | Converged — float round-off |
+| 2 | −200 dB (the test's floor: identical to the reference) | Converged |
+| 3 | −139.8 dB | Converged |
 
 One, two and three are not monotonic, which is the proof that all three are converged and the
 differences are ULP jitter in the final Newton step rather than solver error. **The default is
@@ -455,8 +475,8 @@ self-oscillating and hot, and a hard feedback limit):
 
 | Iterations | Worst deviation |
 |---|---|
-| 0 | −68.7268 dB |
-| 1 | **−144.494 dB** |
+| 0 | −68.7303 dB |
+| 1 | **−140.973 dB** |
 | 2 | −600 dB (bit-identical) |
 | 3 | −600 dB (bit-identical) |
 
@@ -618,10 +638,10 @@ Worst deviation from four iterations:
 | Condition | 1 iteration | 2 | 3 |
 |---|---|---|---|
 | gentle (K 1.2) | −134.95 dB | −134.95 dB | −132.45 dB |
-| resonant (K 2.8) | −76.54 dB | −119.39 dB | −122.91 dB |
-| past threshold, hot (K 3.5, clip 8) | −71.00 dB | −120.41 dB | −122.91 dB |
-| hard knee (K 2.95, clip 16) | −52.82 dB | −121.57 dB | −120.41 dB |
-| **worst** | **−52.82 dB** | **−119.39 dB** | −120.41 dB |
+| resonant (K 2.8) | −76.55 dB | −118.47 dB | −118.47 dB |
+| past threshold, hot (K 3.5, clip 8) | −70.99 dB | −120.41 dB | −121.57 dB |
+| hard knee (K 2.95, clip 16) | −52.82 dB | −120.41 dB | −120.41 dB |
+| **worst** | **−52.82 dB** | **−118.47 dB** | −118.47 dB |
 
 This is where the Sallen-Key differs from the other two filters. One iteration is not converged
 here, and the default is two. The clipper sits in a positive-feedback path, so in `F'(u)` its

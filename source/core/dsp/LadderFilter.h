@@ -49,6 +49,8 @@ namespace relic::dsp
  *
  *  The saturation is `sat(z) = tanh(drive * z) / drive`, so `sat'(z) = 1 - tanh(drive * z)^2` and
  *  the derivative costs nothing extra: the forward pass already computed every `tanh`.
+ *  The tanh is `fastTanh` (DspMath.h), within 1.3e-6 of the real one; with eight of them in series
+ *  per Newton pass, `std::tanh`'s latency was most of this filter's cost (docs/PERFORMANCE.md).
  *
  *  Iterations are capped (audio-thread rule 5: no loop whose count depends on signal values without
  *  a hard bound), and the count is settable so the live and HQ paths can trade accuracy for cost.
@@ -190,7 +192,7 @@ public:
 
         for (auto stage = 0; stage < kNumStages; ++stage)
         {
-            const auto saturated = std::tanh(drive * stageInput) * inverseDrive;
+            const auto saturated = fastTanh(drive * stageInput) * inverseDrive;
             const auto v = bigG * (saturated - state[static_cast<std::size_t>(stage)]);
             const auto y = v + state[static_cast<std::size_t>(stage)];
 
@@ -217,7 +219,7 @@ private:
 
         for (auto stage = 0; stage < kNumStages; ++stage)
         {
-            const auto t = std::tanh(drive * stageInput);
+            const auto t = fastTanh(drive * stageInput);
             const auto saturated = t * inverseDrive;
 
             // sat'(z) = 1 - tanh(drive*z)^2, already available from the forward pass.
@@ -240,11 +242,11 @@ private:
     float drive = 1.0f;
     float inverseDrive = 1.0f;
     // One, not two, and measured rather than guessed. Across four conditions — including
-    // self-oscillation at maximum drive — one iteration lands within -138.6 dB of a four-iteration
+    // self-oscillation at maximum drive — one iteration lands within -139.2 dB of a four-iteration
     // reference, which is float round-off: the errors for one, two and three iterations are not
-    // even monotonic, so they are all converged and the differences are ULP jitter. Zero
-    // iterations is -52.7 dB, which is real error. One iteration costs two cascade evaluations per
-    // sample instead of three, so this is a third off the hot path for no audible change.
+    // even monotonic (re-measured with fastTanh in the loop), so they are all converged and the differences
+    // are ULP jitter. Zero iterations is -52.7 dB, which is real error. One iteration costs two cascade
+    // evaluations per sample instead of three, so this is a third off the hot path for no audible change.
     // LadderFilterTests re-measures it and fails if one iteration ever stops being converged.
     int solverIterations = 1;
 

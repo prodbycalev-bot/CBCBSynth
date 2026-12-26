@@ -205,7 +205,7 @@ public:
 
         for (auto iteration = 0; iteration < solverIterations; ++iteration)
         {
-            const auto t = std::tanh(clipDrive * u);
+            const auto t = fastTanh(clipDrive * u);
             const auto clipped = t * inverseClipDrive;
 
             const auto f = u * gSquaredPlusOne + g * (kSelfOscillationGain * u - bufferGain * clipped) - rhs;
@@ -242,9 +242,9 @@ private:
 
     // Two, where LadderFilter and OtaCascadeFilter both need only one. Re-measured rather than
     // assumed, and the difference is real: one iteration leaves a worst-case deviation of
-    // -52.8 dB, two reaches -119.4 dB and three adds only another 1 dB. The clipper sits in a
-    // positive-feedback path, so its derivative term subtracts from the damping in F'(u) and can
-    // nearly cancel it, which slows Newton exactly where the filter is most nonlinear.
+    // -52.8 dB, two reaches -118.5 dB and three adds nothing more (measured with fastTanh). The clipper sits
+    // in a positive-feedback path, so its derivative term subtracts from the damping in F'(u) and can nearly
+    // cancel it, which slows Newton exactly where the filter is most nonlinear.
     int solverIterations = 2;
 
     float bandpassState = 0.0f;

@@ -100,11 +100,55 @@ one-repetition smoke test that checks the tool still works, not its numbers.
 - Everything else is small: oscillators 2 to 5 ns, ADAA saturators 4 to 12 ns (first-order tanh ADAA is
   no dearer than plain `std::tanh`), the envelope 4 ns, the smoothers 2 to 8 ns.
 
-### Consequence
+### Consequence (as first measured)
 
-The ladders as written do not fit the budget at full polyphony on this machine. Whether an M1 is fast
+The ladders as first written did not fit the budget at full polyphony on this machine. Whether an M1 is fast
 enough to close a 2.5x gap is not known until it is measured, and it should not be counted on. Two changes are planned rather than guessed at, and each will be measured here:
 a cheaper `tanh` with a known error bound, and processing four voices at once across SIMD lanes
 (ADR-008), which hides exactly this kind of latency. Tracked as RELIC-023, to be done before Dream80
 is benchmarked in Phase 4.
+
+## CI runner, macOS arm64 (tier 2)
+
+First measured on run 51864987135, commit `7307504`, before the speed-up below. The runner reports
+itself as **Apple M1 (Virtual), 3 logical cores**, macOS arm64, Apple clang 17, Release: GitHub's
+macOS runners are virtual machines on M1 hardware. That is the closest proxy available, not a physical
+M1, so ADR-013 does not let it stand in for tier 3. Selected rows, median ns per sample:
+
+| Block | Linux container | macOS runner |
+|---|---|---|
+| transistor ladder, fixed / modulated | 258.6 / 262.8 | 134.7 / 140.3 |
+| OTA cascade 4-pole, fixed / modulated | 309.8 / 321.2 | 174.0 / 178.9 |
+| Sallen-Key, fixed / modulated | 78.7 / 81.8 | 65.6 / 63.7 |
+| state-variable, fixed / modulated | 10.3 / 18.4 | 10.8 / 13.3 |
+| `std::tanh` | 13.1 | 4.0 |
+| oscillators | 2.3 to 5.2 | 3.9 to 7.1 |
+| live oversampling 2x, source / effect | 11.5 / 13.6 | 21.5 / 38.5 |
+| HQ oversampling 2x, source / effect | 55.9 / 98.8 | 76.4 / 139.8 |
+
+The runner halves the ladders' cost but not enough: 8 voices with one transistor ladder each would
+still need about 1.3 times the engine budget on it. The oversamplers and the second-order ADAA cost
+more there than here. The full table is in the run's job summary and its `relic-bench-macOS`
+artefact; every later push adds a new one.
+
+## RELIC-023, step 1: a rational tanh
+
+The three nonlinear filters now evaluate tanh through `fastTanh` (`DspMath.h`): an odd rational,
+cubic over cubic in x², fitted by `tools/dsp/fit_tanh.py`, clamped at ±7, within 1.3e-6 of
+`std::tanh` and never reaching 1. What it did to their sound is in `docs/DSP_MEASUREMENTS.md`
+("The tanh inside the nonlinear filters"): nothing measurable, at most 0.003 dB on any level or alias
+figure and 0.0002 cents on any pitch.
+
+Linux container, same build, two runs agreeing within 1 % (median ns per sample):
+
+| Filter | Before | After | Speed-up |
+|---|---|---|---|
+| transistor ladder, fixed / modulated | 258.6 / 262.8 | 146.2 / 146.0 | 1.77x / 1.80x |
+| OTA cascade 4-pole, fixed / modulated | 309.8 / 321.2 | 175.9 / 175.9 | 1.76x / 1.83x |
+| Sallen-Key, fixed / modulated | 78.7 / 81.8 | 58.2 / 56.8 | 1.35x / 1.44x |
+
+At 2x one transistor ladder voice now takes 17.5 % of the engine budget here, so 8 voices would
+need 1.4 times it: closer, still not there. The rational tanh is still one division per stage in a
+chain of eight, so the remaining cost is mostly latency. Step 2 is four voices per SIMD batch
+(ADR-008), which runs four independent chains side by side.
 

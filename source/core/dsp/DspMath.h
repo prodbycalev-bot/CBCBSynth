@@ -96,6 +96,42 @@ inline constexpr float kSemitonesPerOctave = 12.0f;
     return std::clamp(normalised, kMinNormalised, kMaxNormalised);
 }
 
+/** Input beyond which fastTanh() returns its value at the clamp, 0.99999936. */
+inline constexpr float kFastTanhClamp = 7.0f;
+
+/** tanh(x) as an odd rational, cubic over cubic in x^2, for the nonlinear filters' inner loops.
+ *
+ *  Fitted by tools/dsp/fit_tanh.py to the smallest worst-case absolute error over [0, 7], with the
+ *  slope at zero held at exactly 1. The fit's worst error is 1.03e-6. Measured in float against
+ *  std::tanh in double (FastTanhTests): worst absolute error 1.30e-6 (-118 dB), relative error near
+ *  zero 2.2e-7, exactly odd, and always below 1 in magnitude, so a saturator built on it cannot
+ *  overshoot. The fit is monotonic; in float, rounding in the division makes it step back by up to
+ *  4.8e-7 here and there, which nothing that uses it can hear or is disturbed by.
+ *
+ *  Why not std::tanh: in a ladder, eight tanh calls per sample run in series, each waiting for the
+ *  last, so their latency is the filter's cost (docs/PERFORMANCE.md). This is six multiply-adds and
+ *  one division with no branches, and it vectorises.
+ *
+ *  Not for the ADAA saturators: their antiderivatives are of tanh itself, and a different curve
+ *  would break the identity they rely on.
+ */
+[[nodiscard]] inline float fastTanh(float x) noexcept
+{
+    // The fit's coefficients (tools/dsp/fit_tanh.py, clamp 7.0).
+    constexpr float kP1 = 0.12321694325920909f;
+    constexpr float kP2 = 0.0022926654027448558f;
+    constexpr float kP3 = 3.9937022007753586e-06f;
+    constexpr float kQ1 = 0.45654356557523468f;
+    constexpr float kQ2 = 0.021149834650238748f;
+    constexpr float kQ3 = 0.0001439357312289984f;
+
+    const auto c = std::clamp(x, -kFastTanhClamp, kFastTanhClamp);
+    const auto y = c * c;
+    const auto p = 1.0f + y * (kP1 + y * (kP2 + y * kP3));
+    const auto q = 1.0f + y * (kQ1 + y * (kQ2 + y * kQ3));
+    return c * p / q;
+}
+
 /** Prewarped tangent for a TPT/ZDF one-pole: g = tan(pi * fc / fs).
 
     This is the `g` coefficient in Zavalishin's topology-preserving transform designs, and it is
