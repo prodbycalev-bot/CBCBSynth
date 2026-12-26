@@ -180,5 +180,37 @@ answered only once the engine exists.
 
 **Not yet done.** The OTA cascade (176 ns) has the same shape and would gain the same way; it is
 not ported until an engine uses it, so the lane version cannot drift from a filter nobody runs yet
-(RELIC-024). The macOS runner's numbers for both steps arrive with the CI run of each commit.
+(RELIC-024).
+
+## Both steps on the macOS runner (tier 2)
+
+Run 51918019584, commit `243efda`, Apple M1 (Virtual), 3 logical cores, Apple clang 17, Release. The
+run for `af03eb2` alone was cancelled when `243efda` was pushed, so there is no runner figure for
+step 1 by itself. This run's spread between fastest and slowest repetitions was wider than the
+previous one's, so the fastest column is given too. Per voice and per sample:
+
+| Transistor ladder | Before (`7307504`), median / fastest | After (`243efda`), median / fastest |
+|---|---|---|
+| scalar, `std::tanh` then `fastTanh`, fixed cutoff | 134.7 / 134.4 | **171.4 / 154.6** |
+| 4 voices per SIMD batch, fixed cutoff | — | **53.5 / 46.1** |
+| 4 voices per SIMD batch, modulated every sample | — | **48.4 / 45.0** |
+| OTA cascade, scalar, fixed cutoff | 174.0 / 165.5 | 193.4 / 184.8 |
+| Sallen-Key, scalar, fixed cutoff | 65.6 / 62.1 | 68.4 / 63.0 |
+
+**On Apple silicon, step 1 made the scalar filters slower, not faster.** The platform's own
+`std::tanh` measures 4.3 ns there, a third of the 13 ns it costs on this Linux machine, and in a
+chain of eight the rational tanh's division costs more than it saves: the scalar ladder went from
+134.7 to 171.4 ns (fastest 134.4 to 154.6), the OTA cascade by 11 % and the Sallen-Key by 4 %. The speed-up
+measured here on Linux does not carry over.
+
+**Step 2 is what pays on both.** Four voices per batch cost 46 to 53 ns per voice on the runner, 2.5
+to 2.9 times less than the original scalar ladder. Eight voices at 2x take 8 x 2 x 53.5 = 856 ns per
+host sample, **51 %** of the budget for the filters (44 % at the fastest repetition), against 129 %
+as first written. Tier 2 is still a virtual machine; ADR-013 keeps this from standing in for a
+physical M1.
+
+**What follows from it.** Engines will run their ladders four voices at a time, so the lane path is
+the one that matters, and there it wins on both platforms. The scalar filters are what is left for
+code that cannot batch voices; whether they should use `std::tanh` on Apple platforms is logged as
+RELIC-025 rather than decided from one noisy run on a virtual machine.
 
