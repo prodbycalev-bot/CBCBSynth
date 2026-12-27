@@ -71,13 +71,9 @@ void VoiceModSources::start(float note, float velocity, float unisonPosition, fl
     set(ModSource::NoteRandom, std::clamp(random, 0.0f, 1.0f));
 }
 
-void VoiceModSources::setExpression(float bendSemitones,
-                                    float bendRangeSemitones,
-                                    float pressure,
-                                    float slide) noexcept
+void VoiceModSources::setExpression(float bend, float pressure, float slide) noexcept
 {
-    const auto range = bendRangeSemitones > 0.0f ? bendRangeSemitones : 1.0f;
-    set(ModSource::NoteBend, std::clamp(bendSemitones / range, -1.0f, 1.0f));
+    set(ModSource::NoteBend, std::clamp(bend, -1.0f, 1.0f));
     set(ModSource::Pressure, std::clamp(pressure, 0.0f, 1.0f));
     set(ModSource::Slide, std::clamp(slide, 0.0f, 1.0f));
 }

@@ -86,6 +86,28 @@ pitch; glissando. None needs a change to the engine interface.
   of four play, so a reused voice starts from a decayed ring rather than one frozen when its last
   note ended, as an always-running analogue filter would.
 
+## Modulation (ADR-026)
+
+Dream80 feeds the matrix three sources of its own and applies its offsets per voice, every 8
+samples at the engine's rate (`kControlInterval`):
+
+- **Env 1** is the amp envelope's output, **Env 2** the filter envelope's, both 0..1.
+- **LFO 1** is the voice's LFO, −1..1: the per-voice LFO when retrigger is on, otherwise the shared
+  one, so in free-running mode every voice sees the same value.
+- The shared sources (velocity, key track, per-note pressure, slide and bend, note random, unison
+  position, macros, mod wheel, pitch bend, channel pressure) come from the voice and the matrix.
+
+All 28 of its continuous controls are destinations: oscillator levels and fine tune, pulse width,
+noise, high-pass, cutoff, resonance, drive, key track, filter envelope amount, pressure to cutoff,
+all eight envelope times and levels, velocity to amp, LFO rate, amount, phase and wheel vibrato. A
+test routes a constant into each in turn, up and down, and checks the note changes.
+
+Some act at the note, not continuously, because the original's controls do: **LFO phase** is read
+once, when a voice starts with retrigger on. **Envelope times** act continuously, but moving one
+makes the voice recompute its envelope at every tick, which costs more than other destinations (see
+PERFORMANCE.md, "With the mod matrix"). Switches and choices (oscillator on, range, wave, filter
+type, LFO wave, sync, retrigger) are not destinations.
+
 ## Listening checklist
 
 To be done by ear on real hardware. None of this can be checked by the test suite.

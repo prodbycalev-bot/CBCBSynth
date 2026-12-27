@@ -114,6 +114,7 @@ void VoiceAllocator::startSlot(
         const auto position = 2.0f * static_cast<float>(index) / static_cast<float>(count - 1) - 1.0f;
         start.detuneCents = 0.5f * current.unisonDetuneCents * position;
         start.pan = kUnisonPanSpread * position;
+        start.unisonPosition = position;
     }
 
     target->startVoice(slot, start);

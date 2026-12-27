@@ -21,9 +21,9 @@
 using Catch::Approx;
 using relic::AllocatorSettings;
 using relic::Dream80Engine;
-using relic::EngineBlockContext;
 using relic::EngineFactory;
 using relic::EnginePrepare;
+using relic::ModulationContext;
 using relic::NoteOffEvent;
 using relic::NoteOnEvent;
 using relic::ParameterRegistry;
@@ -119,7 +119,7 @@ struct Rig
     ParameterRegistry registry;
     std::unique_ptr<Dream80Engine> engine;
     VoiceAllocator allocator;
-    EngineBlockContext context{};
+    ModulationContext context{};
 };
 
 /** A plain sine through an open filter, so the spectrum peak is the oscillator's pitch. */

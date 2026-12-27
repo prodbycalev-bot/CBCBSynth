@@ -45,7 +45,16 @@ struct ModSlotRouting
 
     [[nodiscard]] bool isRouted() const noexcept { return source != ModSource::None && !destination.empty(); }
 
-    bool operator==(const ModSlotRouting&) const = default;
+    /** Exact equality: a routing loaded from its own saved state compares equal to the original. */
+    [[nodiscard]] bool operator==(const ModSlotRouting& other) const noexcept
+    {
+        // Floats compared as "neither is less": exact, without -Wfloat-equal, and 0 equals -0.
+        const auto same = [](float a, float b) { return !(a < b) && !(b < a); };
+
+        return source == other.source && via == other.via && destination == other.destination &&
+               curve == other.curve && steps == other.steps && polarity == other.polarity &&
+               same(lagMs, other.lagMs) && same(clampMin, other.clampMin) && same(clampMax, other.clampMax);
+    }
 };
 
 /** The whole matrix's routing. A value type, copied freely on the message thread. */

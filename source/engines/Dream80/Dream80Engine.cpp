@@ -71,6 +71,7 @@ const EngineDescriptor kDescriptor{
     .stateVersion = 1,
     .params = {},
     .defaultOversamplingLog2 = 1,
+    .controlInterval = Dream80Engine::kControlInterval,
 };
 
 [[nodiscard]] float midiToHz(float note) noexcept
@@ -156,8 +157,9 @@ void Dream80Engine::prepare(const EnginePrepare& spec, ParameterRegistry& regist
 
     for (int p = 0; p < dream80::kNumParams; ++p)
     {
-        const auto registryIndex = registry.indexOf(dream80::params()[static_cast<std::size_t>(p)].id);
-        slots[static_cast<std::size_t>(p)] = registryIndex >= 0 ? frame.slotFor(registryIndex) : -1;
+        const auto index = registry.indexOf(dream80::params()[static_cast<std::size_t>(p)].id);
+        registryIndex[static_cast<std::size_t>(p)] = index;
+        slots[static_cast<std::size_t>(p)] = index >= 0 ? frame.slotFor(index) : -1;
     }
 
     const auto slotOf = [&](std::string_view id)
@@ -172,6 +174,7 @@ void Dream80Engine::prepare(const EnginePrepare& spec, ParameterRegistry& regist
 
     age.prepare(maxVoices, unitSeed);
     drift.prepare(sampleRate, maxVoices, unitSeed);
+    noteRandom = Rng{ dsp::unitStreamSeed("dream80.noteRandom", unitSeed, 0, 0) };
 
     reset();
 }
@@ -195,6 +198,7 @@ void Dream80Engine::reset() noexcept
         voice.killGain = 1.0f;
         voice.killing = false;
         voice.filterEnvValue = 0.0f;
+        voice.ampEnvValue = 0.0f;
     }
 
     drift.reset();
@@ -214,16 +218,49 @@ float Dream80Engine::param(Param p) const noexcept
     return frame.base(slot);
 }
 
+bool Dream80Engine::modulated(Param p) const noexcept
+{
+    return paramModulated[static_cast<std::size_t>(dream80::index(p))];
+}
+
+float Dream80Engine::voiceParam(int v, Param p, float plain) const noexcept
+{
+    if (!modulated(p))
+        return plain;
+
+    const auto i = static_cast<std::size_t>(dream80::index(p));
+    return applyModulation(dream80::params()[i], plain, matrix->offset(v, registryIndex[i]));
+}
+
+float Dream80Engine::lfoIncrementFor(float rateHz) const noexcept
+{
+    // Quantised to a power-of-two number of beats when synced.
+    if (paramOn(Param::LfoSync) && context.bpm > 0.0)
+    {
+        const auto beatsPerSecond = static_cast<float>(context.bpm / 60.0);
+        const auto beats = std::clamp(
+            std::exp2(std::round(std::log2(beatsPerSecond / rateHz))), kMinSyncBeats, kMaxSyncBeats);
+        rateHz = beatsPerSecond / beats;
+    }
+
+    return rateHz * static_cast<float>(kControlInterval / sampleRate);
+}
+
 int Dream80Engine::paramChoice(Param p) const noexcept
 {
     return static_cast<int>(std::lround(param(p)));
 }
 
 void Dream80Engine::beginBlock(const ParameterRegistry& registry,
-                               const EngineBlockContext& blockContext) noexcept
+                               const ModulationContext& blockContext) noexcept
 {
     context = blockContext;
+    matrix = blockContext.matrix;
     frame.snapshotTargets(registry);
+
+    // The plan changes only between blocks, so this holds for the whole block.
+    for (std::size_t p = 0; p < paramModulated.size(); ++p)
+        paramModulated[p] = matrix != nullptr && matrix->isModulated(registryIndex[p]);
 
     // Age and unit.
     if (unitSlot >= 0)
@@ -248,18 +285,7 @@ void Dream80Engine::beginBlock(const ParameterRegistry& registry,
     glideCoefficient =
         glideSeconds <= 0.0f ? 1.0f : 1.0f - std::exp(-tickSeconds * kGlideTimeConstants / glideSeconds);
 
-    // LFO rate, quantised to a power-of-two number of beats when synced.
-    auto rateHz = param(Param::LfoRate);
-
-    if (paramOn(Param::LfoSync) && context.bpm > 0.0)
-    {
-        const auto beatsPerSecond = static_cast<float>(context.bpm / 60.0);
-        const auto beats = std::clamp(
-            std::exp2(std::round(std::log2(beatsPerSecond / rateHz))), kMinSyncBeats, kMaxSyncBeats);
-        rateHz = beatsPerSecond / beats;
-    }
-
-    lfoIncrement = rateHz * tickSeconds;
+    lfoIncrement = lfoIncrementFor(param(Param::LfoRate));
 
     lfoAmountOctaves = param(Param::LfoAmount) * 0.01f * kLfoAmountOctaves;
     envAmountOctaves = param(Param::FilterEnvAmount) * 0.01f * kEnvAmountOctaves;
@@ -286,6 +312,18 @@ void Dream80Engine::beginBlock(const ParameterRegistry& registry,
         }
     }
 
+    envelopesModulated = false;
+
+    for (const auto p : { Param::AmpAttack,
+                          Param::AmpDecay,
+                          Param::AmpSustain,
+                          Param::AmpRelease,
+                          Param::FilterAttack,
+                          Param::FilterDecay,
+                          Param::FilterSustain,
+                          Param::FilterRelease })
+        envelopesModulated = envelopesModulated || modulated(p);
+
     for (int v = 0; v < maxVoices; ++v)
         configureVoiceEnvelopes(v, voices[static_cast<std::size_t>(v)]);
 }
@@ -296,18 +334,20 @@ void Dream80Engine::configureVoiceEnvelopes(int v, Voice& voice) noexcept
     // for every stage, as one timing resistor network would be.
     const auto timeRatio = age.envelopeTimeRatio(v);
 
+    const auto value = [&](Param p) { return voiceParam(v, p, param(p)); };
+
     EnvelopeParams amp;
-    amp.attack = param(Param::AmpAttack) * timeRatio;
-    amp.decay = param(Param::AmpDecay) * timeRatio;
-    amp.sustain = param(Param::AmpSustain) * 0.01f;
-    amp.release = param(Param::AmpRelease) * timeRatio;
+    amp.attack = value(Param::AmpAttack) * timeRatio;
+    amp.decay = value(Param::AmpDecay) * timeRatio;
+    amp.sustain = value(Param::AmpSustain) * 0.01f;
+    amp.release = value(Param::AmpRelease) * timeRatio;
     voice.ampEnv.setParams(amp);
 
     EnvelopeParams filter;
-    filter.attack = param(Param::FilterAttack) * timeRatio;
-    filter.decay = param(Param::FilterDecay) * timeRatio;
-    filter.sustain = param(Param::FilterSustain) * 0.01f;
-    filter.release = param(Param::FilterRelease) * timeRatio;
+    filter.attack = value(Param::FilterAttack) * timeRatio;
+    filter.decay = value(Param::FilterDecay) * timeRatio;
+    filter.sustain = value(Param::FilterSustain) * 0.01f;
+    filter.release = value(Param::FilterRelease) * timeRatio;
     voice.filterEnv.setParams(filter);
 }
 
@@ -359,7 +399,21 @@ Dream80Engine::Tick Dream80Engine::advanceControl() noexcept
     t.resonance = advance(Param::Resonance) * 0.01f;
     t.drive = kMinDriveFactor * std::exp2(advance(Param::Drive) * 0.01f * kDriveOctaves);
 
-    globalLfoPhase = wrap01(globalLfoPhase + lfoIncrement);
+    if (matrix != nullptr)
+        matrix->tick();
+
+    // The free-running LFO is shared, so a slot on its rate moves it by the global share of the
+    // modulation, or by the most recent voice's for a per-voice source (ARCHITECTURE.md §5.2).
+    auto increment = lfoIncrement;
+
+    if (modulated(Param::LfoRate))
+    {
+        const auto i = static_cast<std::size_t>(dream80::index(Param::LfoRate));
+        increment = lfoIncrementFor(applyModulation(
+            dream80::params()[i], param(Param::LfoRate), matrix->globalOffset(registryIndex[i])));
+    }
+
+    globalLfoPhase = wrap01(globalLfoPhase + increment);
     t.globalLfo = lfoValue(globalLfoPhase);
     return t;
 }
@@ -372,33 +426,71 @@ void Dream80Engine::updateVoiceControl(int v, Voice& voice, const Tick& tick) no
 
     if (paramOn(Param::LfoRetrigger))
     {
-        voice.lfoPhase = wrap01(voice.lfoPhase + lfoIncrement);
+        // A voice's own LFO takes its rate from this voice's modulation, as it stood last tick.
+        const auto increment = modulated(Param::LfoRate)
+                                   ? lfoIncrementFor(voiceParam(v, Param::LfoRate, param(Param::LfoRate)))
+                                   : lfoIncrement;
+        voice.lfoPhase = wrap01(voice.lfoPhase + increment);
         lfo = lfoValue(voice.lfoPhase);
     }
 
-    const auto basePitch = voice.pitch + voice.bend + wheelVibrato * context.modWheel * lfo;
+    // The engine's own sources, then this voice's slots (ADR-026). Everything below reads the
+    // offsets they produce, so a slot acts within the tick it is evaluated in.
+    if (matrix != nullptr)
+    {
+        voice.mod.set(ModSource::Env1, voice.ampEnvValue);
+        voice.mod.set(ModSource::Env2, voice.filterEnvValue);
+        voice.mod.set(ModSource::Lfo1, lfo);
+        matrix->evaluateVoice(v, voice.mod.all());
+    }
+
+    // A per-voice value only where a slot moves it; otherwise the shared value, bit for bit.
+    const auto perVoice = [&](Param p, float shared, float scale)
+    { return modulated(p) ? voiceParam(v, p, param(p)) * scale : shared; };
+
+    const auto wheel = perVoice(Param::WheelVibrato, wheelVibrato, 1.0f);
+    const auto basePitch = voice.pitch + voice.bend + wheel * context.modWheel * lfo;
+    const auto pulseWidth = perVoice(Param::PulseWidth, tick.pulseWidth, 0.01f);
 
     for (int o = 0; o < dream80::kNumOscillators; ++o)
     {
         const auto i = static_cast<std::size_t>(o);
+        voice.oscLevel[i] = perVoice(dream80::oscParam(o, Param::Osc1Level), tick.oscLevel[i], 0.01f);
 
         if (!oscOn[i])
             continue;
 
-        const auto cents = tick.oscFineCents[i] + drift.pitchOffsetCents(age, v, o);
+        const auto fine = perVoice(dream80::oscParam(o, Param::Osc1Fine), tick.oscFineCents[i], 1.0f);
+        const auto cents = fine + drift.pitchOffsetCents(age, v, o);
         auto& osc = voice.oscillators[i];
         osc.setFrequency(midiToHz(basePitch + 12.0f * static_cast<float>(oscOctave[i]) + 0.01f * cents));
         osc.setShape(oscShape[i]);
-        osc.setPulseWidth(tick.pulseWidth);
+        osc.setPulseWidth(pulseWidth);
     }
 
+    voice.noiseLevel = perVoice(Param::NoiseLevel, tick.noiseLevel, 0.01f);
+    voice.highPassHz = perVoice(Param::HighPass, tick.highPassHz, 1.0f);
+    voice.velocityAmount = perVoice(Param::VelocityToAmp, velocityAmount, 0.01f);
+    voice.drive = modulated(Param::Drive)
+                      ? kMinDriveFactor * std::exp2(voiceParam(v, Param::Drive, param(Param::Drive)) * 0.01f *
+                                                    kDriveOctaves)
+                      : tick.drive;
+
+    if (envelopesModulated)
+        configureVoiceEnvelopes(v, voice);
+
     const auto pressure = std::max(voice.pressure, context.channelPressure);
-    const auto octaves = envAmountOctaves * voice.filterEnvValue + keyTrack * (voice.note - 60.0f) / 12.0f +
-                         lfoAmountOctaves * lfo + pressureOctaves * pressure;
+    const auto octaves =
+        perVoice(Param::FilterEnvAmount, envAmountOctaves, 0.01f * kEnvAmountOctaves) * voice.filterEnvValue +
+        perVoice(Param::KeyTrack, keyTrack, 0.01f) * (voice.note - 60.0f) / 12.0f +
+        perVoice(Param::LfoAmount, lfoAmountOctaves, 0.01f * kLfoAmountOctaves) * lfo +
+        perVoice(Param::PressureToCutoff, pressureOctaves, 0.01f * kPressureOctaves) * pressure;
     const auto maxCutoff = kMaxCutoffFraction * static_cast<float>(sampleRate);
+    const auto cutoffHz = perVoice(Param::Cutoff, tick.cutoffHz, 1.0f);
     const auto cutoff =
-        std::clamp(tick.cutoffHz * age.filterCutoffRatio(v) * std::exp2(octaves), kMinCutoffHz, maxCutoff);
-    const auto resonance = std::clamp(tick.resonance * age.filterResonanceRatio(v), 0.0f, 1.0f);
+        std::clamp(cutoffHz * age.filterCutoffRatio(v) * std::exp2(octaves), kMinCutoffHz, maxCutoff);
+    const auto resonance = std::clamp(
+        perVoice(Param::Resonance, tick.resonance, 0.01f) * age.filterResonanceRatio(v), 0.0f, 1.0f);
 
     switch (filterModel)
     {
@@ -408,13 +500,13 @@ void Dream80Engine::updateVoiceControl(int v, Voice& voice, const Tick& tick) no
         const auto lane = v % dsp::LadderFilterLanes::kNumLanes;
         group.setCutoff(lane, cutoff);
         group.setResonance(lane, resonance);
-        group.setDrive(lane, tick.drive);
+        group.setDrive(lane, voice.drive);
         break;
     }
     case dream80::FilterModel::Snarl12:
         voice.snarl.setCutoff(cutoff);
         voice.snarl.setResonance(resonance);
-        voice.snarl.setClipDrive(tick.drive);
+        voice.snarl.setClipDrive(voice.drive);
         break;
     case dream80::FilterModel::Morph12:
         voice.morph.setCutoff(cutoff);
@@ -423,30 +515,30 @@ void Dream80Engine::updateVoiceControl(int v, Voice& voice, const Tick& tick) no
     case dream80::FilterModel::Ota24:
         voice.ota.setCutoff(cutoff);
         voice.ota.setResonance(resonance);
-        voice.ota.setDrive(tick.drive);
+        voice.ota.setDrive(voice.drive);
         break;
     }
 
-    if (tick.highPassHz > kHighPassBypassHz)
-        voice.highPass.setCutoff(std::min(tick.highPassHz, maxCutoff));
+    if (voice.highPassHz > kHighPassBypassHz)
+        voice.highPass.setCutoff(std::min(voice.highPassHz, maxCutoff));
 }
 
 // ---------------------------------------------------------------------------------------- render
 
-float Dream80Engine::voiceSource(Voice& voice, const Tick& tick) noexcept
+float Dream80Engine::voiceSource(Voice& voice) noexcept
 {
     float mix = 0.0f;
 
     for (std::size_t o = 0; o < voice.oscillators.size(); ++o)
     {
         if (oscOn[o])
-            mix += tick.oscLevel[o] * voice.oscillators[o].nextSample();
+            mix += voice.oscLevel[o] * voice.oscillators[o].nextSample();
     }
 
-    if (tick.noiseLevel > 0.0f)
-        mix += tick.noiseLevel * voice.noise.nextBipolar();
+    if (voice.noiseLevel > 0.0f)
+        mix += voice.noiseLevel * voice.noise.nextBipolar();
 
-    if (tick.highPassHz > kHighPassBypassHz)
+    if (voice.highPassHz > kHighPassBypassHz)
         mix = voice.highPass.processSample(mix).highpass;
 
     return mix;
@@ -455,6 +547,7 @@ float Dream80Engine::voiceSource(Voice& voice, const Tick& tick) noexcept
 float Dream80Engine::voiceOutput(Voice& voice, float filtered) const noexcept
 {
     const auto amp = voice.ampEnv.nextSample();
+    voice.ampEnvValue = amp;
     voice.filterEnvValue = voice.filterEnv.nextSample();
 
     // The fast fade of a kill, or its reversal when a killed voice is restarted.
@@ -463,13 +556,13 @@ float Dream80Engine::voiceOutput(Voice& voice, float filtered) const noexcept
     else if (voice.killGain < 1.0f)
         voice.killGain = std::min(1.0f, voice.killGain + killStep);
 
-    const auto velocityGain = 1.0f - velocityAmount * (1.0f - voice.velocity);
+    const auto velocityGain = 1.0f - voice.velocityAmount * (1.0f - voice.velocity);
     return filtered * amp * velocityGain * voice.killGain * filterTrim;
 }
 
-float Dream80Engine::renderVoiceSample(Voice& voice, const Tick& tick) noexcept
+float Dream80Engine::renderVoiceSample(Voice& voice) noexcept
 {
-    const auto mix = voiceSource(voice, tick);
+    const auto mix = voiceSource(voice);
     float y = 0.0f;
 
     switch (filterModel)
@@ -477,7 +570,7 @@ float Dream80Engine::renderVoiceSample(Voice& voice, const Tick& tick) noexcept
     case dream80::FilterModel::Ladder24: break; // rendered by renderLadderGroups()
     case dream80::FilterModel::Snarl12: y = voice.snarl.processSample(mix); break;
     case dream80::FilterModel::Morph12: y = voice.morph.processSample(mix).lowpass; break;
-    case dream80::FilterModel::Ota24: y = voice.ota.processSample(mix) * std::max(1.0f, tick.drive); break;
+    case dream80::FilterModel::Ota24: y = voice.ota.processSample(mix) * std::max(1.0f, voice.drive); break;
     }
 
     return voiceOutput(voice, y);
@@ -509,13 +602,13 @@ void Dream80Engine::renderLadderGroups(std::span<float> left, std::span<float> r
     // (the state is from a finished release) and is the one place the grouping can differ.
     constexpr auto kLanes = dsp::LadderFilterLanes::kNumLanes;
     const auto length = static_cast<int>(left.size());
-    const auto makeUp = std::max(1.0f, currentTick.drive);
 
     for (int g = 0; g * kLanes < maxVoices; ++g)
     {
         std::array<Voice*, kLanes> members{};
         std::array<float, kLanes> gainLeft{};
         std::array<float, kLanes> gainRight{};
+        std::array<float, kLanes> makeUp{};
         bool anySounding = false;
 
         for (int lane = 0; lane < kLanes; ++lane)
@@ -534,6 +627,7 @@ void Dream80Engine::renderLadderGroups(std::span<float> left, std::span<float> r
             members[static_cast<std::size_t>(lane)] = &voice;
             gainLeft[static_cast<std::size_t>(lane)] = gain * voice.panLeft;
             gainRight[static_cast<std::size_t>(lane)] = gain * voice.panRight;
+            makeUp[static_cast<std::size_t>(lane)] = std::max(1.0f, voice.drive);
             anySounding = true;
         }
 
@@ -549,7 +643,7 @@ void Dream80Engine::renderLadderGroups(std::span<float> left, std::span<float> r
             for (std::size_t lane = 0; lane < kLanes; ++lane)
             {
                 if (members[lane] != nullptr)
-                    in[lane] = voiceSource(*members[lane], currentTick);
+                    in[lane] = voiceSource(*members[lane]);
             }
 
             alignas(16) std::array<float, kLanes> out{};
@@ -562,7 +656,7 @@ void Dream80Engine::renderLadderGroups(std::span<float> left, std::span<float> r
                 if (members[lane] == nullptr)
                     continue;
 
-                const auto y = voiceOutput(*members[lane], out[lane] * makeUp);
+                const auto y = voiceOutput(*members[lane], out[lane] * makeUp[lane]);
                 left[at] += y * gainLeft[lane];
                 right[at] += y * gainRight[lane];
             }
@@ -625,7 +719,7 @@ void Dream80Engine::render(std::span<float> left, std::span<float> right) noexce
 
                 for (int i = 0; i < length; ++i)
                 {
-                    const auto y = renderVoiceSample(voice, currentTick);
+                    const auto y = renderVoiceSample(voice);
                     const auto at = static_cast<std::size_t>(position) + static_cast<std::size_t>(i);
                     left[at] += y * gainLeft;
                     right[at] += y * gainRight;
@@ -666,6 +760,14 @@ void Dream80Engine::startVoice(int slot, const VoiceStart& start) noexcept
     voice.bend = start.expression.bendSemitones;
     voice.pressure = start.expression.pressure;
 
+    // Note-time sources. The random draw happens for every note, routed or not, so what a seeded
+    // render plays never depends on the routing.
+    voice.mod.start(voice.note, start.velocity, start.unisonPosition, noteRandom.nextUnipolar());
+    voice.mod.setExpression(start.expression.bend, start.expression.pressure, start.expression.slide);
+
+    if (matrix != nullptr)
+        matrix->noteStarted(slot);
+
     // Constant-power pan.
     const auto angle = (std::clamp(start.pan, -1.0f, 1.0f) + 1.0f) * 0.25f * std::numbers::pi_v<float>;
     voice.panLeft = std::cos(angle);
@@ -684,7 +786,14 @@ void Dream80Engine::startVoice(int slot, const VoiceStart& start) noexcept
         voice.filterEnv.gateOn();
 
         if (paramOn(Param::LfoRetrigger))
-            voice.lfoPhase = wrap01(param(Param::LfoPhase) / 360.0f);
+        {
+            // The start phase is read once, at the note: evaluate this voice's slots first, so a
+            // note-time source (velocity, key, random) moves it for this note, not the slot's last.
+            if (modulated(Param::LfoPhase))
+                matrix->evaluateVoice(slot, voice.mod.all());
+
+            voice.lfoPhase = wrap01(voiceParam(slot, Param::LfoPhase, param(Param::LfoPhase)) / 360.0f);
+        }
     }
 
     voice.gate = true;
@@ -721,6 +830,7 @@ void Dream80Engine::setVoiceExpression(int slot, const NoteExpression& expressio
     auto& voice = voices[static_cast<std::size_t>(slot)];
     voice.bend = expression.bendSemitones;
     voice.pressure = expression.pressure;
+    voice.mod.setExpression(expression.bend, expression.pressure, expression.slide);
 }
 
 bool Dream80Engine::isVoiceSounding(int slot) const noexcept

@@ -303,7 +303,8 @@ NoteExpression MidiRouter::expressionFor(int channel, int note) const noexcept
     const auto& k = key(channel, note);
 
     NoteExpression expression;
-    expression.bendSemitones = normaliseBend(state.bendRaw) * bendRangeFor(channel);
+    expression.bend = normaliseBend(state.bendRaw);
+    expression.bendSemitones = expression.bend * bendRangeFor(channel);
 
     const auto index = static_cast<std::size_t>(channel);
 

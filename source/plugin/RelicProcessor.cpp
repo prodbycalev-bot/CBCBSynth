@@ -31,9 +31,58 @@ RelicProcessor::RelicProcessor()
                                .withInput("Sidechain", juce::AudioChannelSet::stereo(), false))
 {
     buildParameters();
+    publishModPlan();
 }
 
-RelicProcessor::~RelicProcessor() = default;
+RelicProcessor::~RelicProcessor()
+{
+    // A plan published but never picked up is ours to free, as is anything still retired. The
+    // audio thread has stopped.
+    const std::unique_ptr<ModPlan> unclaimed{ pendingPlan.exchange(nullptr, std::memory_order_acq_rel) };
+    releasePool.drain();
+}
+
+void RelicProcessor::setModRouting(const ModRouting& newRouting)
+{
+    routing = newRouting;
+    publishModPlan();
+}
+
+void RelicProcessor::publishModPlan()
+{
+    // Plans the audio thread retired since the last publish are freed here, so the pool has room
+    // for the retirement this publish will cause.
+    releasePool.drain();
+
+    auto plan = compileModPlan(routing, registry);
+    statusPlan = std::make_unique<ModPlan>(*plan);
+
+    // If the audio thread has not taken the previous plan yet, it never will: free it here.
+    const std::unique_ptr<ModPlan> superseded{ pendingPlan.exchange(plan.release(),
+                                                                    std::memory_order_acq_rel) };
+}
+
+void RelicProcessor::adoptModPlan() noexcept
+{
+    // Only with room to retire the plan being replaced: retire() must not fail after the swap,
+    // because the old plan could then be neither kept nor freed here. Without room the new plan
+    // stays pending until the message thread drains the pool. Only this thread pushes, so the
+    // count can only fall between this check and the push.
+    if (livePlan != nullptr && releasePool.pending() + 1 >= releasePool.capacity())
+        return;
+
+    std::unique_ptr<ModPlan> next{ pendingPlan.exchange(nullptr, std::memory_order_acq_rel) };
+
+    if (next == nullptr)
+        return;
+
+    // The matrix reads the old plan while switching (ModMatrix::setPlan), so it is retired after.
+    modMatrix.setPlan(next.get());
+    const auto retired = releasePool.retire(std::move(livePlan));
+    jassert(retired); // guaranteed by the room check above
+    juce::ignoreUnused(retired);
+    livePlan = std::move(next);
+}
 
 void RelicProcessor::buildParameters()
 {
@@ -112,6 +161,10 @@ void RelicProcessor::prepareToPlay(double sampleRate, int maximumExpectedSamples
         engine->prepare(
             EnginePrepare{ sampleRate * factor, maximumExpectedSamplesPerBlock * factor, d.maxVoices, 0 },
             registry);
+
+        // The matrix ticks at the engine's control rate, at the engine's own rate. Re-preparing
+        // keeps the plan it is evaluating.
+        modMatrix.prepare(registry, sampleRate * factor, d.maxVoices, d.controlInterval);
         allocator.setTarget(engine.get());
         setLatencySamples(oversampler->latencyToReport());
     }
@@ -224,10 +277,16 @@ void RelicProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
 
     if (engine != nullptr && oversampler != nullptr)
     {
-        EngineBlockContext context;
+        adoptModPlan();
+
+        ModulationContext context;
         const auto& sources = midiRouter.sources();
         context.modWheel = sources.modWheel;
         context.channelPressure = sources.channelPressure;
+
+        // Global sources are read at the block start, so a wheel move lands one block late at most.
+        modMatrix.beginBlock(registry, sources.modWheel, sources.pitchBend, sources.channelPressure);
+        context.matrix = &modMatrix;
 
         if (auto* playHead = getPlayHead(); playHead != nullptr)
         {
@@ -398,7 +457,9 @@ void RelicProcessor::changeProgramName(int index, const juce::String& newName)
 
 void RelicProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
-    StateStore::writeToBlock(StateStore::save(registry), destData);
+    StateSaveOptions options;
+    options.modRouting = &routing;
+    StateStore::writeToBlock(StateStore::save(registry, options), destData);
 }
 
 void RelicProcessor::setStateInformation(const void* data, int sizeInBytes)
@@ -422,6 +483,15 @@ void RelicProcessor::setStateInformation(const void* data, int sizeInBytes)
         // a debug build, not worth bothering the user about.
         DBG("Relic: ignored " << result.unknownIds.size() << " unknown parameter(s) while restoring state");
     }
+
+    if (!result.unknownModSources.isEmpty())
+    {
+        DBG("Relic: " << result.unknownModSources.size() << " mod slot(s) use a source this build lacks");
+    }
+
+    // A state from before the matrix existed has no modulation section: an empty matrix.
+    routing = result.modRouting;
+    publishModPlan();
 
     // Jump straight to the restored values instead of gliding to them from whatever was loaded
     // before; a preset load is not a parameter move.

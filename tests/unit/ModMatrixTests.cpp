@@ -400,3 +400,24 @@ TEST_CASE("A chain of meta-modulation evaluates in dependency order, not slot or
     // passes Macro 3 (50 %) through at full amount.
     CHECK(rig.voiceOffset(0) == Approx(0.5f));
 }
+
+TEST_CASE("A macro that comes into use acts at its current value, without a glide", "[modulation]")
+{
+    Rig rig;
+    rig.compileAndTick(); // nothing routed: the macro's smoother is not advanced
+
+    rig.macro(0, 100.0f);
+    rig.matrix.beginBlock(rig.registry, 0.0f, 0.0f, 0.0f); // the target moves; nothing reads it
+
+    rig.route(0, ModSource::Macro1, "test.voiceDest", 100.0f);
+    rig.previous = std::move(rig.plan);
+    rig.plan = compileModPlan(rig.routing, rig.registry);
+    rig.matrix.setPlan(rig.plan.get());
+
+    // The processor's order: the plan is swapped in, then the block's targets are read, then the
+    // engine ticks.
+    rig.matrix.beginBlock(rig.registry, 0.0f, 0.0f, 0.0f);
+    rig.matrix.tick();
+
+    CHECK(rig.voiceOffset(0) == Approx(1.0f));
+}

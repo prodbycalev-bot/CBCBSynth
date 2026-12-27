@@ -25,9 +25,13 @@
 #include "core/dsp/SallenKeyFilter.h"
 #include "core/dsp/Saturator.h"
 #include "core/dsp/StateVariableFilter.h"
+#include "core/modulation/ModMatrix.h"
+#include "core/modulation/ModParams.h"
+#include "core/modulation/ModPlan.h"
 #include "core/params/ValueSmoother.h"
 #include "core/util/Rng.h"
 #include "core/voice/VoiceAllocator.h"
+#include "engines/Dream80/Dream80Engine.h"
 #include "engines/EngineBase/EngineFactory.h"
 #include "engines/EngineBase/HostParameters.h"
 
@@ -44,7 +48,9 @@
 #include <numbers>
 #include <span>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #if defined(__APPLE__)
@@ -594,10 +600,18 @@ std::vector<Result> runAll(const Options& options)
             const auto engineCase = [&](const std::string& name,
                                         const std::string& note,
                                         int voices,
-                                        const std::function<void()>& configure)
+                                        const std::function<void()>& configure,
+                                        const relic::ModRouting& routing = {})
             {
                 registry.resetToDefaults();
                 configure();
+
+                // The matrix runs as the processor runs it: prepared at the engine's rate, beginBlock
+                // per host block, ticked by the engine. With no routing the plan is empty.
+                relic::ModMatrix matrix;
+                matrix.prepare(registry, 2.0 * kRate, 32, relic::Dream80Engine::kControlInterval);
+                const auto plan = relic::compileModPlan(routing, registry);
+                matrix.setPlan(plan.get());
 
                 auto engine = relic::EngineFactory::create("dream80");
                 Oversampler os{ 2, 1, OversamplingMode::Live, OversamplingUse::Source };
@@ -621,7 +635,8 @@ std::vector<Result> runAll(const Options& options)
 
                 std::vector<float> left(kBlock);
                 std::vector<float> right(kBlock);
-                const relic::EngineBlockContext context{};
+                relic::ModulationContext context{};
+                context.matrix = &matrix;
 
                 add("engine",
                     name,
@@ -630,6 +645,7 @@ std::vector<Result> runAll(const Options& options)
                     [&](int, std::span<float> out)
                     {
                         const auto n = static_cast<int>(out.size());
+                        matrix.beginBlock(registry, 0.5f, 0.0f, 0.0f);
                         engine->beginBlock(registry, context);
                         auto l = os.sourceBlock(0, n);
                         auto r = os.sourceBlock(1, n);
@@ -667,6 +683,42 @@ std::vector<Result> runAll(const Options& options)
                            set("engine.dream80.filter.type", 3.0f);
                            set("engine.dream80.lfo.amount", 30.0f);
                        });
+
+            // The brief's budget case (§5): 8 mod slots active. Per-voice sources onto per-voice
+            // destinations, so every voice evaluates every slot at every tick, two of them on
+            // envelope times, which makes each voice reconfigure its envelopes per tick too.
+            relic::ModRouting eightSlots;
+            {
+                using relic::ModSource;
+                const std::array<std::pair<ModSource, std::string_view>, 8> routes{ {
+                    { ModSource::Velocity, "engine.dream80.filter.cutoff" },
+                    { ModSource::Lfo1, "engine.dream80.osc1.fine" },
+                    { ModSource::Env2, "engine.dream80.filter.resonance" },
+                    { ModSource::KeyTrack, "engine.dream80.osc1.level" },
+                    { ModSource::NoteRandom, "engine.dream80.pulseWidth" },
+                    { ModSource::Env1, "engine.dream80.filter.drive" },
+                    { ModSource::Pressure, "engine.dream80.amp.release" },
+                    { ModSource::ModWheel, "engine.dream80.fenv.decay" },
+                } };
+
+                for (std::size_t s = 0; s < routes.size(); ++s)
+                {
+                    eightSlots.slots[s].source = routes[s].first;
+                    eightSlots.slots[s].destination = std::string{ routes[s].second };
+                    eightSlots.slots[s].lagMs = 5.0f;
+                }
+            }
+
+            engineCase(
+                "Dream80, 8 voices, 8 mod slots",
+                "default patch, 8 per-voice slots with lag, 2x live",
+                8,
+                [&]
+                {
+                    for (int s = 0; s < 8; ++s)
+                        set(relic::modSlotAmountId(s), 25.0f);
+                },
+                eightSlots);
         }
     }
 

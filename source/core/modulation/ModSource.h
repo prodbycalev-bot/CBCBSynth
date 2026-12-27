@@ -102,8 +102,8 @@ public:
         @param random         0..1, drawn by the engine from its seeded stream */
     void start(float note, float velocity, float unisonPosition, float random) noexcept;
 
-    /** Per-note expression. @p bendSemitones is scaled by @p bendRangeSemitones to -1..1. */
-    void setExpression(float bendSemitones, float bendRangeSemitones, float pressure, float slide) noexcept;
+    /** Per-note expression: @p bend -1..1 (NoteExpression::bend), @p pressure and @p slide 0..1. */
+    void setExpression(float bend, float pressure, float slide) noexcept;
 
     void set(ModSource source, float value) noexcept { values[sourceIndex(source)] = value; }
 

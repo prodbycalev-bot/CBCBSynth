@@ -9,9 +9,12 @@
 
 relic_add_module(relic_presets
     SOURCES
+        ModRoutingIo.cpp
         StateStore.cpp
     HEADERS
+        ModRoutingIo.h
         StateStore.h
     DEPS
+        relic_modulation
         relic_params
     NO_GUI)

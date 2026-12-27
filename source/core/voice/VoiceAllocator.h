@@ -37,6 +37,10 @@ struct VoiceStart
     /** Unison stereo position, -1 (left) .. +1 (right). 0 without unison. */
     float pan = 0.0f;
 
+    /** The voice's place across its unison stack, -1 .. +1 with the outermost voices at the ends,
+        whatever the detune and pan spread. 0 without unison. The `unisonSpread` mod source. */
+    float unisonPosition = 0.0f;
+
     /** True: the voice is already sounding for the same phrase, so it keeps its envelopes running
         and only moves its pitch (mono and legato modes, a note overlapping the previous one). */
     bool legato = false;

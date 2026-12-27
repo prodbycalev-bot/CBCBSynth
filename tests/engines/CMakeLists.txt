@@ -3,6 +3,7 @@
 # registration and the same layout (ADR-025).
 relic_add_test(relic_engine_tests
     SOURCES
+        Dream80ModulationTests.cpp
         Dream80Tests.cpp
         HostParameterTests.cpp
     DEPS

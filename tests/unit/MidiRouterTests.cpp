@@ -446,10 +446,12 @@ TEST_CASE("pitch bend reaches exactly plus or minus the range at the 14-bit extr
 
     f.bend(0, 16383);
     CHECK(f.sink.lastExpression(id).bendSemitones == Approx(2.0f).margin(kTolerance));
+    CHECK(f.sink.lastExpression(id).bend == Approx(1.0f).margin(kTolerance));
     CHECK(f.router.sources().pitchBend == Approx(1.0f).margin(kTolerance));
 
     f.bend(0, 0);
     CHECK(f.sink.lastExpression(id).bendSemitones == Approx(-2.0f).margin(kTolerance));
+    CHECK(f.sink.lastExpression(id).bend == Approx(-1.0f).margin(kTolerance));
     CHECK(f.router.sources().pitchBend == Approx(-1.0f).margin(kTolerance));
 
     f.bend(0, 8192);

@@ -306,3 +306,32 @@ keeps running on zero input and its leftover ring decays, where before it froze 
 was reused. Measured against a clean start, the decayed state differs by at most -58 dBFS where the
 frozen one differed by -45 dBFS, so the grouped engine is the closer of the two to a filter that is
 always running, which is what the original's filters were.
+
+### With the mod matrix (ADR-026)
+
+Same Linux container and build preset as above, measured on 2026-12-27. The container was slower
+than at the measurements above, so the previous commit (`0f6981a`, matrix not yet wired in) was
+built alongside and run alternately with this one. Median of 15 repetitions, ns per host sample.
+
+| Case | Before wiring (2 runs) | After (3 runs) | Share of the 8 % budget, after |
+|---|---:|---:|---:|
+| 8 voices, default patch, nothing routed | 1074, 1087 | 1140, 1142, 1262 | 68–76 % |
+| 8 voices, 3 oscillators + noise + high-pass | 1357, 1365 | 1409, 1415, 1418 | 85 % |
+| 8 voices, 3 oscillators, OTA cascade | 3387, 3394 | 3437, 3470, 3472 | 206–208 % |
+| 8 voices, default patch, **8 mod slots** | — | 1687, 1689, 1710 | **101–103 %** |
+
+- **Nothing routed** costs 1 to 7 % (13 to 75 ns): per-voice copies of the modulatable values and a
+  per-block lookup of which parameters a slot moves. A first version cost 15 % because the matrix
+  advanced all 72 of its smoothers every tick; it now advances only those its plan reads, and does
+  nothing at all with nothing routed.
+- **8 slots** is the brief's budget case without its 4 effects (which do not exist yet): 8
+  per-voice sources on 8 per-voice destinations, every one evaluated for every voice at every tick
+  (every 8 samples at 96 kHz), each with a 5 ms lag. It adds about 550 ns over the default patch and
+  is just over the budget on this machine. Two of the eight slots move envelope times, which makes
+  each voice recompute its envelope at every tick: moving those two slots to oscillator levels
+  measured 1595 and 1599 ns, so they account for about 130 ns. The rest is the slot evaluation and
+  the range conversions (`toNormalised`, `fromNormalised`, one `exp2` for drive) per voice per tick.
+- What would bring it down is logged as RELIC-033. With effects still to come, this case has to
+  come down before Phase 6 closes.
+
+Not an M1 number (ADR-013); macOS CI runs the same rows on each push.

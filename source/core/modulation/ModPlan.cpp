@@ -171,6 +171,8 @@ std::unique_ptr<ModPlan> compileModPlan(const ModRouting& routing, const Paramet
         c.clampMin = std::clamp(std::isfinite(r.clampMin) ? r.clampMin : -1.0f, -1.0f, 1.0f);
         c.clampMax = std::clamp(std::isfinite(r.clampMax) ? r.clampMax : 1.0f, c.clampMin, 1.0f);
         c.perVoice = perVoice[i];
+        c.sourceIsGlobal = modSourceInfo(r.source).scope == ModScope::Global;
+        c.viaIsGlobal = modSourceInfo(r.via).scope == ModScope::Global;
         c.globalDestination = registry.spec(c.destination).modScope == ModScope::Global;
         plan->order.push_back(c);
 

@@ -54,7 +54,7 @@ public:
 
     void prepare(const EnginePrepare& spec, ParameterRegistry& registry) override;
     void reset() noexcept override;
-    void beginBlock(const ParameterRegistry& registry, const EngineBlockContext& context) noexcept override;
+    void beginBlock(const ParameterRegistry& registry, const ModulationContext& context) noexcept override;
     void render(std::span<float> left, std::span<float> right) noexcept override;
     [[nodiscard]] int soundingVoiceCount() const noexcept override;
 
@@ -93,9 +93,19 @@ private:
 
         float lfoPhase = 0.0f;
         float filterEnvValue = 0.0f;
+        float ampEnvValue = 0.0f;
 
         float killGain = 1.0f;
         bool killing = false;
+
+        // This voice's copies of the values a mod slot can move (ADR-026), set each control tick.
+        // Unmodulated they equal the tick's shared values exactly.
+        VoiceModSources mod;
+        std::array<float, dream80::kNumOscillators> oscLevel{};
+        float noiseLevel = 0.0f;
+        float highPassHz = 20.0f;
+        float drive = 1.0f;
+        float velocityAmount = 0.0f;
     };
 
     /** Values for one control tick, shared by every voice. */
@@ -114,6 +124,15 @@ private:
 
     [[nodiscard]] float param(dream80::Param p) const noexcept;
 
+    /** True when a mod slot moves @p p: only then is a per-voice value worked out for it. */
+    [[nodiscard]] bool modulated(dream80::Param p) const noexcept;
+
+    /** @p plain with voice @p v's modulation for @p p applied, or @p plain unchanged. */
+    [[nodiscard]] float voiceParam(int v, dream80::Param p, float plain) const noexcept;
+
+    /** LFO phase per control tick for a rate in Hz, quantised to the tempo when synced. */
+    [[nodiscard]] float lfoIncrementFor(float rateHz) const noexcept;
+
     [[nodiscard]] bool paramOn(dream80::Param p) const noexcept { return param(p) >= 0.5f; }
 
     [[nodiscard]] int paramChoice(dream80::Param p) const noexcept;
@@ -122,8 +141,8 @@ private:
     void updateVoiceControl(int v, Voice& voice, const Tick& tick) noexcept;
     void configureVoiceEnvelopes(int v, Voice& voice) noexcept;
     [[nodiscard]] float lfoValue(float phase) const noexcept;
-    [[nodiscard]] float renderVoiceSample(Voice& voice, const Tick& tick) noexcept;
-    [[nodiscard]] float voiceSource(Voice& voice, const Tick& tick) noexcept;
+    [[nodiscard]] float renderVoiceSample(Voice& voice) noexcept;
+    [[nodiscard]] float voiceSource(Voice& voice) noexcept;
     [[nodiscard]] float voiceOutput(Voice& voice, float filtered) const noexcept;
     void renderLadderGroups(std::span<float> left, std::span<float> right) noexcept;
     static void finishVoiceIfDone(Voice& voice) noexcept;
@@ -141,6 +160,15 @@ private:
 
     ParamFrame frame;
     std::array<int, dream80::kNumParams> slots{};
+    std::array<int, dream80::kNumParams> registryIndex{};
+
+    /** This block's matrix, or null (ModulationContext). Not owned. */
+    ModMatrix* matrix = nullptr;
+
+    /** Which parameters a slot moves, looked up once per block: modulated() is then one read. */
+    std::array<bool, dream80::kNumParams> paramModulated{};
+    bool envelopesModulated = false;
+    Rng noteRandom{ 1 }; ///< the `noteRandom` source, from the unit's seeded stream
     int ageSlot = -1;
     int unitSlot = -1;
     int glideSlot = -1;
@@ -148,7 +176,7 @@ private:
     dsp::AgeModel age;
     dsp::AnalogDrift drift;
 
-    EngineBlockContext context{};
+    ModulationContext context{};
 
     // Per-block derived values.
     float glideCoefficient = 1.0f; ///< per control tick, 1 = no glide

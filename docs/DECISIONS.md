@@ -901,3 +901,16 @@ in an old preset would silence the other 31.
 **Consequences.** 72 host parameters are added (126 in all). Routing changes need no new host
 parameters. Moving a slot to a destination with a narrower or skewed range changes what an amount
 sounds like, which is the price of one unit for all destinations.
+
+**Addendum (wiring, same date).** The engine owns the matrix's cadence: `ModulationContext` carries
+a `ModMatrix*`, and at each control tick the engine calls `tick()`, writes its own sources into
+each voice's `VoiceModSources`, calls `evaluateVoice()`, and applies the offsets to its own
+parameters before using them. Core stays engine-agnostic: an engine decides which of its
+parameters it applies offsets to, and every parameter it marks `isModDestination` must respond.
+Two additive core changes came with it: `VoiceStart::unisonPosition` (the `unisonSpread` source,
+independent of the pan spread) and `NoteExpression::bend` (the `mpe.bend` source, independent of
+the bend range). The processor owns the routing, compiles it on the message thread, and hands the
+plan over by pointer exchange; the audio thread adopts it only when the `ReleasePool` has room to
+retire the plan it replaces, so a retirement can never fail after the swap. Saved state gains a
+`modulation` section, written only when a slot is routed, so a state without one is byte-identical
+to a state from before the matrix.

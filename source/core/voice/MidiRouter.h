@@ -54,6 +54,10 @@ struct NoteExpression
     /** Total pitch offset in semitones: the note's own bend plus, in MPE, its zone master's. */
     float bendSemitones = 0.0f;
 
+    /** -1..1: the note's own channel's bend wheel as a fraction of its travel, whatever the bend
+        range. In MPE, the member channel's bend without the master's. The `mpe.bend` mod source. */
+    float bend = 0.0f;
+
     /** 0..1. Per-note pressure in MPE or from polyphonic aftertouch; channel pressure otherwise. */
     float pressure = 0.0f;
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/modulation/ModRouting.h"
 #include "core/params/ParameterRegistry.h"
 
 #include <juce_core/juce_core.h>
@@ -20,6 +21,11 @@ struct StateSaveOptions
     /** Pretty-printed with one parameter per line. Host state is written compact; preset files and
         debugging want it readable. */
     bool pretty = false;
+
+    /** The mod matrix's routing, written as a `modulation` section after the parameters when any
+        slot is routed (ADR-026). Null, or nothing routed: no section, and the bytes are exactly
+        those of a state from before the matrix existed. */
+    const ModRouting* modRouting = nullptr;
 };
 
 /** Outcome of StateStore::load. */
@@ -35,6 +41,14 @@ struct StateLoadResult
 
     /** Populated when ok is false. */
     juce::String error;
+
+    /** The `modulation` section; empty when the state has none, as every state from before the
+        matrix existed. */
+    ModRouting modRouting;
+
+    /** Source ids in the modulation section that this build does not have. Their slots are left
+        unrouted. */
+    juce::StringArray unknownModSources;
 };
 
 /** Serialises and restores plugin state.

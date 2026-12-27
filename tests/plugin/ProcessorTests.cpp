@@ -3,7 +3,9 @@
 
 #include "plugin/RelicProcessor.h"
 
+#include "core/modulation/ModParams.h"
 #include "core/params/GlobalParams.h"
+#include "core/presets/StateStore.h"
 #include "core/util/Rng.h"
 #include "core/util/RtGuard.h"
 
@@ -241,4 +243,123 @@ TEST_CASE("Plugin processBlock does not allocate or lock under random MIDI and b
     RtGuard::setAbortOnViolation(previousAbort);
     CHECK(violations == 0);
     CHECK(finite);
+}
+
+namespace
+{
+
+/** Macro 1 -> oscillator 1 level at -100 %: with the macro up, the default patch is silent. */
+relic::ModRouting silencingRouting()
+{
+    relic::ModRouting routing;
+    routing.slots[0].source = relic::ModSource::Macro1;
+    routing.slots[0].destination = "engine.dream80.osc1.level";
+    return routing;
+}
+
+} // namespace
+
+TEST_CASE("Plugin mod routing reaches the sound through the published plan", "[plugin][modulation]")
+{
+    Host host;
+    host.set(relic::modSlotAmountId(0), -100.0f);
+    host.set(relic::macroId(0), 100.0f);
+
+    // Unrouted, the macro does nothing.
+    CHECK(host.run(40, noteOn(60)).rms > 0.01f);
+    host.run(200, noteOff(60));
+
+    // Routed, the same note is silent once the plan is picked up (the next block).
+    host.processor->setModRouting(silencingRouting());
+    CHECK(host.processor->modPlanStatus().status[0] == relic::ModSlotStatus::Active);
+    host.run(1);
+    CHECK(host.run(40, noteOn(60)).rms < 1.0e-5f);
+}
+
+TEST_CASE("Plugin state round-trips mod routing byte for byte", "[plugin][state][modulation]")
+{
+    auto routing = silencingRouting();
+    routing.slots[4].source = relic::ModSource::Velocity;
+    routing.slots[4].via = relic::ModSource::ModWheel;
+    routing.slots[4].destination = "engine.dream80.filter.cutoff";
+    routing.slots[4].curve = relic::ModCurve::SCurve;
+    routing.slots[4].polarity = relic::ModPolarity::Bipolar;
+    routing.slots[4].lagMs = 12.5f;
+    routing.slots[4].clampMin = -0.25f;
+    routing.slots[4].clampMax = 0.75f;
+    routing.slots[31].source = relic::ModSource::Macro8;
+    routing.slots[31].destination = "engine.notInThisBuild.cutoff"; // kept, reported as unavailable
+
+    juce::MemoryBlock first;
+    {
+        Host host;
+        host.processor->setModRouting(routing);
+        host.processor->getStateInformation(first);
+    }
+
+    Host restored;
+    restored.processor->setStateInformation(first.getData(), static_cast<int>(first.getSize()));
+    CHECK(restored.processor->modRouting() == routing);
+    CHECK(restored.processor->modPlanStatus().status[31] == relic::ModSlotStatus::UnknownDestination);
+
+    juce::MemoryBlock second;
+    restored.processor->getStateInformation(second);
+    CHECK(first == second);
+}
+
+TEST_CASE("A state without a modulation section loads with an empty matrix", "[plugin][state][modulation]")
+{
+    Host host;
+    host.processor->setModRouting(silencingRouting());
+
+    // Written exactly as a build from before the matrix: parameters only.
+    juce::MemoryBlock old;
+    relic::StateStore::writeToBlock(relic::StateStore::save(host.processor->parameters()), old);
+    CHECK_FALSE(relic::StateStore::save(host.processor->parameters()).contains("modulation"));
+
+    host.processor->setStateInformation(old.getData(), static_cast<int>(old.getSize()));
+    CHECK(host.processor->modRouting() == relic::ModRouting{});
+
+    // And an empty matrix writes no section, so such a state's bytes do not change.
+    juce::MemoryBlock resaved;
+    host.processor->getStateInformation(resaved);
+    CHECK(resaved == old);
+}
+
+TEST_CASE("Plugin picks up republished plans without allocating on the audio thread",
+          "[plugin][modulation][rt-safety]")
+{
+    Host host;
+    host.set(relic::macroId(0), 50.0f);
+    host.run(1, noteOn(60));
+
+    const auto previousAbort = RtGuard::abortsOnViolation();
+    RtGuard::setAbortOnViolation(false);
+    RtGuard::resetViolationCount();
+
+    // A new plan every few blocks, sometimes two in a row before a block runs: the superseded one
+    // is freed by the message thread, the replaced one retired by the audio thread.
+    for (int block = 0; block < 300; ++block)
+    {
+        if (block % 3 == 0)
+        {
+            auto routing = silencingRouting();
+            routing.slots[1].source = relic::ModSource::Velocity;
+            routing.slots[1].destination = "engine.dream80.filter.cutoff";
+            routing.slots[1].lagMs = static_cast<float>(block % 7);
+            host.processor->setModRouting(block % 2 == 0 ? routing : relic::ModRouting{});
+
+            if (block % 9 == 0)
+                host.processor->setModRouting(routing);
+        }
+
+        juce::AudioBuffer<float> buffer(2, kBlock);
+        buffer.clear();
+        juce::MidiBuffer midi;
+        host.processor->processBlock(buffer, midi);
+    }
+
+    const auto violations = RtGuard::violationCount();
+    RtGuard::setAbortOnViolation(previousAbort);
+    CHECK(violations == 0);
 }

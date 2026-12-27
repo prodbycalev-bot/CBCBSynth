@@ -163,9 +163,17 @@ on manual dispatch; Windows needs RELIC-020 first.
 - [x] `compileModPlan`: index resolution, meta-modulation, loop detection per slot with the slot it
       loops through, Kahn sort, per-voice scope propagation, flat evaluation list. Rate selection
       is control rate only (RELIC-032)
-- [ ] Mod buffers: SoA, aligned, shared zero buffer for untargeted destinations
-- [ ] Atomic plan publication + `ReleasePool` retirement; test that no allocation happens on the audio thread
-- [ ] `DebugEngine` (not shipped; test-only) to prove the whole path
+- [~] Mod buffers: offsets per voice per control tick rather than SoA sample buffers (ADR-026). An
+      untargeted destination costs one read of a per-block flag. Audio-rate buffers are RELIC-032
+- [x] Atomic plan publication + `ReleasePool` retirement (ADR-026): the message thread compiles and
+      publishes by pointer exchange; the audio thread adopts the plan only when the pool has room to
+      retire the old one. Tested under `RtGuard` with plans republished every few blocks
+- [x] ~~`DebugEngine`~~ The whole path is proven through Dream80 instead: an empty plan is
+      bit-identical to no matrix, and macro, velocity, mod wheel and Env 2 routings each change the
+      sound as predicted (`Dream80ModulationTests`, `ProcessorTests`)
+- [x] Routing saved with the state as a `modulation` section, written only when a slot is routed:
+      a state from before the matrix loads with an empty matrix, and saving it again gives the same
+      bytes
 - [ ] Tests: per-voice vs global resolution, meta-modulation, cycle rejection, control-rate interpolation
       accuracy, 1-block engine-source latency
 
@@ -294,7 +302,7 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 |---|---|---|---|
 | RELIC-001 | Melatonin Blur / Inspector are pinned in `Dependencies.cmake` but not fetched (`RELIC_WITH_GUI_TOOLING=OFF`) | Phase 5 | The editor exists now, but needs neither yet: the handoff's glow is a wide translucent stroke under a crisp one, drawn with `juce::Path` (`theme/Paint.cpp`). Blur is worth fetching only if profiling or the light theme calls for real shadows; Inspector is debug tooling to add when layout work on the shell starts |
 | RELIC-002 | ~~`StateStore` JSON encoding lives in `source/plugin`~~ **Closed in Phase 1.** Moved to `source/core/presets` as `relic_presets` | — | It only ever needed `juce_core`, and moving it made the round-trip gate testable without an `AudioProcessor` |
-| RELIC-003 | `ReleasePool` is constructed in `RelicProcessor` but has no users | Phase 3 | Nothing structural is swapped yet; it exists so the swap protocol has somewhere to retire objects when engines arrive |
+| RELIC-003 | ~~`ReleasePool` is constructed in `RelicProcessor` but has no users~~ **Closed:** replaced mod plans are retired through it (ADR-026); the engine swap is its next user (RELIC-028) | Phase 3 | — |
 | RELIC-004 | 13 global parameters and Dream80's 41 are registered (54); mod, macro and FX parameters are absent | Phases 3, 6 | Each block registers its own, appended in `addHostParameters()` after the engines; the union in ADR-002 is assembled as they land |
 | RELIC-005 | No AAX target. The stanza and docs are in place but guarded off | Phase 10 | Avid's SDK cannot be committed and needs a developer account (ADR-017) |
 | RELIC-006 | ~~`processBlock` renders nothing; MIDI note events are dropped~~ **Closed in Phase 4 (ADR-025).** Notes go through the `VoiceAllocator` to Dream80, rendered sample-accurately between MIDI messages. `getTailLengthSeconds` still returns 0 | Phase 6 (tail) | The tail is the effects': a synth's release ends with its notes, and the host keeps calling `processBlock` while it plays |
@@ -332,9 +340,10 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | pluginval 10 is strict about state/automation edge cases | Late CI surprises | Run it from Phase 1 on the empty shell, not at the end |
 | pluginval can pass over a broken state path | False confidence in the gate that matters most for user projects | Demonstrated in Phase 1: a save that lost its entire payload passed strictness 10, because pluginval sets values, saves, restores and compares, and a restore that silently fails leaves the values already in place. Our own round-trip tests scramble the registry between save and load. Keep both |
 | clang-tidy explanations written inside a folded YAML `Checks: >` block are read as check globs, not comments | Checks silently not applied; a gate that reports clean while doing less than it says | Both `.clang-tidy` files carry a warning above the key, and the config is asserted to contain no entry with whitespace or `#` |
-| RELIC-027 | Engines take an `EngineBlockContext` (tempo, transport, mod wheel, channel pressure), not a `ModulationContext` | Phase 3 | The mod matrix does not exist; the context carries what Dream80 needs now. `TODO(phase-3)` is in `Engine.h`. The mod wheel and channel pressure are read at the block start, so a change takes effect one block late |
+| RELIC-027 | ~~Engines take an `EngineBlockContext`, not a `ModulationContext`~~ **Closed:** `ModulationContext` carries the matrix; Dream80 ticks it, feeds it Env 1, Env 2 and LFO 1, and applies its offsets per voice (ADR-026). The mod wheel and channel pressure are still read at the block start, so a change lands one block late at most | Phase 3 | — |
 | RELIC-028 | One engine, created in `prepareToPlay`; no engine selector, no engine swap, no `global.oversampling` parameter | Phase 8 (second engine) | With one engine there is nothing to switch. The swap (build off-thread, atomic pointer, `ReleasePool`, ARCHITECTURE.md §8) and the oversampling setting (with RELIC-021's crossfade) arrive with Matrix VC. MODEL names the engine and stays unbound |
 | RELIC-029 | Dream80 is one layer: no second layer, ring modulator, ribbon, envelope initial/attack levels, HPF resonance, per-layer brilliance, pressure to level and pitch, glissando | Phase 4 | The first playable scope (ADR-025). docs/DSP_NOTES/Dream80.md lists each; none changes the engine interface |
 | RELIC-030 | ~~Dream80 runs its voices through the scalar ladder~~ **Closed for the transistor ladder:** voices are grouped four to a register, 2.5 to 3.1 times cheaper, 48 to 59 % of the budget on the local tier (PERFORMANCE.md). The OTA cascade patch is still 143 to 181 % until RELIC-024 | Phase 4 (OTA, with RELIC-024) | Bit-identical per voice to the scalar ladder; the one behaviour change, a silent voice's filter decaying instead of freezing, is measured in PERFORMANCE.md |
 | RELIC-031 | Mod sources not yet built: Env 3, voice LFO 2, global LFOs ×2, MIDI CC learn, transport ramps, sidechain follower, Lorenz, MSEG ×2, step sequencer | Phase 3 (rest of) | ADR-026: a source exists only once something computes it. Each adds an entry to `ModSource` and a string id; saved routing is unaffected |
 | RELIC-032 | The matrix evaluates at the engine's control rate only; no audio-rate path for `ModRate::Audio` destinations | Phase 3 (rest of) | Dream80 has no audio-rate destination yet. When one arrives, the evaluator fills a per-sample buffer for it instead of an offset per tick |
+| RELIC-033 | 8 per-voice mod slots cost about 550 ns per host sample over the default patch on the Linux container, putting the budget case (without effects) at 101–103 % | Phase 6 (before it closes) | docs/PERFORMANCE.md "With the mod matrix". Candidates: evaluate four voices per SIMD batch as the ladder does; cache each destination's range conversion where its range is linear; recompute an envelope only when its modulated value moved by more than a threshold. Measure each; keep only what the numbers support |

@@ -39,6 +39,8 @@ struct CompiledModSlot
     float clampMax = 1.0f;
     bool perVoice = false;
     bool globalDestination = false; ///< the destination is a ModScope::Global parameter
+    bool sourceIsGlobal = true;     ///< read from the matrix's global values, not the voice's
+    bool viaIsGlobal = true;
 };
 
 /** A compiled routing: the routed slots in evaluation order (docs/ARCHITECTURE.md §5.2).

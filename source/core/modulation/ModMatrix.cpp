@@ -96,6 +96,7 @@ void ModMatrix::prepare(ParameterRegistry& registry,
     }
 
     updateLagCoefficients();
+    updateUsedSmoothers();
     reset();
 }
 
@@ -143,6 +144,66 @@ void ModMatrix::setPlan(const ModPlan* newPlan) noexcept
     }
 
     updateLagCoefficients();
+    updateUsedSmoothers();
+}
+
+void ModMatrix::updateUsedSmoothers() noexcept
+{
+    const auto previous = usedSmoothers;
+    const auto numPrevious = numUsedSmoothers;
+    numUsedSmoothers = 0;
+    macroUsed.fill(false);
+
+    if (current == nullptr)
+        return;
+
+    const auto use = [this](int frameSlot)
+    {
+        if (frameSlot < 0)
+            return;
+
+        for (int i = 0; i < numUsedSmoothers; ++i)
+        {
+            if (usedSmoothers[sz(i)] == frameSlot)
+                return;
+        }
+
+        usedSmoothers[sz(numUsedSmoothers++)] = frameSlot;
+    };
+
+    const auto useSource = [&](ModSource source)
+    {
+        const auto m = static_cast<int>(source) - static_cast<int>(ModSource::Macro1);
+
+        if (m >= 0 && m < kNumMacros)
+        {
+            macroUsed[sz(m)] = true;
+            use(macroSlot[sz(m)]);
+        }
+    };
+
+    for (const auto& c : current->order)
+    {
+        use(amountSlot[sz(c.slot)]);
+        use(bypassSlot[sz(c.slot)]);
+        useSource(c.source);
+        useSource(c.via);
+    }
+
+    // A smoother is advanced only while a plan uses it, so one that has just come into use may
+    // hold a stale value. It starts at its target instead, at the next tick: by then beginBlock()
+    // has read this block's targets, so a newly routed macro acts at the knob's value now, not
+    // with a glide from wherever the knob was when it was last used.
+    numToSnap = 0;
+
+    for (int i = 0; i < numUsedSmoothers; ++i)
+    {
+        const auto slot = usedSmoothers[sz(i)];
+        const auto* const end = previous.begin() + numPrevious;
+
+        if (std::find(previous.begin(), end, slot) == end)
+            toSnap[sz(numToSnap++)] = slot;
+    }
 }
 
 void ModMatrix::updateLagCoefficients() noexcept
@@ -174,7 +235,7 @@ void ModMatrix::beginBlock(const ParameterRegistry& registry,
 }
 
 float ModMatrix::evaluate(const CompiledModSlot& c,
-                          const ModSourceValues& sources,
+                          const ModSourceValues& voice,
                           float amountOffset,
                           float& lagState) const noexcept
 {
@@ -190,10 +251,12 @@ float ModMatrix::evaluate(const CompiledModSlot& c,
         const auto amountNormalised = std::clamp((amountPlain + 100.0f) / 200.0f + amountOffset, 0.0f, 1.0f);
         const auto amount = 2.0f * amountNormalised - 1.0f;
 
+        const auto& sources = c.sourceIsGlobal ? global : voice;
         const auto raw = sources[sourceIndex(c.source)] * c.polarityScale + c.polarityOffset;
         const auto magnitude = std::clamp(std::fabs(raw), 0.0f, 1.0f);
         const auto shaped = std::copysign(shape(c.curve, c.steps, magnitude), raw);
-        const auto via = c.via == ModSource::None ? 1.0f : sources[sourceIndex(c.via)];
+        const auto via =
+            c.via == ModSource::None ? 1.0f : (c.viaIsGlobal ? global : voice)[sourceIndex(c.via)];
 
         target = std::clamp(shaped * amount * via, c.clampMin, c.clampMax);
     }
@@ -204,17 +267,27 @@ float ModMatrix::evaluate(const CompiledModSlot& c,
 
 void ModMatrix::tick() noexcept
 {
-    for (int s = 0; s < frame.numSlots(); ++s)
-        frame.skip(s, controlInterval);
+    if (current == nullptr || current->order.empty())
+        return;
+
+    for (int i = 0; i < numToSnap; ++i)
+    {
+        auto& smoother = frame.smoother(toSnap[sz(i)]);
+        smoother.snapTo(smoother.target());
+    }
+
+    numToSnap = 0;
+
+    for (int i = 0; i < numUsedSmoothers; ++i)
+        frame.skip(usedSmoothers[sz(i)], controlInterval);
 
     for (int m = 0; m < kNumMacros; ++m)
     {
-        const auto slot = macroSlot[static_cast<std::size_t>(m)];
-        global[sourceIndex(macroSource(m))] = slot >= 0 ? frame.base(slot) * 0.01f : 0.0f;
-    }
+        const auto slot = macroSlot[sz(m)];
 
-    if (current == nullptr)
-        return;
+        if (macroUsed[sz(m)] && slot >= 0)
+            global[sourceIndex(macroSource(m))] = frame.base(slot) * 0.01f;
+    }
 
     for (const auto d : current->destinations)
     {
@@ -241,16 +314,8 @@ void ModMatrix::tick() noexcept
 
 void ModMatrix::evaluateVoice(int voice, const ModSourceValues& sources) noexcept
 {
-    if (current == nullptr || voice < 0 || voice >= maxVoices)
+    if (current == nullptr || current->order.empty() || voice < 0 || voice >= maxVoices)
         return;
-
-    auto values = sources;
-
-    for (std::size_t s = 0; s < values.size(); ++s)
-    {
-        if (modSources()[s].scope == ModScope::Global)
-            values[s] = global[s];
-    }
 
     auto* out = voiceOffsets.data() + sz(voice) * sz(numParams);
 
@@ -268,7 +333,7 @@ void ModMatrix::evaluateVoice(int voice, const ModSourceValues& sources) noexcep
 
         const auto i = static_cast<std::size_t>(c.slot);
         const auto value = evaluate(
-            c, values, globalAmountOffset[i] + voiceAmountOffset[i], lag[static_cast<std::size_t>(c.slot)]);
+            c, sources, globalAmountOffset[i] + voiceAmountOffset[i], lag[static_cast<std::size_t>(c.slot)]);
 
         if (c.metaSlot >= 0)
         {

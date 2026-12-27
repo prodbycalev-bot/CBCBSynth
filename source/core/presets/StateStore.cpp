@@ -1,5 +1,7 @@
 #include "core/presets/StateStore.h"
 
+#include "core/presets/ModRoutingIo.h"
+
 #include "core/params/Migrations.h"
 
 #include <relic/RelicConfig.h>
@@ -21,6 +23,7 @@ constexpr int kWrapperVersion = 1;
 constexpr const char* kKeySchemaVersion = "schemaVersion";
 constexpr const char* kKeyPluginVersion = "pluginVersion";
 constexpr const char* kKeyParameters = "parameters";
+constexpr const char* kKeyModulation = "modulation";
 
 /** Fixed 6-decimal formatting, matching the parameter manifest, so a state file is stable and
     diffable rather than varying with locale or default precision.
@@ -129,8 +132,27 @@ juce::String StateStore::save(const ParameterRegistry& registry, StateSaveOption
          << newline;
     json << indent1 << "\"" << kKeyParameters << "\":" << space << "[" << newline;
     json << entries.joinIntoString("," + newline) << newline;
-    json << indent1 << "]" << newline;
-    json << "}" << newline;
+    json << indent1 << "]";
+
+    if (options.modRouting != nullptr)
+    {
+        const auto section = modrouting::toVar(*options.modRouting);
+
+        if (const auto* slots = section.getArray(); slots != nullptr && !slots->isEmpty())
+        {
+            juce::StringArray lines;
+
+            for (const auto& slot : *slots)
+                lines.add(indent2 + juce::JSON::toString(slot, true));
+
+            json << "," << newline;
+            json << indent1 << "\"" << kKeyModulation << "\":" << space << "[" << newline;
+            json << lines.joinIntoString("," + newline) << newline;
+            json << indent1 << "]";
+        }
+    }
+
+    json << newline << "}" << newline;
 
     return json;
 }
@@ -207,6 +229,8 @@ StateLoadResult StateStore::load(ParameterRegistry& registry, const juce::String
         registry.setPlain(index, static_cast<float>(entry.value));
         ++result.applied;
     }
+
+    modrouting::fromVar(parsed[kKeyModulation], result.modRouting, result.unknownModSources);
 
     result.ok = true;
     return result;

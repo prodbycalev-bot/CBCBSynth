@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/modulation/ModMatrix.h"
 #include "core/params/ParamSpec.h"
 #include "core/params/ParameterRegistry.h"
 #include "core/voice/VoiceAllocator.h"
@@ -34,6 +35,10 @@ struct EngineDescriptor
 
     /** Oversampling the engine runs at by default, as a power of two (1 = 2x). */
     int defaultOversamplingLog2 = 1;
+
+    /** Samples, at the engine's own rate, between the engine's control ticks: how often it calls
+        ModMatrix::tick(). The processor prepares the matrix with it. */
+    int controlInterval = 8;
 };
 
 /** What prepare() needs. The sample rate is the engine's own, oversampled, rate. */
@@ -45,18 +50,23 @@ struct EnginePrepare
     std::uint32_t unitSeed = 0;
 };
 
-/** Per-block context from the host and the MIDI layer.
+/** Per-block context from the host, the MIDI layer and the mod matrix (docs/ARCHITECTURE.md §3,
+    §5; ADR-026).
 
-    TODO(phase-3): replaced by the ModulationContext (docs/ARCHITECTURE.md §3, §5) once the mod
-    matrix exists; until then an engine reads its parameters directly and these few global
-    sources. Tracked as RELIC-027.
+    The engine drives the matrix at its own control rate: at each control tick it calls
+    `matrix->tick()`, then for each sounding voice writes its own sources (envelopes, LFO) into
+    that voice's VoiceModSources and calls `matrix->evaluateVoice()`, then reads the offsets for
+    the destinations it owns. `matrix` is null in a test without one, and an engine then plays its
+    parameters as they are. The processor has already called `matrix->beginBlock()` and set this
+    block's plan.
 */
-struct EngineBlockContext
+struct ModulationContext
 {
     double bpm = 120.0;
     bool hostPlaying = false;
     float modWheel = 0.0f;        ///< 0..1
     float channelPressure = 0.0f; ///< 0..1, from non-MPE channel aftertouch
+    ModMatrix* matrix = nullptr;
 };
 
 /** A synthesis engine. It owns its voices and is driven by the VoiceAllocator, so it never sees
@@ -67,7 +77,8 @@ struct EngineBlockContext
 
     Differences from the interface sketched in ARCHITECTURE.md §3, which assumed the mod matrix
     existed (ADR-025): parameters are read from the registry through the engine's own ParamFrame,
-    and render() is one call per sub-block rather than renderVoices() over a voice list.
+    with the matrix's offsets applied by the engine (ADR-026), and render() is one call per
+    sub-block rather than renderVoices() over a voice list.
 */
 class Engine : public VoiceTarget
 {
@@ -82,8 +93,7 @@ public:
     virtual void reset() noexcept = 0;
 
     /** Once per host block, before any render(): reads parameter targets and the context. */
-    virtual void beginBlock(const ParameterRegistry& registry,
-                            const EngineBlockContext& context) noexcept = 0;
+    virtual void beginBlock(const ParameterRegistry& registry, const ModulationContext& context) noexcept = 0;
 
     /** Renders every sounding voice, adding into @p left and @p right (same length, at the
         engine's own rate, at most the prepared block size). Called once or more per block,

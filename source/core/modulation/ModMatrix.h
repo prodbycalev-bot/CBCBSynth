@@ -74,12 +74,16 @@ public:
     [[nodiscard]] bool isModulated(int registryIndex) const noexcept;
 
 private:
+    /** One slot's output. Global sources are read from `global`, per-voice ones from @p voice. */
     [[nodiscard]] float evaluate(const CompiledModSlot& c,
-                                 const ModSourceValues& sources,
+                                 const ModSourceValues& voice,
                                  float amountOffset,
                                  float& lagState) const noexcept;
 
     void updateLagCoefficients() noexcept;
+
+    /** Lists the smoothers the current plan reads, so a tick advances only those. */
+    void updateUsedSmoothers() noexcept;
 
     const ModPlan* current = nullptr;
 
@@ -87,6 +91,14 @@ private:
     std::array<int, kNumModSlots> amountSlot{};
     std::array<int, kNumModSlots> bypassSlot{};
     std::array<int, kNumMacros> macroSlot{};
+
+    /** Frame slots the plan reads (its slots' amounts and bypasses, the macros it uses). A tick
+        advances only these: with nothing routed a tick costs nothing (ADR-026). */
+    std::array<int, 2 * kNumModSlots + kNumMacros> usedSmoothers{};
+    int numUsedSmoothers = 0;
+    std::array<int, 2 * kNumModSlots + kNumMacros> toSnap{}; ///< newly used: snapped at the next tick
+    int numToSnap = 0;
+    std::array<bool, kNumMacros> macroUsed{};
 
     double sampleRate = 48000.0;
     int controlInterval = 8;

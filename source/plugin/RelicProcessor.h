@@ -2,6 +2,9 @@
 
 #include "OutputTap.h"
 #include "core/dsp/Oversampler.h"
+#include "core/modulation/ModMatrix.h"
+#include "core/modulation/ModPlan.h"
+#include "core/modulation/ModRouting.h"
 #include "core/params/GlobalParams.h"
 #include "core/params/ParamFrame.h"
 #include "core/params/ParameterRegistry.h"
@@ -13,6 +16,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <atomic>
 #include <memory>
 #include <vector>
 
@@ -86,8 +90,27 @@ public:
         when it opens and detaches when it closes. */
     [[nodiscard]] OutputTap& outputTap() noexcept { return tap; }
 
+    // ---------------------------------------------------------------------------- mod matrix
+
+    /** The mod matrix's routing (ADR-026). Message thread only, like everything below. */
+    [[nodiscard]] const ModRouting& modRouting() const noexcept { return routing; }
+
+    /** Replaces the routing, compiles it and publishes the plan to the audio thread, which picks it
+        up at its next block. Allocates; never call it from the audio thread. */
+    void setModRouting(const ModRouting& newRouting);
+
+    /** The routing as last compiled, for the editor: each slot's status and the reason a slot is
+        disabled. */
+    [[nodiscard]] const ModPlan& modPlanStatus() const noexcept { return *statusPlan; }
+
 private:
     void buildParameters();
+
+    /** Compiles `routing` and hands the plan to the audio thread. Message thread. */
+    void publishModPlan();
+
+    /** Takes a newly published plan, if any, and retires the one it replaces. Audio thread. */
+    void adoptModPlan() noexcept;
 
     /** Declared first: HostParameter objects and ParamFrame hold pointers into it, so it must
         outlive them and therefore be destroyed last. */
@@ -125,13 +148,22 @@ private:
     /** The engine renders at the oversampled rate into this, which brings it back down. */
     std::unique_ptr<dsp::Oversampler> oversampler;
 
-    /** Retires objects swapped out by the audio thread. Drained from the editor's timer and on
-        state load; see docs/ARCHITECTURE.md §8.
-        TODO(phase-3): nothing is retired yet — the first users are the modulation plan and the
-        engine swap. Tracked as RELIC-003. */
+    /** Retires objects swapped out by the audio thread: so far, replaced mod plans. Drained on
+        each publish, on state load, in releaseResources and on destruction; see
+        docs/ARCHITECTURE.md §8. The engine swap is its next user (RELIC-028). */
     ReleasePool releasePool{ 64 };
 
     OutputTap tap;
+
+    // The mod matrix (ADR-026). `routing` and `statusPlan` belong to the message thread. A compiled
+    // plan crosses to the audio thread through `pendingPlan`: whichever side exchanges a pointer
+    // out of it owns that plan, so a plan is never freed twice nor freed while the audio thread
+    // can see it. The audio thread owns `livePlan` and retires it through the ReleasePool.
+    ModRouting routing;
+    std::unique_ptr<ModPlan> statusPlan;
+    std::atomic<ModPlan*> pendingPlan{ nullptr };
+    std::unique_ptr<ModPlan> livePlan;
+    ModMatrix modMatrix;
 
     double currentSampleRate = 44100.0;
     int currentBlockSize = 512;
