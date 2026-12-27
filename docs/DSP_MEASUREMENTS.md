@@ -110,11 +110,50 @@ than correcting a step.
 | Through-zero FM | −60.37 dB at −1319.1 Hz vs −60.37 dB forward | Running the phase backwards costs nothing |
 | Phase accumulation drift | 0.00036 cycle/s at 1000 Hz | 0.0004 cent; float accumulation, documented in the wrap test |
 
+### Sync (`tests/dsp/OscillatorSyncTests.cpp`)
+
+The master reports where between two samples its phase wrapped (`samplesSinceWrap`); the slave acts
+at that moment, not on the nearest sample. Hard sync resets the slave's phase and corrects the jump
+in value (PolyBLEP) and slope (PolyBLAMP), split across the samples either side of the event and net
+of the correction the shape already applies for its own wrap. Reversing soft sync flips the slave's
+direction; the value is continuous, so only the slope is corrected.
+
+Alias-to-signal below 8 kHz, against the same sync done naively (reset or reversal on the sample
+after the master wraps, nothing band-limited). Masters at 1319.1 Hz (slave ratios 1.53 and 2.71)
+and 523.3 Hz (ratio 3.9):
+
+| | Corrected | Better than naive by |
+|---|---|---|
+| Hard sync, saw | −34.5 to −57.9 dB | 25 to 37 dB |
+| Hard sync, pulse | −36.7 to −58.5 dB | 33 to 40 dB |
+| Hard sync, triangle | −49.9 to −58.4 dB | 37 to 57 dB |
+| Hard sync, sine | −48.2 to −80.3 dB | 46 to 56 dB |
+| Reverse sync, saw | −23.8 to −34.4 dB | 31 to 38 dB |
+| Reverse sync, triangle | −41.7 to −49.4 dB | 55 to 60 dB |
+| Reverse sync, sine | −42.8 to −79.4 dB | 56 to 78 dB |
+
+A reversing slave repeats every two master cycles, so it is measured against half the master's
+frequency. Reversing a pulse changes neither its value nor its slope at the event, so there is
+nothing for the sync to correct and it is not listed.
+
+| Measurement | Result |
+|---|---|
+| Synced period, 480 Hz master, slave at 2.37x | repeats every 100 samples to 1e-3 |
+| Hard sync at the slave's own frequency | within 1.5e-6 of the unsynced oscillator, every shape |
+| Reverse sync, largest step (triangle / sine at 2 kHz) | the shape's own steepest slope, 0.1667 / 0.2611 |
+| `samplesSinceWrap` against the phase it came from | within 3e-8 samples forwards, 4.5e-7 backwards |
+
+Four deliberate breaks were each caught: no correction before the event, the correction after it
+ignoring the shape's own, the reversal's slope sign inverted, and the wrap position measured from
+the wrong end.
+
+Limits, by design and documented in `Oscillator.h`: hard sync is corrected only while the slave
+runs forwards (driven negative by through-zero FM it still resets, uncorrected), and when the
+slave's own wrap and the sync event fall within one sample, both are corrected only approximately.
+
 ### Not yet implemented
 
-Hard sync, soft sync and the minBLEP path. Hard sync needs its own BLEP correction at the reset
-discontinuity or the sync edge aliases on its own account; the `wrapped()` contract a syncing
-oscillator reads is already in place and tested.
+The minBLEP path (RELIC-010).
 
 ---
 

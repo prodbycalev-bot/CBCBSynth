@@ -214,3 +214,16 @@ the one that matters, and there it wins on both platforms. The scalar filters ar
 code that cannot batch voices; whether they should use `std::tanh` on Apple platforms is logged as
 RELIC-025 rather than decided from one noisy run on a virtual machine.
 
+## Oscillator sync
+
+Linux container, Release, two runs agreeing within 3 %. A master and a synced saw together, one sync
+event per master cycle (master 220 Hz, slave 596 Hz), per sample:
+
+| Pair | Median |
+|---|---|
+| saw alone, for comparison | 2.1 ns |
+| saw hard-synced to a master | 5.5 ns |
+| saw reverse-synced to a master | 5.5 to 5.7 ns |
+
+Two oscillators cost about 4.3 ns, so the sync itself, its corrections included, adds about 1 ns per
+sample on average.

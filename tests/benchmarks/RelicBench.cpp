@@ -340,6 +340,32 @@ std::vector<Result> runAll(const Options& options)
                 }
             });
     }
+    for (const auto& [mode, label] :
+         { std::pair{ Oscillator::SyncMode::Hard, "saw, hard-synced to a master" },
+           std::pair{ Oscillator::SyncMode::Reverse, "saw, reverse-synced to a master" } })
+    {
+        // Master and slave together: what a synced pair costs per sample, sync corrections included.
+        Oscillator master;
+        Oscillator slave;
+        master.prepare(kRate);
+        slave.prepare(kRate);
+        master.setFrequency(220.0f);
+        slave.setFrequency(220.0f * 2.71f);
+        add("oscillator",
+            label,
+            "master plus slave, a sync every master cycle",
+            1.0,
+            [&master, &slave, mode](int, std::span<float> out)
+            {
+                for (auto& sample : out)
+                {
+                    (void)master.nextSample();
+                    if (master.wrapped())
+                        slave.sync(mode, master.samplesSinceWrap());
+                    sample = slave.nextSample();
+                }
+            });
+    }
 
     // --- Filters: static, then with cutoff and resonance set every sample -----------------------
     const auto filterPair = [&](const std::string& name, const std::string& note, auto& filter)

@@ -41,6 +41,29 @@ namespace relic::dsp
  *  change at each corner is `8 * dt`. The derivation is spelled out because a wrong factor here
  *  does not break the waveform, it just quietly leaves aliasing in — which is why
  *  OscillatorTests.cpp measures the alias floor of every shape rather than only its appearance.
+ *
+ *  ## Sync
+ *
+ *  A master oscillator reports, after each sample, whether its phase wrapped and how far before
+ *  the next sample the wrap happened (`samplesSinceWrap`). A slave told about it with `sync()`
+ *  acts at that exact moment between its two samples, not at the nearest sample:
+ *
+ *  - **Hard sync** resets the slave's phase to zero. That is a jump in value and, for most
+ *    shapes, in slope, at a time that has nothing to do with the slave's own cycle, so it gets its
+ *    own PolyBLEP (for the value) and PolyBLAMP (for the slope), split across the sample before
+ *    the event and the sample after it, with the same scaling rules as above. Where the reset
+ *    lands, the shape's built-in correction for its own wrap fires as well, since the phase is
+ *    then just past zero; the sync correction is computed net of it. And where the slave was
+ *    about to wrap on its own but the reset comes first, the built-in correction for a wrap that
+ *    no longer happens is taken back out.
+ *  - **Reversing soft sync** flips the slave's direction instead. The value is continuous, so
+ *    only the slope jumps: a PolyBLAMP alone, again split across the event. The slave keeps
+ *    running backwards until the next sync event turns it round.
+ *
+ *  Hard sync is corrected only while the slave runs forwards. Driven by a negative frequency (as
+ *  through-zero FM can), it still resets, without the correction. Two discontinuities within one
+ *  sample, the slave's own wrap and the sync event, are corrected only approximately; they are
+ *  rare and brief, and OscillatorTests measures what the method achieves with them included.
  */
 class Oscillator
 {
@@ -51,6 +74,12 @@ public:
         Pulse = 1,
         Triangle = 2,
         Sine = 3
+    };
+
+    enum class SyncMode : int
+    {
+        Hard = 0,   ///< reset the phase to zero
+        Reverse = 1 ///< reverse the direction of travel (reversing soft sync)
     };
 
     /** Pulse width is kept this far from 0 and 1. At the extremes the two edges of the pulse fall
@@ -65,8 +94,15 @@ public:
         reset(0.0f);
     }
 
-    /** Sets the phase. Hard sync and voice start both go through here. */
-    void reset(float startPhase = 0.0f) noexcept { phase = wrapPhase(startPhase); }
+    /** Sets the phase, for a voice start. Forward travel, no sync pending. */
+    void reset(float startPhase = 0.0f) noexcept
+    {
+        phase = wrapPhase(startPhase);
+        direction = 1.0f;
+        pendingCorrection = 0.0f;
+        syncPending = false;
+        didWrap = false;
+    }
 
     /** Signed frequency in Hz. Negative runs the phase backwards for through-zero FM. */
     void setFrequency(float hz) noexcept
@@ -95,31 +131,57 @@ public:
 
     [[nodiscard]] float currentPulseWidth() const noexcept { return pulseWidth; }
 
-    /** True if the phase wrapped on the most recent sample. A second oscillator reads this to
-        implement hard sync. */
+    /** True if the phase wrapped on the most recent sample, either on its own or by a hard sync.
+        A second oscillator reads this to sync to this one. */
     [[nodiscard]] bool wrapped() const noexcept { return didWrap; }
+
+    /** When wrapped() is true: how long before the next sample the wrap happened, in samples,
+        0 to 1. This is what lets a slave place its sync event between samples rather than on one. */
+    [[nodiscard]] float samplesSinceWrap() const noexcept { return wrapAge; }
+
+    /** True while running backwards after an odd number of reversing syncs. */
+    [[nodiscard]] bool reversed() const noexcept { return direction < 0.0f; }
+
+    /** Schedules a sync event between the sample about to be rendered and the one after it,
+        @p samplesSinceEvent before the latter: pass the master's samplesSinceWrap(). Call it after
+        the master's nextSample() and before this oscillator's. */
+    void sync(SyncMode mode, float samplesSinceEvent) noexcept
+    {
+        syncPending = true;
+        syncMode = mode;
+        syncAge = std::clamp(samplesSinceEvent, 0.0f, 1.0f);
+    }
 
     [[nodiscard]] float nextSample() noexcept
     {
-        const auto dt = std::fabs(increment);
-        auto value = 0.0f;
+        const auto step = increment * direction;
+        const auto dt = std::fabs(step);
+        auto value = pendingCorrection;
+        pendingCorrection = 0.0f;
 
         switch (shape)
         {
-        case Shape::Saw: value = renderSaw(phase, dt); break;
-        case Shape::Pulse: value = renderPulse(phase, dt); break;
-        case Shape::Triangle: value = renderTriangle(phase, dt); break;
-        case Shape::Sine: value = std::sin(kTwoPi * phase); break;
+        case Shape::Saw: value += renderSaw(phase, dt); break;
+        case Shape::Pulse: value += renderPulse(phase, dt); break;
+        case Shape::Triangle: value += renderTriangle(phase, dt); break;
+        case Shape::Sine: value += std::sin(kTwoPi * phase); break;
         }
 
-        advance();
+        if (syncPending)
+        {
+            syncPending = false;
+            value += syncMode == SyncMode::Hard ? hardSync(step, dt) : reverseSync(step, dt);
+            return value;
+        }
+
+        advance(step, dt);
         return value;
     }
 
 private:
-    void advance() noexcept
+    void advance(float step, float dt) noexcept
     {
-        phase += increment;
+        phase += step;
 
         // Wrapping in both directions, because a negative increment is legitimate. Subtracting
         // once is enough: |increment| is clamped below 0.5, so a single step can never cross the
@@ -130,12 +192,131 @@ private:
         {
             phase -= 1.0f;
             didWrap = true;
+            wrapAge = dt > 0.0f ? std::min(phase / dt, 1.0f) : 0.0f;
         }
         else if (phase < 0.0f)
         {
             phase += 1.0f;
             didWrap = true;
+            wrapAge = dt > 0.0f ? std::min((1.0f - phase) / dt, 1.0f) : 0.0f;
         }
+    }
+
+    /** Resets the phase at the scheduled moment and returns the correction for the sample just
+        rendered; the correction for the next sample is left in pendingCorrection. */
+    [[nodiscard]] float hardSync(float step, float dt) noexcept
+    {
+        didWrap = true;
+        wrapAge = syncAge;
+
+        if (step <= 0.0f)
+        {
+            // Backwards: reset without correction (see the class notes).
+            phase = wrapPhase(step * syncAge);
+            return 0.0f;
+        }
+
+        const auto beforeEvent = 1.0f - syncAge;
+        auto eventPhase = phase + step * beforeEvent;
+        const auto ownWrapFirst = eventPhase >= 1.0f;
+        if (ownWrapFirst)
+            eventPhase -= 1.0f;
+
+        auto correction = 0.0f;
+
+        // The shape's own correction already anticipated a wrap that the reset now pre-empts.
+        if (!ownWrapFirst && phase > 1.0f - dt)
+            correction -= builtInCorrection(phase, dt);
+
+        const auto valueJump = naiveValue(0.0f) - naiveValue(eventPhase);
+        const auto slopeJump = (naiveSlope(0.0f) - naiveSlope(eventPhase)) * step;
+
+        // Synthetic phases that put the event where it really is relative to each sample.
+        const auto beforeT = 1.0f - beforeEvent * dt;
+        const auto afterT = syncAge * dt;
+
+        correction += 0.5f * valueJump * polyBlep(beforeT, dt) + 0.5f * slopeJump * polyBlamp(beforeT, dt);
+
+        // After the reset the phase is just past zero, so the shape adds its own wrap correction on
+        // the next sample. If the slave really did wrap just before the event, that correction is
+        // for a wrap that happened and stays; otherwise it is for one that did not, and only the
+        // difference from what it assumes is added.
+        const auto assumedValueStep = ownWrapFirst ? 0.0f : naturalValueStep();
+        const auto assumedSlopeStep = ownWrapFirst ? 0.0f : naturalSlopeStep(dt);
+        pendingCorrection = 0.5f * (valueJump - assumedValueStep) * polyBlep(afterT, dt) +
+                            0.5f * (slopeJump - assumedSlopeStep) * polyBlamp(afterT, dt);
+
+        phase = step * syncAge;
+        return correction;
+    }
+
+    /** Reverses direction at the scheduled moment; same contract as hardSync(). */
+    [[nodiscard]] float reverseSync(float step, float dt) noexcept
+    {
+        const auto beforeEvent = 1.0f - syncAge;
+        const auto eventPhase = wrapPhase(phase + step * beforeEvent);
+
+        // Continuous in value; the slope changes sign.
+        const auto slopeJump = -2.0f * naiveSlope(eventPhase) * step;
+        const auto beforeT = 1.0f - beforeEvent * dt;
+        const auto afterT = syncAge * dt;
+
+        pendingCorrection = 0.5f * slopeJump * polyBlamp(afterT, dt);
+
+        direction = -direction;
+        phase = wrapPhase(eventPhase - step * syncAge);
+        didWrap = false;
+        return 0.5f * slopeJump * polyBlamp(beforeT, dt);
+    }
+
+    /** The shape without correction, and its slope per unit of phase. */
+    [[nodiscard]] float naiveValue(float p) const noexcept
+    {
+        switch (shape)
+        {
+        case Shape::Saw: return 2.0f * p - 1.0f;
+        case Shape::Pulse: return p < pulseWidth ? 1.0f : -1.0f;
+        case Shape::Triangle: return p < 0.5f ? (4.0f * p - 1.0f) : (3.0f - 4.0f * p);
+        case Shape::Sine: return std::sin(kTwoPi * p);
+        }
+        return 0.0f;
+    }
+
+    [[nodiscard]] float naiveSlope(float p) const noexcept
+    {
+        constexpr float kSawSlope = 2.0f;
+        constexpr float kTriangleSlope = 4.0f;
+
+        switch (shape)
+        {
+        case Shape::Saw: return kSawSlope;
+        case Shape::Pulse: return 0.0f;
+        case Shape::Triangle: return p < 0.5f ? kTriangleSlope : -kTriangleSlope;
+        case Shape::Sine: return kTwoPi * std::cos(kTwoPi * p);
+        }
+        return 0.0f;
+    }
+
+    /** The value step each shape's own wrap correction assumes at phase zero... */
+    [[nodiscard]] float naturalValueStep() const noexcept
+    {
+        constexpr float kEdge = 2.0f;
+        if (shape == Shape::Saw)
+            return -kEdge;
+        return shape == Shape::Pulse ? kEdge : 0.0f;
+    }
+
+    /** ...and the slope step per sample (the triangle's corner). */
+    [[nodiscard]] float naturalSlopeStep(float dt) const noexcept
+    {
+        constexpr float kTriangleCorner = 8.0f;
+        return shape == Shape::Triangle ? kTriangleCorner * dt : 0.0f;
+    }
+
+    /** What the shape's own correction adds at phase @p t for its wrap at zero. */
+    [[nodiscard]] float builtInCorrection(float t, float dt) const noexcept
+    {
+        return 0.5f * naturalValueStep() * polyBlep(t, dt) + 0.5f * naturalSlopeStep(dt) * polyBlamp(t, dt);
     }
 
     [[nodiscard]] static float wrapPhase(float p) noexcept
@@ -247,6 +428,14 @@ private:
     float pulseWidth = 0.5f;
     Shape shape = Shape::Saw;
     bool didWrap = false;
+    float wrapAge = 0.0f;
+
+    // Sync state.
+    float direction = 1.0f;         // -1 after an odd number of reversing syncs
+    float pendingCorrection = 0.0f; // the after-event half of the last sync's correction
+    float syncAge = 0.0f;
+    SyncMode syncMode = SyncMode::Hard;
+    bool syncPending = false;
 };
 
 } // namespace relic::dsp

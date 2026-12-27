@@ -404,10 +404,9 @@ TEST_CASE("Every shape stays bounded and finite under audio-rate modulation", "[
 
 TEST_CASE("Phase reports its wrap so a second oscillator can sync to it", "[dsp][oscillator]")
 {
-    // Hard sync itself is Phase 2 work still to come; this fixes the contract the syncing
-    // oscillator will read, so it is tested before anything depends on it. What hard sync needs
-    // is that the wrap is reported on exactly the sample the cycle turns over, every cycle — the
-    // spacing, not the total.
+    // The contract a syncing oscillator reads (OscillatorSyncTests covers sync itself, and where
+    // between samples the wrap falls). What sync needs from this is that the wrap is reported on
+    // exactly the sample the cycle turns over, every cycle — the spacing, not the total.
     //
     // The total is deliberately allowed one either way. At 1000 Hz and 48 kHz the thousandth
     // wrap falls on sample 48000, one past the end of a 48000-sample window, and float phase
