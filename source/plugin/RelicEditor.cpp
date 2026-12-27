@@ -65,7 +65,9 @@ RelicEditor::RelicEditor(RelicProcessor& processorToUse)
 
     access = std::make_unique<HostParameterAccess>(processor.parameters(), processor);
     tapAdapter = std::make_unique<TapAdapter>(processor.outputTap());
-    view = std::make_unique<gui::MainView>(access.get(), tapAdapter.get(), gui::MainView::Options{});
+    gui::MainView::Options options;
+    options.engineName = processor.engineDisplayName();
+    view = std::make_unique<gui::MainView>(access.get(), tapAdapter.get(), options);
     addAndMakeVisible(*view);
 
     constrainer.setFixedAspectRatio(static_cast<double>(kBaseWidth) / static_cast<double>(kBaseHeight));

@@ -7,8 +7,10 @@
 relic_add_module(relic_voice
     SOURCES
         MidiRouter.cpp
+        VoiceAllocator.cpp
     HEADERS
         MidiRouter.h
+        VoiceAllocator.h
     DEPS
         relic_util
     NO_GUI)

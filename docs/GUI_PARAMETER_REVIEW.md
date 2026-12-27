@@ -5,103 +5,95 @@ project's parameter ID rules exactly. Don't invent new IDs or a new naming schem
 the mockup has no parameter yet, list it for review rather than adding one silently."*
 
 This is that list. The editor (`source/gui`, ADR-018) draws every control in the reference image.
-A control binds to a parameter only where the project already registers one. Today the global
-registry (`source/core/params/GlobalParams.h`) has six parameters, and two of them have a control in
-the design. Every other control is drawn in place, disabled, faded to `tokens::alpha::kUnbound`,
-shows an em dash instead of a value, and tells screen readers it is not available yet. It never
-writes anything. `tests/gui/BindingTests.cpp` checks all of this, and `tests/gui/ReviewDocTests.cpp`
-fails if a control is missing from this document.
+A control binds to a parameter where the project registers one: the voice system's globals
+(`source/core/params/GlobalParams.h`) and the Dream80 engine's parameters
+(`source/engines/Dream80/Dream80Params.cpp`, docs/DSP_NOTES/Dream80.md), the only engine so far.
+Every other control is drawn in place, disabled, faded to `tokens::alpha::kUnbound`, shows an em
+dash instead of a value, and tells screen readers it is not available yet. It never writes
+anything. `tests/gui/BindingTests.cpp` checks all of this against the plugin's own registry, and
+`tests/gui/ReviewDocTests.cpp` fails if a control is missing from this document.
 
-**No parameter IDs are proposed here.** IDs are permanent once released (ARCHITECTURE.md §4.1), so
-each one is chosen when its system is built and registered, not ahead of time by the GUI. The
-"Namespace" column gives only the §4.1 namespace the parameter will live in. Once a parameter is
-registered, binding its control is a one-line change: set `paramId` on the control's entry in
-`source/gui/panels/ControlCatalogue.h`.
+**No parameter IDs are proposed here for unbound controls.** IDs are permanent once released
+(ARCHITECTURE.md §4.1), so each one is chosen when its system is built and registered, not ahead of
+time by the GUI. The "Namespace" column gives only the §4.1 namespace the parameter will live in.
+Once a parameter is registered, binding its control is a one-line change: set `paramId` on the
+control's entry in `source/gui/panels/ControlCatalogue.h`.
 
 ## Bound today
 
+The synth panels are the Dream80 engine's panel. The engine IDs are written out in the catalogue
+rather than included from engine code, so the GUI stays independent of the engines (ADR-018).
+
 | Control key | Caption | Parameter | Notes |
 |---|---|---|---|
-| `voice.mode` | VOICE | `global.voiceMode` | Choices come from the parameter: Poly, Mono, Legato, Unison. The reference shows Poly / Mono / Legato; the parameter also has Unison, and the menu offers it. |
-| `voice.age` | AGE | `global.age` | The reference labels it ANALOG. It is the brief's Age control (§5, "Component variance"), which already exists as `global.age`, so it uses the project's name. |
+| `voice.mode` | VOICE | `global.voiceMode` | Choices come from the parameter: Poly, Mono, Legato, Unison. The reference shows Poly / Mono / Legato; the menu also offers Unison. |
+| `voice.age` | AGE | `global.age` | The reference labels it ANALOG. It is the brief's Age control (§5), so it uses the project's name. |
+| `voice.voices` | VOICES | `global.voices` | 1 to 32, default 8 (the engine's own count). Changing it releases held notes. |
+| `voice.glide` | GLIDE | `global.glide` | 0 to 10 s. Portamento time; legato phrases and Mono mode glide, fresh Poly notes glide from the voice's last pitch. |
+| `osc1.on` | OSC 1 | `engine.dream80.osc1.on` | |
+| `osc2.on` | OSC 2 | `engine.dream80.osc2.on` | |
+| `osc3.on` | OSC 3 | `engine.dream80.osc3.on` | |
+| `osc1.range` | RANGE | `engine.dream80.osc1.range` | |
+| `osc2.range` | RANGE | `engine.dream80.osc2.range` | |
+| `osc3.range` | RANGE | `engine.dream80.osc3.range` | |
+| `osc1.wave` | WAVE | `engine.dream80.osc1.wave` | |
+| `osc2.wave` | WAVE | `engine.dream80.osc2.wave` | |
+| `osc3.wave` | WAVE | `engine.dream80.osc3.wave` | |
+| `osc1.fine` | FINE | `engine.dream80.osc1.fine` | |
+| `osc2.fine` | FINE | `engine.dream80.osc2.fine` | |
+| `osc3.fine` | FINE | `engine.dream80.osc3.fine` | |
+| `osc1.level` | LEVEL | `engine.dream80.osc1.level` | |
+| `osc2.level` | LEVEL | `engine.dream80.osc2.level` | |
+| `osc3.level` | LEVEL | `engine.dream80.osc3.level` | |
+| `mix.noise` | NOISE | `engine.dream80.noise.level` | White noise into the filter. |
+| `unison.voices` | UNISON | `global.unison` | Off, 2, 4, 8 voices per note, spread across the stereo field. Changing it releases held notes. |
+| `unison.detune` | DETUNE | `global.unisonDetune` | 0 to 100 cents between the outermost unison voices. |
+| `lfo.wave` | WAVE | `engine.dream80.lfo.wave` | Sine, triangle, saw, square. The LFO moves the filter cutoff; the mod wheel adds vibrato from the same LFO. |
+| `lfo.rate` | RATE | `engine.dream80.lfo.rate` | |
+| `lfo.amount` | AMOUNT | `engine.dream80.lfo.amount` | Depth on the cutoff, up to three octaves. |
+| `lfo.sync` | SYNC | `engine.dream80.lfo.sync` | Rounds the rate to the nearest power-of-two note length at the host tempo. |
+| `lfo.retrig` | RETRIG | `engine.dream80.lfo.retrigger` | Each note restarts its own LFO at PHASE. Off: one free-running LFO for every voice. |
+| `lfo.phase` | PHASE | `engine.dream80.lfo.phase` | |
+| `filter.type` | TYPE | `engine.dream80.filter.type` | Ladder 24, Snarl 12, Morph 12, OTA 24: the four filters in source/core/dsp. |
+| `filter.cutoff` | CUTOFF | `engine.dream80.filter.cutoff` | |
+| `filter.resonance` | RESONANCE | `engine.dream80.filter.resonance` | |
+| `filter.drive` | DRIVE | `engine.dream80.filter.drive` | |
+| `filter.keytrack` | KEY TRK | `engine.dream80.filter.keyTrack` | |
+| `display.filter.model` | FILTER MODEL | `engine.dream80.filter.type` | Same parameter as `filter.type`. |
+| `display.filter.cutoff` | CUTOFF | `engine.dream80.filter.cutoff` | Same parameter as `filter.cutoff`. |
+| `display.filter.resonance` | RES | `engine.dream80.filter.resonance` | Same parameter as `filter.resonance`. |
+| `display.filter.drive` | DRIVE | `engine.dream80.filter.drive` | Same parameter as `filter.drive`. |
+| `display.filter.keytrack` | KEY | `engine.dream80.filter.keyTrack` | Same parameter as `filter.keytrack`. |
+| `env1.attack` | ATTACK | `engine.dream80.amp.attack` | ENV 1 is the amplifier envelope. |
+| `env1.decay` | DECAY | `engine.dream80.amp.decay` | |
+| `env1.sustain` | SUSTAIN | `engine.dream80.amp.sustain` | |
+| `env1.release` | RELEASE | `engine.dream80.amp.release` | |
+| `env2.attack` | ATTACK | `engine.dream80.fenv.attack` | ENV 2 is the filter envelope; its depth is `engine.dream80.filter.envAmount`, which has no control in the design. |
+| `env2.decay` | DECAY | `engine.dream80.fenv.decay` | |
+| `env2.sustain` | SUSTAIN | `engine.dream80.fenv.sustain` | |
+| `env2.release` | RELEASE | `engine.dream80.fenv.release` | |
+
+Dream80 also has parameters with no control in the design: pulse width, the series high-pass, filter
+envelope amount, pressure to cutoff, velocity to level and mod-wheel vibrato depth. They appear in
+the host's generic parameter list and are automatable; giving them controls is a layout change
+(open question 7).
 
 ## Not bound yet: controls
 
-Phase is when the project's roadmap builds the system that owns the parameter. "Engine" means the
-parameter belongs to the active engine (`engine.<id>.*`): the design's oscillator, LFO, filter and
-envelope sections are one engine's voice, and every engine registers its own.
+Phase is when the project's roadmap builds the system that owns the parameter.
 
 ### Header
 
 | Control key | Caption | Needs | Namespace | Phase |
 |---|---|---|---|---|
-| `header.model` | MODEL | The engine selector. Not a host parameter: switching engines is structural (ARCHITECTURE.md §8, swap protocol) and is stored as `activeEngineId` in plugin state (§9). It shows "No engine loaded" because no engine is registered, and it names no model that does not exist. | (state, not a parameter) | 4 |
+| `header.model` | MODEL | The engine selector. Not a host parameter: switching engines is structural (ARCHITECTURE.md §8, swap protocol) and is stored as `activeEngineId` in plugin state (§9). With one engine it names the active engine, Dream80, and offers no choice. | (state, not a parameter) | 8 |
 
-### Voice
-
-| Control key | Caption | Needs | Namespace | Phase |
-|---|---|---|---|---|
-| `voice.voices` | VOICES | Voice count | `global.*` | 3 |
-| `voice.glide` | GLIDE | Glide time | `global.*` | 3 |
-| `voice.legato` | LEGATO | Legato on/off. `global.voiceMode` already has a Legato mode; whether this LED is that mode or a separate switch is open question 4 below. | `global.*` | 3 |
-
-### Oscillators
+### Voice and mixer
 
 | Control key | Caption | Needs | Namespace | Phase |
 |---|---|---|---|---|
-| `osc1.on`, `osc2.on`, `osc3.on` | OSC 1–3 | Oscillator on/off | `engine.<id>.*` | 4 |
-| `osc1.range`, `osc2.range`, `osc3.range` | RANGE | Footage / octave | `engine.<id>.*` | 4 |
-| `osc1.wave`, `osc2.wave`, `osc3.wave` | WAVE | Waveform | `engine.<id>.*` | 4 |
-| `osc1.fine`, `osc2.fine`, `osc3.fine` | FINE | Fine tune | `engine.<id>.*` | 4 |
-| `osc1.level`, `osc2.level`, `osc3.level` | LEVEL | Oscillator level | `engine.<id>.*` | 4 |
-| `mix.osc1`, `mix.osc2`, `mix.osc3` | OSC 1–3 MIX | Mixer level | `engine.<id>.*` | 4 |
-| `mix.noise` | NOISE | Noise level | `engine.<id>.*` | 4 |
-| `unison.voices` | UNISON | Unison count (OFF/2/4/8) | `global.*` (voice system) | 3 |
-| `unison.detune` | DETUNE | Unison detune | `global.*` (voice system) | 3 |
-
-The reference shows both LEVEL knobs per oscillator and OSC MIX knobs in the mixer row. Whether
-those are two gain stages or one is an engine-design question, decided when an engine with three
-oscillators is built.
-
-### LFO
-
-| Control key | Caption | Needs | Namespace | Phase |
-|---|---|---|---|---|
-| `lfo.wave` | WAVE | LFO shape | open question 3 | 3 |
-| `lfo.rate` | RATE | LFO rate | open question 3 | 3 |
-| `lfo.amount` | AMOUNT | LFO depth | open question 3 | 3 |
-| `lfo.sync` | SYNC | Tempo sync | open question 3 | 3 |
-| `lfo.retrig` | RETRIG | Key retrigger | open question 3 | 3 |
-| `lfo.phase` | PHASE | Start phase | open question 3 | 3 |
-
-### Filter (right column) and filter display (centre)
-
-The display's knobs and model menu edit the same parameters as the FILTER section. They have
-their own control keys because they are separate controls, but each pair will bind to the same ID.
-
-| Control key | Caption | Same parameter as | Needs | Namespace | Phase |
-|---|---|---|---|---|---|
-| `filter.type` | TYPE | `display.filter.model` | Filter model: Ladder 24, Snarl 12, Morph 12, OTA 24 | `engine.<id>.*` | 4 |
-| `filter.cutoff` | CUTOFF | `display.filter.cutoff` | Cutoff | `engine.<id>.*` | 4 |
-| `filter.resonance` | RESONANCE | `display.filter.resonance` | Resonance | `engine.<id>.*` | 4 |
-| `filter.drive` | DRIVE | `display.filter.drive` | Drive | `engine.<id>.*` | 4 |
-| `filter.keytrack` | KEY TRK | `display.filter.keytrack` | Key tracking | `engine.<id>.*` | 4 |
-| `display.filter.model` | FILTER MODEL | `filter.type` | | | |
-| `display.filter.cutoff` | CUTOFF | `filter.cutoff` | | | |
-| `display.filter.resonance` | RES | `filter.resonance` | | | |
-| `display.filter.drive` | DRIVE | `filter.drive` | | | |
-| `display.filter.keytrack` | KEY | `filter.keytrack` | | | |
-
-The four filter models all exist in `source/core/dsp` and are measured (`docs/DSP_MEASUREMENTS.md`).
-What is missing is an engine that offers them as a parameter. The curve the display draws for each
-is tested against the same analogue prototypes the DSP tests use (`tests/gui/DisplayTests.cpp`).
-
-### Envelopes
-
-| Control key | Caption | Needs | Namespace | Phase |
-|---|---|---|---|---|
-| `env1.attack`, `env1.decay`, `env1.sustain`, `env1.release` | ENV 1 (Amp) | ADSR | `engine.<id>.*` or open question 3 | 2 (DSP), 3–4 (parameters) |
-| `env2.attack`, `env2.decay`, `env2.sustain`, `env2.release` | ENV 2 (Filter) | ADSR | as above | as above |
+| `voice.legato` | LEGATO | `global.voiceMode` already has a Legato mode; whether this LED shows that mode or is a separate switch is open question 4 below. | `global.*` | 5 |
+| `mix.osc1`, `mix.osc2`, `mix.osc3` | OSC 1–3 MIX | A second gain per oscillator. Dream80 has one per oscillator, bound to LEVEL; open question 8. | `engine.<id>.*` | 5 |
 
 ### Effects
 
@@ -161,10 +153,10 @@ read-only until the 32-slot matrix exists, so both are drawn empty and disabled.
 |---|---|---|---|
 | Voice knob label | ANALOG | AGE | It is `global.age`, the brief's Age control. The project's name wins (handoff: "Project decisions win"). |
 | Effects chain chip | DLV | DLY | The handoff's own text says "CH → DLY → REV"; DLV reads as a typo in the image. |
-| MODEL | "Relic L-70 · 1970 Ladder Mono" | "No engine loaded" | No engine exists yet. Showing a model name would claim one does. |
+| MODEL | "Relic L-70 · 1970 Ladder Mono" | "Dream80" | The active engine. The reference's name is not an engine the project has. |
 | PRESET | A preset name | "Default state" | No preset system yet. |
 | Voice mode menu | Poly / Mono / Legato | Poly / Mono / Legato / Unison | The menu lists the parameter's choices. |
-| Knob scale labels | Some are garbled in the image (e.g. "0,3", "0 5" around RATE) | Min/max labels only | The legible labels are kept; the garbled ones are image artefacts. |
+| Knob scale labels | The design's numbers (e.g. RANGE 64' to 2', FINE -12 to +12); some garbled ("0,3", "0 5" around RATE) | A bound knob's minimum and maximum, from its parameter (RANGE 32' to 1', FINE -100 to +100); an unbound knob keeps the design's legible labels | A scale has to describe the parameter it controls. Tested in `BindingTests.cpp` |
 | Right-click on a knob | — | Does nothing yet | The brief's "Modulate with…" menu needs the matrix (RELIC-014). |
 
 ## Open questions
@@ -186,9 +178,11 @@ rules, the project docs won by default and nothing was decided silently.
    its own parameters (`engine.<id>.*`). The current panels are written so they can become one
    engine's view, and the shared shell stays, but the two documents disagree on whether engines share
    a layout.
-3. **Where LFO and envelope parameters live.** ARCHITECTURE.md §4.1 has no namespace for
-   modulation-source settings (LFO rate, envelope times). §5 names the sources (`lfo.v1`, `env.1`)
-   but not their parameters. This gets decided in Phase 3, when those sources are built.
+3. **Where LFO and envelope parameters live.** Partly settled by Dream80 (ADR-025): the voice's
+   own LFO and its two envelopes are engine parameters (`engine.dream80.lfo.*`, `.amp.*`, `.fenv.*`),
+   because they are part of that engine's voice and every engine's differs. The brief's shared
+   modulation sources (per-voice LFOs and envelopes feeding the 32-slot matrix) are still Phase 3,
+   and still need a namespace that ARCHITECTURE.md §4.1 does not give.
 4. **LEGATO LED versus `global.voiceMode` = Legato.** The reference has both a Poly/Mono/Legato menu
    and a separate LEGATO LED. The project has only the mode. Either the LED is a view of the mode, or
    legato becomes a separate switch (and the menu loses its Legato entry). Decided with the voice
@@ -200,3 +194,10 @@ rules, the project docs won by default and nothing was decided silently.
    Reverb in fixed panels. ADR-007 and brief §7 specify eight reorderable slots, any effect in any
    slot. The editor's effect panels can become the first three slots' views, but the brief's rack
    needs a slot UI the reference does not show.
+7. **Dream80 parameters with no control.** Pulse width, the series high-pass, filter-envelope
+   amount, pressure, velocity and vibrato depth have no place in the reference layout. They work
+   and are automatable from the host; where they go on the panel is a layout decision.
+8. **OSC MIX versus LEVEL.** The reference has both a LEVEL knob on each oscillator and an OSC MIX
+   knob per oscillator in the mixer row. Dream80 has one gain per oscillator, bound to LEVEL, so the
+   MIX knobs stay unbound rather than duplicating it. Either they are removed from the layout, or
+   they become something else (for example per-oscillator pan or filter send).

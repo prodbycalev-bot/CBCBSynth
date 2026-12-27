@@ -47,11 +47,21 @@ public:
 
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
+    /** The scale labels drawn at the ends of the sweep: the design's until the knob is bound,
+        then the parameter's own minimum and maximum. */
+    [[nodiscard]] const juce::String& minLabel() const noexcept { return look.minLabel; }
+
+    [[nodiscard]] const juce::String& maxLabel() const noexcept { return look.maxLabel; }
+
     /** Steps the value as the keyboard and wheel do: one detent of a stepped parameter, or
         tokens::knob::kWheelStep of a continuous one. One complete gesture. */
     void nudge(int direction);
 
+protected:
+    void parameterBound() override;
+
 private:
+    [[nodiscard]] juce::String scaleLabel(float normalised) const;
     void showTypeIn();
     void commitTypeIn();
 

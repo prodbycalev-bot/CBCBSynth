@@ -53,13 +53,14 @@ listed. A link that is not in this table is a bug.
 | `relic_engine_<id>` | `source/engines/<Id>` | `relic_engine_base` + core | other engines, GUI |
 | `relic_gui_kit` | `source/gui/{theme,components,panels}` | `juce_gui_*`, `relic_params`, modulation **descriptors** | concrete engines, DSP internals |
 | `relic_view_<id>` | `source/gui/engine_views/<Id>` | `relic_gui_kit` + that engine's descriptor header | engine DSP implementation |
-| `Relic` | `source/plugin` | everything; engines/views via whole-archive | — |
+| `Relic` | `source/plugin` | everything; engines/views via `relic_link_engines` (ADR-025) | — |
 
 Hard rules:
 
 - **No JUCE GUI in `core/`.** `juce_dsp` and `juce_audio_basics` are allowed there (ADR-003).
-- Concrete engine and view libraries link with `$<LINK_LIBRARY:WHOLE_ARCHIVE,...>` so static self-registrars
-  survive the linker.
+- Engines register through `registerAllEngines()`, which CMake generates from `source/engines/engines.cmake`
+  (`relic_add_engine` per engine): each engine's `.cpp` has one `RELIC_REGISTER_ENGINE` line. ADR-025 replaced
+  the original whole-archive self-registration, which duplicated JUCE module objects at link time.
 - A GUI engine view may include its engine's *descriptor* header (param IDs, ranges, metadata) and nothing else.
   It never includes the engine's DSP headers.
 

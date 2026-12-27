@@ -2,7 +2,8 @@
 # (dev-release locally, ci-release on CI); see docs/PERFORMANCE.md for recorded numbers.
 
 add_executable(relic_bench RelicBench.cpp)
-target_link_libraries(relic_bench PRIVATE relic_dsp relic_params relic_util)
+target_link_libraries(relic_bench PRIVATE relic_dsp relic_params relic_util relic_voice)
+relic_link_engines(relic_bench)
 target_include_directories(relic_bench PRIVATE "${RELIC_SOURCE_ROOT}")
 target_compile_features(relic_bench PRIVATE cxx_std_20)
 relic_set_warnings(relic_bench)

@@ -18,6 +18,8 @@
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
+#include <utility>
 
 using namespace relic;
 using relic::test::EditorFixture;
@@ -63,11 +65,56 @@ TEST_CASE("Exactly the controls with a registered parameter are bound", "[gui][b
             bound.emplace(std::string{ binding.definition().key }, std::string{ binding.spec()->id });
     }
 
-    // The two the project has parameters for today (docs/GUI_PARAMETER_REVIEW.md). When a phase
-    // registers more, this list grows with the catalogue.
+    // Written out rather than derived from the catalogue, so a binding changed by mistake fails
+    // here (docs/GUI_PARAMETER_REVIEW.md). The synth panels bind to the globals and to Dream80;
+    // effects, modulation and the engine selector wait for their phases.
     const std::map<std::string, std::string> expected{
+        { "display.filter.cutoff", std::string{ "engine.dream80.filter.cutoff" } },
+        { "display.filter.drive", std::string{ "engine.dream80.filter.drive" } },
+        { "display.filter.keytrack", std::string{ "engine.dream80.filter.keyTrack" } },
+        { "display.filter.model", std::string{ "engine.dream80.filter.type" } },
+        { "display.filter.resonance", std::string{ "engine.dream80.filter.resonance" } },
+        { "env1.attack", std::string{ "engine.dream80.amp.attack" } },
+        { "env1.decay", std::string{ "engine.dream80.amp.decay" } },
+        { "env1.release", std::string{ "engine.dream80.amp.release" } },
+        { "env1.sustain", std::string{ "engine.dream80.amp.sustain" } },
+        { "env2.attack", std::string{ "engine.dream80.fenv.attack" } },
+        { "env2.decay", std::string{ "engine.dream80.fenv.decay" } },
+        { "env2.release", std::string{ "engine.dream80.fenv.release" } },
+        { "env2.sustain", std::string{ "engine.dream80.fenv.sustain" } },
+        { "filter.cutoff", std::string{ "engine.dream80.filter.cutoff" } },
+        { "filter.drive", std::string{ "engine.dream80.filter.drive" } },
+        { "filter.keytrack", std::string{ "engine.dream80.filter.keyTrack" } },
+        { "filter.resonance", std::string{ "engine.dream80.filter.resonance" } },
+        { "filter.type", std::string{ "engine.dream80.filter.type" } },
+        { "lfo.amount", std::string{ "engine.dream80.lfo.amount" } },
+        { "lfo.phase", std::string{ "engine.dream80.lfo.phase" } },
+        { "lfo.rate", std::string{ "engine.dream80.lfo.rate" } },
+        { "lfo.retrig", std::string{ "engine.dream80.lfo.retrigger" } },
+        { "lfo.sync", std::string{ "engine.dream80.lfo.sync" } },
+        { "lfo.wave", std::string{ "engine.dream80.lfo.wave" } },
+        { "mix.noise", std::string{ "engine.dream80.noise.level" } },
+        { "osc1.fine", std::string{ "engine.dream80.osc1.fine" } },
+        { "osc1.level", std::string{ "engine.dream80.osc1.level" } },
+        { "osc1.on", std::string{ "engine.dream80.osc1.on" } },
+        { "osc1.range", std::string{ "engine.dream80.osc1.range" } },
+        { "osc1.wave", std::string{ "engine.dream80.osc1.wave" } },
+        { "osc2.fine", std::string{ "engine.dream80.osc2.fine" } },
+        { "osc2.level", std::string{ "engine.dream80.osc2.level" } },
+        { "osc2.on", std::string{ "engine.dream80.osc2.on" } },
+        { "osc2.range", std::string{ "engine.dream80.osc2.range" } },
+        { "osc2.wave", std::string{ "engine.dream80.osc2.wave" } },
+        { "osc3.fine", std::string{ "engine.dream80.osc3.fine" } },
+        { "osc3.level", std::string{ "engine.dream80.osc3.level" } },
+        { "osc3.on", std::string{ "engine.dream80.osc3.on" } },
+        { "osc3.range", std::string{ "engine.dream80.osc3.range" } },
+        { "osc3.wave", std::string{ "engine.dream80.osc3.wave" } },
+        { "unison.detune", std::string{ ids::kUnisonDetune } },
+        { "unison.voices", std::string{ ids::kUnison } },
         { "voice.age", std::string{ ids::kAge } },
+        { "voice.glide", std::string{ ids::kGlide } },
         { "voice.mode", std::string{ ids::kVoiceMode } },
+        { "voice.voices", std::string{ ids::kVoices } },
     };
     CHECK(bound == expected);
 }
@@ -333,4 +380,30 @@ TEST_CASE("Typing a value sets it as one gesture; bad text and Escape change not
     cancelled.onEscapeKey();
     CHECK(handle->writes == 1);
     CHECK(f.registry.plain(index) == Catch::Approx(60.0f));
+}
+
+TEST_CASE("A bound knob's scale labels are its parameter's range, not the design's", "[gui][binding]")
+{
+    EditorFixture f;
+
+    const auto labels = [&f](std::string_view key)
+    {
+        auto* knob = dynamic_cast<gui::RotaryKnob*>(f.view->control(key));
+        REQUIRE(knob != nullptr);
+        return std::pair{ knob->minLabel().toStdString(), knob->maxLabel().toStdString() };
+    };
+
+    // The reference image draws 64' to 2' and -12 to +12; Dream80's range is 32' to 1' and its fine
+    // tune is +/-100 cents. A knob must not claim a range its parameter does not have.
+    CHECK(labels("osc1.range") == std::pair<std::string, std::string>{ "32'", "1'" });
+    CHECK(labels("osc1.fine") == std::pair<std::string, std::string>{ "-100", "+100" });
+    CHECK(labels("osc1.level") == std::pair<std::string, std::string>{ "0", "100" });
+    CHECK(labels("voice.voices") == std::pair<std::string, std::string>{ "1", "32" });
+
+    // The filter display's small knobs show their value instead of a scale, as the design does.
+    CHECK(labels("display.filter.cutoff") == std::pair<std::string, std::string>{ "", "" });
+
+    // An unbound knob keeps the design's labels.
+    const auto chorus = labels("fx.chorus.rate");
+    CHECK_FALSE(chorus.first.empty());
 }

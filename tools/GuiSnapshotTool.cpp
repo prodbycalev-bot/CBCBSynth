@@ -15,8 +15,9 @@
 
 #include "MainView.h"
 #include "binding/RegistryParameterAccess.h"
-#include "core/params/GlobalParams.h"
 #include "core/params/ParameterRegistry.h"
+#include "engines/EngineBase/EngineFactory.h"
+#include "engines/EngineBase/HostParameters.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -114,7 +115,7 @@ int main(int argc, char** argv)
     const juce::ScopedJuceInitialiser_GUI juceGui;
 
     relic::ParameterRegistry registry;
-    registry.add(relic::globalParams());
+    relic::addHostParameters(registry);
 
     if (const auto error = registry.finalise(); !error.empty())
     {
@@ -128,6 +129,9 @@ int main(int argc, char** argv)
     relic::gui::MainView::Options options;
     options.dimUnbound = !design;
     options.startTimer = false;
+
+    if (const auto engines = relic::EngineFactory::entries(); !engines.empty())
+        options.engineName = juce::String{ std::string{ engines.front().describe().displayName } };
 
     relic::gui::MainView view{ &access, design ? &signal : nullptr, options };
     view.setBounds(0, 0, 1200, 760);

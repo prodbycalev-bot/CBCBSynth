@@ -239,3 +239,32 @@ near 3.4 ns. That is about 0.2 % of the 8 % budget (1667 ns per host sample).
 Linux container, Release, three runs. Per sample: 112 to 141 ns with a fixed cutoff, 115 to 146 ns
 with cutoff and resonance set every sample, within 10 % of the scalar transistor ladder in the same
 runs (115 to 154 ns). It has no four-voice version yet (RELIC-026).
+
+## Whole engine: Dream80 (RELIC-022)
+
+Linux container (Intel Xeon @ 2.10 GHz, 4 cores; GCC 13.3, `ci-release`), one run of 15
+repetitions, `relic_bench --filter engine`. This container's CPU is not the one in the earlier
+sections, so compare these rows only with each other and with the filter rows measured in the same
+run. Not an M1 number (ADR-013).
+
+Each row is everything one instance does per host sample at 48 kHz: the engine at 96 kHz through
+the voice allocator, eight notes held, plus the 2x downsampler. No modulation slots and no effects
+exist yet, so the brief's full budget case (8 mod slots, 4 effects) is not measurable.
+
+| Case | Median ns per host sample | Fastest | Slowest | % of one core | Share of the 8 % budget |
+|---|---:|---:|---:|---:|---:|
+| 8 voices, default patch (1 oscillator, transistor ladder) | 2476 | 2405 | 2541 | 11.9 % | 148 % |
+| 8 voices, 3 oscillators + noise + high-pass, transistor ladder | 2676 | 2049 | 2947 | 12.8 % | 161 % |
+| 8 voices, 3 oscillators, OTA cascade, LFO on cutoff | 3051 | 2432 | 3807 | 14.6 % | 183 % |
+
+In the same run the scalar transistor ladder cost 153 ns per sample with cutoff and resonance
+changing every sample, and the four-voice `LadderFilterLanes` 47 ns per voice.
+
+### What this says
+
+The engine is over budget, and the filter is the reason: 8 voices x 2 (oversampling) x 153 ns is
+2450 ns, almost all of the 2476 ns measured. Oscillators, envelopes, drift, control-rate updates and
+the downsampler together are about 30 to 200 ns. Dream80 runs its voices one at a time through the
+scalar filters. Moving the transistor ladder to `LadderFilterLanes` (bit-identical, measured)
+would make the filter about 750 ns, which puts the default patch near half the budget on this
+machine. The OTA cascade needs its own lane version first (RELIC-024). Tracked as RELIC-030.

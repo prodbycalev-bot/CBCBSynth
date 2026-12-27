@@ -14,6 +14,9 @@ constexpr std::array<std::string_view, 7> kModDivisorChoices{ "1", "2", "4", "8"
 
 constexpr std::array<int, 7> kModDivisorValues{ 1, 2, 4, 8, 16, 32, 64 };
 
+constexpr std::array<std::string_view, 4> kUnisonChoices{ "Off", "2", "4", "8" };
+constexpr std::array<int, 4> kUnisonValues{ 1, 2, 4, 8 };
+
 /** The global set: parameters that exist independently of any engine, modulator or effect.
 
     The last three are the MIDI input settings (ADR-019). They live here rather than in
@@ -22,7 +25,7 @@ constexpr std::array<int, 7> kModDivisorValues{ 1, 2, 4, 8, 16, 32, 64 };
     second table would be a second place for the build order to drift. Voice-detail parameters
     (unison spread, glide) still arrive with the allocator.
 */
-const std::array<ParamSpec, 9> table{
+const std::array<ParamSpec, 13> table{
     ParamSpec{
         .id = ids::kMasterGain,
         .name = "Master",
@@ -163,6 +166,65 @@ const std::array<ParamSpec, 9> table{
         .modRate = ModRate::Control,
         .automatable = false,
     },
+    ParamSpec{
+        .id = ids::kVoices,
+        .name = "Voices",
+        // The active engine's own count by default; above it only with Extended Voices on, up to
+        // the engine's ceiling (ARCHITECTURE.md §6). 32 is the largest any engine offers.
+        .range = ParamRange::integral(1, 32),
+        .defaultPlain = 8.0f,
+        .type = ParamType::Int,
+        .unit = ParamUnit::None,
+        .smoothing = SmoothMode::None,
+        .smoothingMs = 0.0f,
+        .isModDestination = false,
+        .modScope = ModScope::Global,
+        .modRate = ModRate::Control,
+        // Changing it releases every note (VoiceAllocator), so it is a setting, not a control.
+        .automatable = false,
+    },
+    ParamSpec{
+        .id = ids::kGlide,
+        .name = "Glide",
+        .range = ParamRange::centred(0.0f, 10.0f, 0.5f),
+        .defaultPlain = 0.0f,
+        .type = ParamType::Float,
+        .unit = ParamUnit::Seconds,
+        .smoothing = SmoothMode::Block,
+        .smoothingMs = 20.0f,
+        .isModDestination = true,
+        .modScope = ModScope::PerVoice,
+        .modRate = ModRate::Control,
+    },
+    ParamSpec{
+        .id = ids::kUnison,
+        .name = "Unison",
+        .range = ParamRange::integral(0, 3),
+        .defaultPlain = 0.0f,
+        .type = ParamType::Choice,
+        .unit = ParamUnit::None,
+        .smoothing = SmoothMode::None,
+        .smoothingMs = 0.0f,
+        .isModDestination = false,
+        .modScope = ModScope::Global,
+        .modRate = ModRate::Control,
+        .automatable = false, // a layout change: it releases every note
+        .choices = std::span<const std::string_view>{ kUnisonChoices },
+    },
+    ParamSpec{
+        .id = ids::kUnisonDetune,
+        .name = "Unison Detune",
+        // Spread between the outermost unison voices.
+        .range = ParamRange::linear(0.0f, 100.0f),
+        .defaultPlain = 20.0f,
+        .type = ParamType::Float,
+        .unit = ParamUnit::Cents,
+        .smoothing = SmoothMode::Block,
+        .smoothingMs = 20.0f,
+        .isModDestination = true,
+        .modScope = ModScope::Global,
+        .modRate = ModRate::Control,
+    },
 };
 
 } // namespace
@@ -173,6 +235,14 @@ int modDivisorForChoice(int choiceIndex) noexcept
         return 32; // the default divisor, so a bad index degrades to correct behaviour
 
     return kModDivisorValues[static_cast<std::size_t>(choiceIndex)];
+}
+
+int unisonForChoice(int choiceIndex) noexcept
+{
+    if (choiceIndex < 0 || choiceIndex >= static_cast<int>(kUnisonValues.size()))
+        return 1;
+
+    return kUnisonValues[static_cast<std::size_t>(choiceIndex)];
 }
 
 std::span<const ParamSpec> globalParams() noexcept

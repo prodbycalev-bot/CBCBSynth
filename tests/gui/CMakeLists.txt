@@ -11,3 +11,5 @@ relic_add_test(relic_gui_tests
         relic_params
     LABELS
         "gui")
+# The registry the editor binds to includes every engine's parameters (addHostParameters).
+relic_link_engines(relic_gui_tests)

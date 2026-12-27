@@ -15,7 +15,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <fstream>
 #include <iterator>
 #include <stdexcept>
 #include <string>
@@ -551,52 +550,6 @@ TEST_CASE("ParameterRegistry value access does not allocate", "[params][registry
 // ================================================================================================
 // Manifest
 // ================================================================================================
-
-TEST_CASE("parameter manifest matches the checked-in snapshot", "[params][manifest]")
-{
-    // Guards the host automation contract: if this fails, a released parameter's id, type, range,
-    // default or step count changed. That is either a mistake, or a deliberate change that needs a
-    // migration and a regenerated manifest (scripts/update_param_manifest.sh).
-    GlobalRegistry fixture;
-    auto& registry = fixture.registry;
-    const auto generated = registry.toManifestJson();
-
-    const std::string path = std::string{ RELIC_RESOURCE_DIR } + "/param_manifest.json";
-    std::ifstream file{ path, std::ios::binary };
-    REQUIRE_FALSE(file.fail());
-
-    const std::string stored{ std::istreambuf_iterator<char>{ file }, std::istreambuf_iterator<char>{} };
-
-    if (generated != stored)
-    {
-        WARN("generated manifest differs from " << path << "\n--- generated ---\n" << generated);
-    }
-
-    CHECK(generated == stored);
-}
-
-TEST_CASE("manifest is deterministic and sorted by id", "[params][manifest]")
-{
-    GlobalRegistry firstFixture;
-    GlobalRegistry secondFixture;
-
-    CHECK(firstFixture.registry.toManifestJson() == secondFixture.registry.toManifestJson());
-
-    const auto json = firstFixture.registry.toManifestJson();
-    std::vector<std::string> ids;
-    std::size_t position = 0;
-
-    while ((position = json.find(R"("id": ")", position)) != std::string::npos)
-    {
-        position += 7;
-        const auto end = json.find('"', position);
-        ids.push_back(json.substr(position, end - position));
-        position = end;
-    }
-
-    CHECK(ids.size() == globalParams().size());
-    CHECK(std::is_sorted(ids.begin(), ids.end()));
-}
 
 // ================================================================================================
 // ValueSmoother

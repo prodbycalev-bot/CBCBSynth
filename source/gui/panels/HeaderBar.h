@@ -15,7 +15,7 @@ namespace relic::gui
 class HeaderBar final : public Panel
 {
 public:
-    HeaderBar(ControlSet& set, bool dim);
+    HeaderBar(ControlSet& set, bool dim, const juce::String& engineName);
 
 protected:
     void paintDecorations(juce::Graphics& g) override;

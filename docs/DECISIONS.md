@@ -223,6 +223,9 @@ self-registration depends on, needs 3.24+.
 **Decision.** `cmake_minimum_required(VERSION 3.25)`. The development container has 3.28.3, and CI pins
 3.28.x on all three platforms so generator behaviour matches.
 
+**Superseded in part by ADR-025:** engines no longer link whole-archive; they register through a
+generated `registerAllEngines()`. The CMake minimum stays.
+
 **Consequences.** None expected. Noted because whole-archive linking is load-bearing for self-registration —
 if it is ever unavailable, the fallback is an explicit `registerAllEngines()` call, which would violate the
 brief's "one registration line" rule and so needs a superseding ADR.
@@ -787,3 +790,65 @@ amount set by the resonance and not by pitch or drive (docs/DSP_MEASUREMENTS.md)
 
 **Consequences.** The Matrix VC engine's resonance range decides how flat full resonance plays;
 its DSP notes record the choice.
+
+---
+
+## ADR-025 — Engine interface v1, explicit generated registration, and Dream80's first scope
+
+**Date** 2026-12-27 · **Status** Accepted
+
+**Context.** The first engine needs the engine interface (ARCHITECTURE.md §3), a voice allocator to
+drive it, a way for engines to register without core edits (brief §3), and the host parameter
+layout that includes them (ADR-002). The user asked for a playable build as soon as possible, ahead
+of the modulation system (Phase 3), so the interface has to work before a `ModulationContext`
+exists.
+
+**Decision.**
+
+- *Voices.* `VoiceAllocator` (`core/voice`) is the `MidiRouter`'s `NoteSink` and drives a
+  `VoiceTarget` by slot: poly with a steal order (silent, then released on the same note, then
+  released, then held, oldest first within each), mono with last-note priority, legato, and unison
+  with up to 8 voices per note spread in pitch and pan. A layout change (mode, voice count, unison)
+  releases every note. Engines never see notes.
+- *Engines.* `Engine` (`engines/EngineBase`) is a `VoiceTarget` plus `describe()`, `prepare()`,
+  `reset()`, `beginBlock()` and `render()`, which adds into stereo spans at the engine's own
+  (oversampled) rate. Until Phase 3 `beginBlock` takes an `EngineBlockContext` (tempo, transport,
+  mod wheel, channel pressure) instead of a `ModulationContext` (RELIC-027).
+- *Registration.* Each engine's `.cpp` has one `RELIC_REGISTER_ENGINE(<Name>Engine)` line, which
+  defines a registration function; `relic_add_engine(<Name>)` in `source/engines/engines.cmake`
+  records the engine, and `relic_finalise_engines()` generates `registerAllEngines()`, which calls
+  each one. The plugin, the tools and the tests call it through `addHostParameters()`, the one
+  function that builds the host parameter layout (globals, then each engine's parameters in id
+  order).
+- *Per-engine voice parameters.* An engine's own oscillators, filter, envelopes and voice LFO are
+  `engine.<id>.*` parameters. The brief's shared modulation sources stay Phase 3.
+- *Global voice settings.* `global.voices` (1 to 32, default 8), `global.glide`, `global.unison`
+  (Off/2/4/8) and `global.unisonDetune` are appended to the global table.
+- *Dream80, first scope.* One layer of the CS-80's voice: three oscillators (saw, pulse, sine, 32'
+  to 1'), noise, a series high-pass, one of the four measured filter models, amp and filter
+  envelopes, velocity, per-note and channel pressure to cutoff, one LFO to cutoff with mod-wheel
+  vibrato, pitch bend, Age and drift. 2x oversampling, live mode. docs/DSP_NOTES/Dream80.md has
+  what is modelled and what is not.
+
+**Deviation from the brief.** Brief §4.1 asks for "a static registrar in each engine's .cpp file".
+That was ADR-010's whole-archive plan, and it failed at the first engine: whole-archive linking
+also forces in every object of the engine's library, including its copy of the JUCE module
+objects, which collide with the consumer's own (duplicate `juce_audio_formats` symbols at the first
+link). Static registrars also run in an unspecified order across translation units. The generated
+call keeps what the brief wants, adding an engine without editing core code: one macro line in the
+engine and one line in `engines.cmake`, which is the "one registration line" of ARCHITECTURE.md §3.
+It needs no linker flags on any platform, and the parameter layout's order is fixed by the factory's
+sort by id, not by link order.
+
+**Rejected.**
+- *Keep whole-archive and strip JUCE from the engine libraries.* Engines use `juce_dsp` (filter
+  design), so the objects would still be pulled in through it.
+- *A hand-written `registerAllEngines()` list in core code.* Every new engine would edit core code,
+  which the brief forbids.
+- *Dream80's dual layer, ring modulator, ribbon and the CS-80 envelope levels now.* The user asked
+  for a playable build first; these are Dream80's own later scope (RELIC-029), and none of them
+  changes the interface.
+
+**Consequences.** ADR-010's whole-archive requirement no longer applies; CMake 3.25 stays. A new
+engine's class must be named `<Name>Engine` for `relic_add_engine(<Name>)`, which the generated
+call relies on; a mismatch fails at link time with the missing function's name.

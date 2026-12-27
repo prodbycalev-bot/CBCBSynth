@@ -56,7 +56,7 @@ Inside `processBlock` and anything it calls — including every `Engine`, `ModMa
 
 ### Traps when running the gates
 
-Five ways a gate has silently reported a pass it did not earn. Check for them before believing a
+Six ways a gate has silently reported a pass, or failed, for a reason that was not the code. Check for them before believing a
 green result.
 
 - **A stale test binary.** `ctest` happily runs the last binary that built. If the build failed,
@@ -79,6 +79,9 @@ green result.
   `ci-linux-asan` is clang with it, and the two do not warn about the same things —
   `-Wunused-const-variable` fires on clang and not on GCC, so a "0 warnings" dev-debug build has
   already hidden an error that fails CI. Build the clang preset too before calling a change clean.
+- **A glob that formats CMake files.** `clang-format -i source/engines/X/*` reformats the folder's
+  `CMakeLists.txt` as if it were C++, and the result still configures far enough to fail with a
+  baffling "Cannot find source file: .h". Format `*.h` and `*.cpp` only — `git ls-files '*.h' '*.cpp'`.
 - **A build tree configured before the target existed.** `cmake --build --preset X --target Y`
   fails with "No rule to make target" if that preset was configured earlier. Reconfigure the
   preset after adding a target, for every preset, not just the one you are working in.
@@ -173,8 +176,10 @@ it first). The contract:
 
 1. New folder `source/engines/<Id>/` with the engine, its descriptor and its `ParamSpec` table.
 2. New folder `source/gui/engine_views/<Id>/` with the view.
-3. `RELIC_REGISTER_ENGINE (…)`, `RELIC_REGISTER_ENGINE_VIEW (…)`, and `relic_add_engine (<Id>)` in
-   `source/engines/engines.cmake`.
+3. `RELIC_REGISTER_ENGINE(<Id>Engine)` in the engine's `.cpp`, inside `namespace relic`, and
+   `relic_add_engine(<Id>)` in `source/engines/engines.cmake`. The class must be named `<Id>Engine`:
+   the generated `registerAllEngines()` calls `relicRegisterEngine_<Id>Engine()` (ADR-025). Views:
+   `RELIC_REGISTER_ENGINE_VIEW (…)`, when engine views exist.
 4. `docs/DSP_NOTES/<Id>.md`: original topology, what is modelled, what is approximated, listening checklist.
 5. Factory presets, benchmark, golden renders.
 

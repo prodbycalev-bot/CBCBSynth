@@ -31,6 +31,57 @@ RotaryKnob::RotaryKnob(const ControlDef& definition, KnobLook knobLook)
 {
 }
 
+juce::String RotaryKnob::scaleLabel(float normalised) const
+{
+    // A scale label is the value as the readout shows it, shortened to fit under the sweep: the
+    // number without its unit, except where the unit changes the meaning (k for kHz, s and ms).
+    auto full = binding().text(normalised).trim();
+    const auto* spec = binding().spec();
+
+    if (spec == nullptr || !binding().choiceNames().isEmpty())
+        return full;
+
+    int numberEnd = 0;
+
+    while (numberEnd < full.length() &&
+           (juce::CharacterFunctions::isDigit(full[numberEnd]) || full[numberEnd] == '.' ||
+            full[numberEnd] == '-' || full[numberEnd] == '+'))
+        ++numberEnd;
+
+    auto number = full.substring(0, numberEnd);
+    const auto unit = full.substring(numberEnd).trim();
+
+    if (number.containsChar('.'))
+        number = number.trimCharactersAtEnd("0").trimCharactersAtEnd(".");
+
+    // A sign only where the range has both: "+0" on a 0-to-100 knob reads as an offset.
+    if (number.startsWith("+") && spec->range.minValue >= 0.0f)
+        number = number.substring(1);
+
+    // Zero needs no unit, and the space under a knob is tight.
+    if (number == "0" || number == "-0")
+        return "0";
+
+    if (unit == "kHz")
+        return number + "k";
+
+    if (unit == "s" || unit == "ms")
+        return number + unit;
+
+    return number;
+}
+
+void RotaryKnob::parameterBound()
+{
+    // Only where the design draws a scale: the filter display's small knobs show their value
+    // instead, and labels there would overlap it.
+    if (look.minLabel.isNotEmpty())
+        look.minLabel = scaleLabel(0.0f);
+
+    if (look.maxLabel.isNotEmpty())
+        look.maxLabel = scaleLabel(1.0f);
+}
+
 void RotaryKnob::place(juce::Point<int> centre, int captionY)
 {
     const auto captionHeight = juce::roundToInt(t::type::kCaption * 1.3f);

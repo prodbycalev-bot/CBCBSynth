@@ -50,6 +50,11 @@ protected:
     /** Redraw for a new value. Controls with child widgets override this to update them. */
     virtual void valueChanged() { repaint(); }
 
+    /** Called once by connect() when the control has found its parameter, before the first
+        valueChanged(). A control whose drawing describes the parameter (a knob's scale labels)
+        takes it from binding().spec() here, so it shows the parameter's range, not the design's. */
+    virtual void parameterBound() {}
+
     /** For view-state controls: call from the constructor. */
     void markAsViewState() noexcept { viewState = true; }
 

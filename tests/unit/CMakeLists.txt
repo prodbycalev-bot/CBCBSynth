@@ -41,3 +41,12 @@ relic_add_test(relic_midi_tests
         relic_voice
     LABELS
         "voice;rt-safety")
+
+# Note-to-voice assignment, against a recording stand-in for the engine.
+relic_add_test(relic_voice_allocator_tests
+    SOURCES
+        VoiceAllocatorTests.cpp
+    DEPS
+        relic_voice
+    LABELS
+        "voice;rt-safety")

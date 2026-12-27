@@ -6,19 +6,18 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and verified · `[!
 Each phase ends with: build green on all CI platforms, tests green, pluginval 10 green, docs updated, a
 commit, and a short written status (done / measured numbers / known issues / next).
 
-Current position: **Phase 2 in progress — harness, Age model, oscillators, four of the five
-filters (transistor ladder, diode ladder, state-variable, OTA cascade, Sallen-Key) and the ADAA saturators (tanh,
-hard clip, triangle wavefolder), oversampling (ADR-020), envelopes (ADR-021) and smoothers (ADR-022)
-benchmarks, oscillator sync and the analog drift model done: Phase 2 is complete, with the optional minBLEP path (RELIC-010), the diode and triode saturator curves (RELIC-017) and four-voice versions of the OTA and diode ladders (RELIC-024, RELIC-026) deferred.** MIDI and MPE input was brought forward from Phase 3 (ADR-019).
-329 tests pass (184 DSP, 39 MIDI, 23 GUI, 6 output-tap, and the unit suites), the build is warning-free, clang-format and
-clang-tidy are clean, and the Phase 1 gates still hold (ASan+UBSan green, pluginval strictness 10
-SUCCESS on the Linux VST3). Brought forward from Phase 5: the CBCB editor from the GUI handoff
-(ADR-018). Two controls are bound to parameters; the rest wait for their systems and are listed in
-`docs/GUI_PARAMETER_REVIEW.md`. Measured DSP numbers are in `docs/DSP_MEASUREMENTS.md`. Phase 1's exit
-criterion is now testable: the repository has a GitHub remote and CI runs on every push. CI on push is
-macOS-only for now: the universal build, all tests, pluginval 10 (VST3 and AU), `auval -strict` and
-clap-validator are green there. Linux, Windows and the lint jobs run on manual dispatch; Windows
-needs RELIC-020 first.
+Current position: **Phase 4 in progress, ahead of Phase 3 at the user's request: the first
+playable build.** Phase 2 (the DSP library) is complete, with the optional minBLEP path
+(RELIC-010), the diode and triode saturator curves (RELIC-017) and four-voice versions of the OTA
+and diode ladders (RELIC-024, RELIC-026) deferred. MIDI and MPE input was brought forward from
+Phase 3 (ADR-019), and so now are the voice allocator and the engine interface (ADR-025). Dream80
+plays in all formats: MIDI and MPE through the allocator into the engine at 2x oversampling, 46
+editor controls bound (docs/GUI_PARAMETER_REVIEW.md). It is over the CPU budget until its voices
+use the four-voice ladder (RELIC-030), and the modulation matrix, effects and presets are still
+Phases 3, 6 and 7. 360 tests pass, the build is warning-free, clang-format and clang-tidy are
+clean, ASan+UBSan are green. CI on push is macOS-only for now: the universal build, all tests,
+pluginval 10 (VST3 and AU), `auval -strict` and clap-validator. Linux, Windows and the lint jobs run
+on manual dispatch; Windows needs RELIC-020 first.
 
 ---
 
@@ -141,13 +140,16 @@ needs RELIC-020 first.
 
 ## Phase 3 — Voice and modulation system
 
-- [ ] `VoiceAllocator`: poly/mono/legato/unison, steal oldest/quietest/same-note, fade-before-reuse
+- [x] `VoiceAllocator` (ADR-025), brought forward with Dream80: poly/mono/legato/unison (2/4/8 per
+      note, detune and pan spread), steal order silent → released same note → released → held,
+      oldest first; the engine fades a stolen or killed voice over 3 ms. `global.voices`,
+      `global.glide`, `global.unison`, `global.unisonDetune`. 10 tests including a 100,000-event
+      fuzz under `RtGuard`. Quietest-voice stealing needs engine levels and is not done
 - [x] MIDI and MPE input (`MidiRouter`, ADR-019), brought forward from Phase 3 at the user's request:
       notes with release and high-resolution velocity, sustain and sostenuto, channel-mode messages,
       RPN 0, MCM zones with the overlap rule, per-note bend/pressure/slide, non-MPE fallback with poly
       aftertouch, global MIDI sources. `global.mpe`, `global.bendRange`, `global.mpeBendRange`;
       `supportsMPE()`. 39 tests, including a 200,000-message random stream under `RtGuard`.
-      Events go nowhere until the allocator exists (RELIC-006)
 - [ ] Mod sources: envelopes ×3, voice LFOs ×2, global LFOs ×2, macros ×8, MIDI (wheel/bend/AT/CC learn —
       the values exist in `MidiRouter::sources()`; the sources that read them do not),
       transport ramps, sidechain follower, Lorenz, MSEG ×2 (32 breakpoints, loop, per-segment curves),
@@ -165,17 +167,25 @@ needs RELIC-020 first.
 
 ## Phase 4 — Engine 1: Dream80
 
-- [ ] `docs/DSP_NOTES/Dream80.md`: CS-80 topology, what is modelled, what is approximated
-- [ ] Dual-layer voice architecture, per-layer tuning
-- [ ] HPF → LPF in series per layer, "brilliance" and "resonance" controls
-- [ ] Polyphonic aftertouch → filter/brightness
-- [ ] Ring modulator, sub-oscillator detune (the chorus-like thickening)
-- [ ] Ribbon controller as an engine-native mod source
-- [ ] CS-80-style envelopes (initial level / attack level quirks)
-- [ ] 8 native voices, Extended to 32; SIMD lanes of 4 where topology allows
-- [ ] Benchmark: ≤ 8 % of one core (M1, 48 kHz, 128 samples, 2× OS, 8 mod slots, 4 FX) — see ADR-013 on
-      where that number can actually be measured
-- [ ] Listening checklist written into DSP_NOTES
+- [x] Engine interface, factory and generated registration (ADR-025); `addHostParameters()` builds
+      the one host layout for the plugin, the manifest tool and the tests
+- [x] First playable scope (ADR-025): three oscillators, noise, series HPF, four filter models,
+      amp and filter envelopes, velocity, per-note pressure, LFO, vibrato, bend, glide, Age and
+      drift, 2x live oversampling, sample-accurate MIDI. 41 parameters; 14 engine tests and 6
+      processor tests (the plugin's own `processBlock`, closing RELIC-009)
+- [x] `docs/DSP_NOTES/Dream80.md`: CS-80 topology, what is modelled, what is approximated
+- [ ] Dual-layer voice architecture, per-layer tuning (RELIC-029)
+- [~] HPF → LPF in series: done for one layer; HPF resonance and per-layer brilliance are RELIC-029
+- [x] Polyphonic aftertouch → filter (per-note pressure, MPE or poly aftertouch); to level is RELIC-029
+- [ ] Ring modulator, sub-oscillator detune (the chorus-like thickening) (RELIC-029)
+- [ ] Ribbon controller as an engine-native mod source (RELIC-029, needs Phase 3)
+- [ ] CS-80-style envelopes (initial level / attack level quirks): in `dsp::Envelope`, not yet
+      parameters (RELIC-029)
+- [~] 8 native voices, Extended to 32; SIMD lanes of 4 where topology allows (RELIC-030)
+- [~] Benchmark: ≤ 8 % of one core (M1, 48 kHz, 128 samples, 2× OS, 8 mod slots, 4 FX) — see ADR-013 on
+      where that number can actually be measured. Whole-engine rows exist (RELIC-022 closed); the
+      engine is at 148 % of the budget on the local tier (PERFORMANCE.md), RELIC-030
+- [x] Listening checklist written into DSP_NOTES
 - [ ] Golden-file regression renders
 
 ---
@@ -279,12 +289,12 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | RELIC-001 | Melatonin Blur / Inspector are pinned in `Dependencies.cmake` but not fetched (`RELIC_WITH_GUI_TOOLING=OFF`) | Phase 5 | The editor exists now, but needs neither yet: the handoff's glow is a wide translucent stroke under a crisp one, drawn with `juce::Path` (`theme/Paint.cpp`). Blur is worth fetching only if profiling or the light theme calls for real shadows; Inspector is debug tooling to add when layout work on the shell starts |
 | RELIC-002 | ~~`StateStore` JSON encoding lives in `source/plugin`~~ **Closed in Phase 1.** Moved to `source/core/presets` as `relic_presets` | — | It only ever needed `juce_core`, and moving it made the round-trip gate testable without an `AudioProcessor` |
 | RELIC-003 | `ReleasePool` is constructed in `RelicProcessor` but has no users | Phase 3 | Nothing structural is swapped yet; it exists so the swap protocol has somewhere to retire objects when engines arrive |
-| RELIC-004 | Only the 6 global parameters are registered; mod, macro, engine and FX parameters are absent | Phases 3, 4, 6 | Each block registers its own; the union in ADR-002 is assembled as they land |
+| RELIC-004 | 13 global parameters and Dream80's 41 are registered (54); mod, macro and FX parameters are absent | Phases 3, 6 | Each block registers its own, appended in `addHostParameters()` after the engines; the union in ADR-002 is assembled as they land |
 | RELIC-005 | No AAX target. The stanza and docs are in place but guarded off | Phase 10 | Avid's SDK cannot be committed and needs a developer account (ADR-017) |
-| RELIC-006 | `preparePlayback`/`processBlock` render nothing; `getTailLengthSeconds` returns 0; MIDI note events are dropped | Phases 3, 4, 6 | No allocator, engine or FX exist yet. `processBlock` clears its output rather than returning a plausible-looking signal. The `MidiRouter` runs on every block, but its `NoteSink` is a placeholder that drops events until the `VoiceAllocator` replaces it (Phase 3). Messages are handled at the block start; splitting the render at each message's sample position arrives with the first engine (Phase 4) |
+| RELIC-006 | ~~`processBlock` renders nothing; MIDI note events are dropped~~ **Closed in Phase 4 (ADR-025).** Notes go through the `VoiceAllocator` to Dream80, rendered sample-accurately between MIDI messages. `getTailLengthSeconds` still returns 0 | Phase 6 (tail) | The tail is the effects': a synth's release ends with its notes, and the host keeps calling `processBlock` while it plays |
 | RELIC-007 | CI has never executed. The macOS and Windows legs, the AU format and the clap-validator step are unverified | When a GitHub remote exists | This container is Linux only and nothing has been pushed; see ADR-013 |
 | RELIC-008 | `clap-validator` was not run locally against the built `.clap` | When a validator binary is available | Building it from source in this session was declined by the sandbox; CI installs it from a pinned tag |
-| RELIC-009 | No test instantiates `RelicProcessor`, so `processBlock` never runs under ASan/UBSan or in the unit suite | Phase 3 | The processor's code is in the plugin target, which is not linkable by a test. A `relic_plugin_core` library, or a processor-level fixture, lands with the voice system |
+| RELIC-009 | ~~No test instantiates `RelicProcessor`~~ **Closed in Phase 4.** `tests/plugin/ProcessorTests.cpp` links the plugin's shared-code target and runs `processBlock` under the unit suite and ASan/UBSan | — | It takes the plugin target's include paths and definitions rather than relinking JUCE |
 | RELIC-010 | No minBLEP path. The PolyBLEP oscillator's alias suppression near Nyquist is only ~8 dB, against ~31 dB in the midrange | Phase 2, after filters | A two-sample PolyBLEP's correction has nulls at multiples of the sample rate, so it helps least where the ear notices least. Measured in `DSP_MEASUREMENTS.md`; the brief lists minBLEP as optional, so it is sequenced after the blocks with no alternative |
 | RELIC-011 | `StateVariableFilter` is linear: no saturation anywhere | Phase 4 | The ladder saturates inside its loop because that is the original's character. Inventing a curve for the 12 dB section before an engine's voicing asks for one would be guessing; the decision gets made against something audible when Dream80 needs its filter pair to colour. `TODO(phase-4)` is in the header |
 | RELIC-012 | Changing `OtaCascadeFilter`'s slope steps the output | Phase 4 | The two-pole and four-pole taps are different signals, so no state handling inside the filter makes them equal; the step is inherent to changing the tap. A click-free slope change is a crossfade between the two taps, which belongs to whatever modulates the slope rather than to the filter. Measured bounded at 0.159 peak-to-peak in `DSP_MEASUREMENTS.md`; `TODO(phase-4)` is in the test |
@@ -297,7 +307,7 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | RELIC-019 | The MPE and bend-range parameters have no control in the editor | Phase 5 (settings panel) | The reference design has no settings or keyboard/MPE view (`docs/GUI_PARAMETER_REVIEW.md`). The host's generic parameter list shows them meanwhile |
 | RELIC-020 | Windows CI is off, and its release build fails on MSVC warning C4723 | When Windows CI is re-enabled | CI runs only the macOS build on push for now (the user's call; Linux, Windows and the lint jobs still run by manual dispatch). The last Windows run stopped on C4723 "potential divide by 0" at `ParamRange.h:50,101` and `Saturator.h:222,234`: divisions already guarded against zero that MSVC's optimiser flags once Release builds use `/fp:precise` instead of `/fp:fast`. Restructure the guards so the division is unreachable on the zero path, then restore the matrix entries in `ci.yml` |
 | RELIC-021 | An oversampling factor or mode change is not yet swapped into a running chain | Phase 4 (first engine) | `Oversampler` and `Crossfade` exist and a crossfaded 1x to 2x change measures no click (DSP_MEASUREMENTS.md). Nothing runs at the oversampled rate until an engine does, so the swap protocol (build off-thread, `CommandFifo`, 20 ms crossfade, `ReleasePool`) is wired when Dream80's chain exists |
-| RELIC-022 | `relic_bench` measures DSP blocks only; no whole-engine benchmark (`--engine`, voices, mod slots, FX) | Phase 4 (first engine) | The brief's budget is for a whole engine, and none exists yet. The block numbers in PERFORMANCE.md show where it will go |
+| RELIC-022 | ~~No whole-engine benchmark~~ **Closed in Phase 4.** `relic_bench --filter engine` measures Dream80 with 8 voices at 2x through the allocator and downsampler (PERFORMANCE.md). Mod slots and effects join it when they exist | — | |
 | RELIC-023 | The transistor ladder (259 ns/sample) and OTA cascade (310 ns) are too slow for the budget at full polyphony | Phase 4, before Dream80 is benchmarked | Measured on the local tier (PERFORMANCE.md): 8 tanh evaluations in series per sample are latency-bound. Step 1 done: `fastTanh`, within 1.3e-6, took the ladder to 146 ns and the OTA to 176 ns with no measurable change to their sound. Step 2 done: `LadderFilterLanes`, four voices per SIMD batch, bit-identical to the scalar ladder, 41 ns per voice; 8 voices at 2x now take 39 % of the budget on the local tier and 51 % on the macOS runner. Closes once a whole engine is measured (RELIC-022). Each step re-measured; the accuracy tests in DSP_MEASUREMENTS.md must still pass |
 | RELIC-024 | The OTA cascade (176 ns/sample) has no four-voice SIMD version | When an engine first uses the OTA cascade | Same shape as the transistor ladder, so `LadderFilterLanes`' approach applies and should give a similar 3 to 4x. Not ported ahead of a user, so the lane version cannot drift from a filter no engine runs yet. |
 | RELIC-025 | On the macOS runner, `fastTanh` made the scalar ladder, OTA cascade and Sallen-Key 4 to 27 % slower than with the platform's `std::tanh` (4.3 ns there, 13 ns on Linux) | Before the first engine that uses a scalar nonlinear filter is benchmarked | One run on a virtual machine (PERFORMANCE.md). Compare on more runs, and against `xsimd::tanh` in the lane version, before choosing the tanh per platform. The lane version is unaffected: four voices per batch are 2.5 to 2.9x faster there too. |
@@ -316,3 +326,7 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | pluginval 10 is strict about state/automation edge cases | Late CI surprises | Run it from Phase 1 on the empty shell, not at the end |
 | pluginval can pass over a broken state path | False confidence in the gate that matters most for user projects | Demonstrated in Phase 1: a save that lost its entire payload passed strictness 10, because pluginval sets values, saves, restores and compares, and a restore that silently fails leaves the values already in place. Our own round-trip tests scramble the registry between save and load. Keep both |
 | clang-tidy explanations written inside a folded YAML `Checks: >` block are read as check globs, not comments | Checks silently not applied; a gate that reports clean while doing less than it says | Both `.clang-tidy` files carry a warning above the key, and the config is asserted to contain no entry with whitespace or `#` |
+| RELIC-027 | Engines take an `EngineBlockContext` (tempo, transport, mod wheel, channel pressure), not a `ModulationContext` | Phase 3 | The mod matrix does not exist; the context carries what Dream80 needs now. `TODO(phase-3)` is in `Engine.h`. The mod wheel and channel pressure are read at the block start, so a change takes effect one block late |
+| RELIC-028 | One engine, created in `prepareToPlay`; no engine selector, no engine swap, no `global.oversampling` parameter | Phase 8 (second engine) | With one engine there is nothing to switch. The swap (build off-thread, atomic pointer, `ReleasePool`, ARCHITECTURE.md §8) and the oversampling setting (with RELIC-021's crossfade) arrive with Matrix VC. MODEL names the engine and stays unbound |
+| RELIC-029 | Dream80 is one layer: no second layer, ring modulator, ribbon, envelope initial/attack levels, HPF resonance, per-layer brilliance, pressure to level and pitch, glissando | Phase 4 | The first playable scope (ADR-025). docs/DSP_NOTES/Dream80.md lists each; none changes the engine interface |
+| RELIC-030 | Dream80 runs its voices through the scalar filters: 148 to 183 % of the CPU budget on the local tier | Phase 4, next | The scalar transistor ladder is almost all of the cost (PERFORMANCE.md, "Whole engine"). Grouping voices four at a time through `LadderFilterLanes` should bring the default patch near half the budget; the OTA cascade needs RELIC-024 first. Must stay bit-identical, as the lane ladder already is |

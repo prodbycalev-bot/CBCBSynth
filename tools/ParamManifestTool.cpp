@@ -6,8 +6,8 @@
 //
 // Regenerate with scripts/update_param_manifest.sh — never by hand.
 
-#include "core/params/GlobalParams.h"
 #include "core/params/ParameterRegistry.h"
+#include "engines/EngineBase/HostParameters.h"
 
 #include <cstdio>
 #include <iostream>
@@ -16,9 +16,8 @@ int main()
 {
     relic::ParameterRegistry registry;
 
-    // Must match the build order used by the plugin, or the manifest describes a layout that does
-    // not exist. Engines, mod slots, FX slots and macros join this list in later phases.
-    registry.add(relic::globalParams());
+    // The same function the plugin uses, so the manifest describes the layout the plugin has.
+    relic::addHostParameters(registry);
 
     const auto error = registry.finalise();
 

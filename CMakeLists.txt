@@ -106,6 +106,7 @@ add_subdirectory(source/core/params)
 add_subdirectory(source/core/dsp)
 add_subdirectory(source/core/voice)
 add_subdirectory(source/core/presets)
+include(source/engines/engines.cmake)
 add_subdirectory(resources)
 # The GUI kit was brought forward from Phase 5 at the user's request (docs/ROADMAP.md, Phase 5).
 add_subdirectory(source/gui)
@@ -114,7 +115,6 @@ add_subdirectory(source/plugin)
 # TODO(phase-3): source/core/modulation
 # TODO(phase-6): source/core/fx
 # source/core/presets already exists (StateStore); Phase 7 adds preset files and metadata to it.
-# Engines are added in Phase 4 via source/engines/engines.cmake.
 
 add_subdirectory(tools)
 

@@ -14,7 +14,7 @@ namespace relic::gui
 namespace t = tokens;
 namespace L = layout;
 
-MainView::MainView(ParameterAccess* parameters, AudioTap* tap, Options options)
+MainView::MainView(ParameterAccess* parameters, AudioTap* tap, const Options& options)
 {
     setLookAndFeel(&lookAndFeel);
     setSize(L::kWidth, L::kHeight);
@@ -31,7 +31,7 @@ MainView::MainView(ParameterAccess* parameters, AudioTap* tap, Options options)
 
     // Back to front: the centre frame first, so the displays sit on it.
     add(std::make_unique<CentreFrame>());
-    add(std::make_unique<HeaderBar>(controlSet, options.dimUnbound));
+    add(std::make_unique<HeaderBar>(controlSet, options.dimUnbound, options.engineName));
     add(std::make_unique<OscillatorPanel>(controlSet));
     add(std::make_unique<LfoPanel>(controlSet));
     add(std::make_unique<VoicePanel>(controlSet));

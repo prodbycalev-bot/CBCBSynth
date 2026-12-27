@@ -1,8 +1,8 @@
 #pragma once
 
-// Shared setup for the GUI tests: the editor's root view over the real global parameter
-// registry, with no host and no audio. JUCE's GUI subsystem is started once per test process by
-// the listener in GuiTestListener.cpp.
+// Shared setup for the GUI tests: the editor's root view over the plugin's real parameter
+// registry (addHostParameters), with no host and no audio. JUCE's GUI subsystem is started once per test
+// process by the listener in GuiTestListener.cpp.
 
 #include "MainView.h"
 #include "binding/RegistryParameterAccess.h"
@@ -10,6 +10,7 @@
 
 #include "core/params/GlobalParams.h"
 #include "core/params/ParameterRegistry.h"
+#include "engines/EngineBase/HostParameters.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -26,11 +27,13 @@ struct EditorFixture
 {
     EditorFixture()
     {
-        registry.add(globalParams());
+        addHostParameters(registry); // the plugin's own layout: globals and every engine
         REQUIRE(registry.finalise().empty());
         access = std::make_unique<gui::RegistryParameterAccess>(registry);
         view = std::make_unique<gui::MainView>(
-            access.get(), nullptr, gui::MainView::Options{ .dimUnbound = true, .startTimer = false });
+            access.get(),
+            nullptr,
+            gui::MainView::Options{ .dimUnbound = true, .startTimer = false, .engineName = {} });
     }
 
     ~EditorFixture()

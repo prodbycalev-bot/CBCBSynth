@@ -39,9 +39,14 @@ public:
 
         /** Start the display/poll timer. Tests drive tick() by hand instead. */
         bool startTimer = true;
+
+        /** The active engine's display name, for the MODEL field. Empty when there is none. The
+            plugin passes it in, so the GUI never depends on engine code (ADR-018).
+            TODO(phase-8): MODEL becomes a selector once a second engine exists. RELIC-028. */
+        juce::String engineName;
     };
 
-    MainView(ParameterAccess* parameters, AudioTap* tap, Options options);
+    MainView(ParameterAccess* parameters, AudioTap* tap, const Options& options);
     ~MainView() override;
 
     void paint(juce::Graphics& g) override;

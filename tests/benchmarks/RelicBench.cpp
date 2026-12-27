@@ -27,6 +27,9 @@
 #include "core/dsp/StateVariableFilter.h"
 #include "core/params/ValueSmoother.h"
 #include "core/util/Rng.h"
+#include "core/voice/VoiceAllocator.h"
+#include "engines/EngineBase/EngineFactory.h"
+#include "engines/EngineBase/HostParameters.h"
 
 #include <algorithm>
 #include <array>
@@ -577,6 +580,96 @@ std::vector<Result> runAll(const Options& options)
         }
     }
 
+    // --- Whole engine: everything one instance does per host sample, at 2x live ------------------
+    //
+    // The brief's budget is for this row (§5): one engine at its full original polyphony. Each
+    // case is the engine at its own rate, through the allocator, plus the 2x downsampler, per host
+    // sample, with eight notes held. RELIC-022.
+    {
+        relic::ParameterRegistry registry;
+        relic::addHostParameters(registry);
+
+        if (registry.finalise().empty())
+        {
+            const auto engineCase = [&](const std::string& name,
+                                        const std::string& note,
+                                        int voices,
+                                        const std::function<void()>& configure)
+            {
+                registry.resetToDefaults();
+                configure();
+
+                auto engine = relic::EngineFactory::create("dream80");
+                Oversampler os{ 2, 1, OversamplingMode::Live, OversamplingUse::Source };
+                os.prepare(kBlock);
+                engine->prepare(relic::EnginePrepare{ 2.0 * kRate, 2 * kBlock, 32, 0 }, registry);
+
+                relic::VoiceAllocator allocator;
+                allocator.setTarget(engine.get());
+                relic::AllocatorSettings settings;
+                settings.voices = voices;
+                allocator.setSettings(settings);
+
+                for (int v = 0; v < voices; ++v)
+                {
+                    relic::NoteOnEvent e;
+                    e.noteId = static_cast<std::uint32_t>(v + 1);
+                    e.note = static_cast<std::uint8_t>(48 + 5 * v);
+                    e.velocity = 0.8f;
+                    allocator.noteOn(e);
+                }
+
+                std::vector<float> left(kBlock);
+                std::vector<float> right(kBlock);
+                const relic::EngineBlockContext context{};
+
+                add("engine",
+                    name,
+                    note,
+                    1.0,
+                    [&](int, std::span<float> out)
+                    {
+                        const auto n = static_cast<int>(out.size());
+                        engine->beginBlock(registry, context);
+                        auto l = os.sourceBlock(0, n);
+                        auto r = os.sourceBlock(1, n);
+                        engine->render(l, r);
+                        os.downsample(0, out);
+                        os.downsample(1, std::span{ right }.first(out.size()));
+
+                        for (std::size_t i = 0; i < out.size(); ++i)
+                            out[i] += right[i];
+                    });
+            };
+
+            const auto set = [&](std::string_view id, float plain)
+            { registry.setPlain(registry.indexOf(id), plain); };
+
+            engineCase(
+                "Dream80, 8 voices, default patch", "1 oscillator, transistor ladder, 2x live", 8, [] {});
+            engineCase("Dream80, 8 voices, 3 oscillators + noise",
+                       "transistor ladder, high-pass, 2x live",
+                       8,
+                       [&]
+                       {
+                           set("engine.dream80.osc2.on", 1.0f);
+                           set("engine.dream80.osc3.on", 1.0f);
+                           set("engine.dream80.noise.level", 20.0f);
+                           set("engine.dream80.hpf.cutoff", 80.0f);
+                       });
+            engineCase("Dream80, 8 voices, 3 oscillators, OTA",
+                       "OTA cascade, LFO on cutoff, 2x live",
+                       8,
+                       [&]
+                       {
+                           set("engine.dream80.osc2.on", 1.0f);
+                           set("engine.dream80.osc3.on", 1.0f);
+                           set("engine.dream80.filter.type", 3.0f);
+                           set("engine.dream80.lfo.amount", 30.0f);
+                       });
+        }
+    }
+
     // --- Analog drift ------------------------------------------------------------------------------
     {
         // A full polysynth's worth: 8 voices of 4 oscillators, advanced and read once per block as
@@ -667,9 +760,9 @@ void printTable(const std::vector<Result>& results)
 
     for (const auto& r : results)
     {
-        // Oversampling rows are already per host sample; everything else runs at the oversampled
-        // rate inside an engine, so its budget share is shown at 2x.
-        const auto oversamplingRow = r.group == "oversampling";
+        // Oversampling and whole-engine rows are already per host sample; everything else runs at
+        // the oversampled rate inside an engine, so its budget share is shown at 2x.
+        const auto oversamplingRow = r.group == "oversampling" || r.group == "engine";
         const auto perHostSample = oversamplingRow ? r.medianNs : 2.0 * r.medianNs;
 
         std::cout << std::fixed << "| " << r.group << " | " << r.name << " | " << std::setprecision(2)

@@ -28,6 +28,12 @@ inline constexpr std::string_view kMpe = "global.mpe";
 inline constexpr std::string_view kBendRange = "global.bendRange";
 inline constexpr std::string_view kMpeBendRange = "global.mpeBendRange";
 
+// Voice system (ADR-025).
+inline constexpr std::string_view kVoices = "global.voices";
+inline constexpr std::string_view kGlide = "global.glide";
+inline constexpr std::string_view kUnison = "global.unison";
+inline constexpr std::string_view kUnisonDetune = "global.unisonDetune";
+
 } // namespace ids
 
 /** Voice allocation modes, in the order their choice indices are stored. Append only. */
@@ -41,6 +47,9 @@ enum class VoiceMode : int
 
 /** Control-rate divisors offered by `global.modDivisor`, indexed by choice. Append only. */
 [[nodiscard]] int modDivisorForChoice(int choiceIndex) noexcept;
+
+/** Voices per note for each `global.unison` choice (Off, 2, 4, 8). Append only. */
+[[nodiscard]] int unisonForChoice(int choiceIndex) noexcept;
 
 /** The global parameter table. Static storage; safe to hold spans into. */
 [[nodiscard]] std::span<const ParamSpec> globalParams() noexcept;

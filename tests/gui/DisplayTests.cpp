@@ -261,9 +261,9 @@ TEST_CASE("The scope pulls audio from the tap each frame", "[gui][render]")
     SineTap tap;
 
     {
-        gui::MainView view{ &access,
-                            &tap,
-                            gui::MainView::Options{ .dimUnbound = true, .startTimer = false } };
+        gui::MainView view{
+            &access, &tap, gui::MainView::Options{ .dimUnbound = true, .startTimer = false, .engineName = {} }
+        };
         view.setBounds(0, 0, 1200, 760);
 
         // This tap never runs dry, so each frame returning at all is the check that the scope

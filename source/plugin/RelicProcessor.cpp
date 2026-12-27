@@ -3,9 +3,12 @@
 #include "HostParameter.h"
 #include "RelicEditor.h"
 #include "core/presets/StateStore.h"
+#include "engines/EngineBase/EngineFactory.h"
+#include "engines/EngineBase/HostParameters.h"
 
 #include <relic/RelicConfig.h>
 
+#include <algorithm>
 #include <cmath>
 #include <span>
 #include <string_view>
@@ -36,10 +39,7 @@ void RelicProcessor::buildParameters()
 {
     // Build order is fixed, and must match the order the manifest tool uses or the manifest
     // describes a layout that does not exist (docs/ARCHITECTURE.md §4).
-    registry.add(globalParams());
-
-    // TODO(phase-3): mod slots, macros. TODO(phase-4): engine parameter union.
-    // TODO(phase-6): FX slot parameters. Tracked as RELIC-004 in docs/ROADMAP.md.
+    addHostParameters(registry);
 
     const auto error = registry.finalise();
 
@@ -65,7 +65,14 @@ void RelicProcessor::prepareToPlay(double sampleRate, int maximumExpectedSamples
     // ~1500-parameter union (ADR-002) costs nothing per block.
     std::vector<int> tracked;
 
-    for (const auto id : { ids::kMasterGain, ids::kMpe, ids::kBendRange, ids::kMpeBendRange })
+    for (const auto id : { ids::kMasterGain,
+                           ids::kMpe,
+                           ids::kBendRange,
+                           ids::kMpeBendRange,
+                           ids::kVoiceMode,
+                           ids::kVoices,
+                           ids::kUnison,
+                           ids::kUnisonDetune })
     {
         if (const auto index = registry.indexOf(id); index >= 0)
             tracked.push_back(index);
@@ -83,14 +90,38 @@ void RelicProcessor::prepareToPlay(double sampleRate, int maximumExpectedSamples
     mpeSlot = slotOf(ids::kMpe);
     bendRangeSlot = slotOf(ids::kBendRange);
     mpeBendRangeSlot = slotOf(ids::kMpeBendRange);
+    voiceModeSlot = slotOf(ids::kVoiceMode);
+    voicesSlot = slotOf(ids::kVoices);
+    unisonSlot = slotOf(ids::kUnison);
+    unisonDetuneSlot = slotOf(ids::kUnisonDetune);
+
+    // The active engine. Created here, on the host's setup thread, never in processBlock.
+    // TODO(phase-5): the engine selector and the global.oversampling parameter. Until then the
+    // engine runs at its own default factor in Live mode. RELIC-028.
+    if (engine == nullptr && EngineFactory::count() > 0)
+        engine = EngineFactory::create(EngineFactory::entries().front().describe().id);
+
+    if (engine != nullptr)
+    {
+        const auto& d = engine->describe();
+        oversampler = std::make_unique<dsp::Oversampler>(
+            2, d.defaultOversamplingLog2, dsp::OversamplingMode::Live, dsp::OversamplingUse::Source);
+        oversampler->prepare(maximumExpectedSamplesPerBlock);
+
+        const auto factor = oversampler->factor();
+        engine->prepare(
+            EnginePrepare{ sampleRate * factor, maximumExpectedSamplesPerBlock * factor, d.maxVoices, 0 },
+            registry);
+        allocator.setTarget(engine.get());
+        setLatencySamples(oversampler->latencyToReport());
+    }
 
     // The voices are reset with the engine, so the notes they were playing are forgotten too.
+    allocator.reset();
     midiRouter.reset();
+    updateVoiceSettings();
 
     tap.setSampleRate(sampleRate);
-
-    // TODO(phase-4): prepare the active engine here (sample rate, block size, oversampling).
-    // Tracked as RELIC-006 in docs/ROADMAP.md.
 }
 
 void RelicProcessor::releaseResources()
@@ -115,6 +146,51 @@ bool RelicProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
            sidechain == juce::AudioChannelSet::stereo();
 }
 
+void RelicProcessor::updateVoiceSettings() noexcept
+{
+    static_assert(static_cast<int>(VoiceMode::Poly) == static_cast<int>(VoiceModeSetting::Poly) &&
+                      static_cast<int>(VoiceMode::Mono) == static_cast<int>(VoiceModeSetting::Mono) &&
+                      static_cast<int>(VoiceMode::Legato) == static_cast<int>(VoiceModeSetting::Legato) &&
+                      static_cast<int>(VoiceMode::Unison) == static_cast<int>(VoiceModeSetting::Unison),
+                  "global.voiceMode choices and VoiceModeSetting must stay in the same order");
+
+    AllocatorSettings settings = allocator.settings();
+
+    if (voiceModeSlot >= 0)
+        settings.mode = static_cast<VoiceModeSetting>(
+            std::clamp(static_cast<int>(std::lround(globalFrame.base(voiceModeSlot))),
+                       0,
+                       static_cast<int>(VoiceModeSetting::Unison)));
+
+    const auto maxVoices = engine != nullptr ? engine->describe().maxVoices : VoiceAllocator::kMaxVoices;
+
+    if (voicesSlot >= 0)
+        settings.voices =
+            std::clamp(static_cast<int>(std::lround(globalFrame.base(voicesSlot))), 1, maxVoices);
+
+    if (unisonSlot >= 0)
+        settings.unison = unisonForChoice(static_cast<int>(std::lround(globalFrame.base(unisonSlot))));
+
+    if (unisonDetuneSlot >= 0)
+        settings.unisonDetuneCents = globalFrame.base(unisonDetuneSlot);
+
+    allocator.setSettings(settings);
+}
+
+void RelicProcessor::renderEngine(std::span<float> left,
+                                  std::span<float> right,
+                                  int fromHost,
+                                  int toHost) noexcept
+{
+    if (engine == nullptr || oversampler == nullptr || toHost <= fromHost)
+        return;
+
+    const auto factor = static_cast<std::size_t>(oversampler->factor());
+    const auto offset = static_cast<std::size_t>(fromHost) * factor;
+    const auto count = static_cast<std::size_t>(toHost - fromHost) * factor;
+    engine->render(left.subspan(offset, count), right.subspan(offset, count));
+}
+
 void RelicProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     // Marks this thread as the audio thread, so the debug-build allocation and lock checks apply to
@@ -135,19 +211,50 @@ void RelicProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
     if (mpeBendRangeSlot >= 0)
         midiSettings.mpeBendRange = globalFrame.base(mpeBendRangeSlot);
 
-    midiRouter.setSettings(midiSettings, noteSink);
-
-    for (const auto metadata : midi)
-    {
-        // TODO(phase-4): render the engine up to metadata.samplePosition before each message, so
-        // note starts and expression are sample-accurate. With no engine there is nothing to
-        // render, and handling them at the block start changes nothing audible. RELIC-006.
-        midiRouter.handleMessage(std::span{ metadata.data, static_cast<std::size_t>(metadata.numBytes) },
-                                 noteSink);
-    }
+    midiRouter.setSettings(midiSettings, allocator);
+    updateVoiceSettings();
 
     const auto numSamples = buffer.getNumSamples();
     const auto numOutputChannels = getMainBusNumOutputChannels();
+
+    // The engine renders at the oversampled rate. Between MIDI messages it renders up to each
+    // message's position, so note starts and expression land on their sample.
+    std::span<float> engineLeft;
+    std::span<float> engineRight;
+
+    if (engine != nullptr && oversampler != nullptr)
+    {
+        EngineBlockContext context;
+        const auto& sources = midiRouter.sources();
+        context.modWheel = sources.modWheel;
+        context.channelPressure = sources.channelPressure;
+
+        if (auto* playHead = getPlayHead(); playHead != nullptr)
+        {
+            if (const auto position = playHead->getPosition(); position.hasValue())
+            {
+                context.bpm = position->getBpm().orFallback(120.0);
+                context.hostPlaying = position->getIsPlaying();
+            }
+        }
+
+        engine->beginBlock(registry, context);
+        engineLeft = oversampler->sourceBlock(0, numSamples);
+        engineRight = oversampler->sourceBlock(1, numSamples);
+    }
+
+    int rendered = 0;
+
+    for (const auto metadata : midi)
+    {
+        const auto position = std::clamp(metadata.samplePosition, 0, numSamples);
+        renderEngine(engineLeft, engineRight, rendered, position);
+        rendered = std::max(rendered, position);
+        midiRouter.handleMessage(std::span{ metadata.data, static_cast<std::size_t>(metadata.numBytes) },
+                                 allocator);
+    }
+
+    renderEngine(engineLeft, engineRight, rendered, numSamples);
 
     // The host may hand us a buffer with more channels than the output bus uses (a stereo-out,
     // stereo-sidechain layout arrives as four channels). Clearing all of them avoids leaving the
@@ -155,9 +262,26 @@ void RelicProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
     for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
         buffer.clear(channel, 0, numSamples);
 
-    // TODO(phase-4): render the active engine into the output bus here. Until then the output is
-    // silence, and what follows is the real output stage operating on it. Silence is the honest
-    // answer for an instrument with no engine; nothing here fakes a signal. Tracked as RELIC-006.
+    if (!engineLeft.empty() && numOutputChannels > 0)
+    {
+        auto* const* outputs = buffer.getArrayOfWritePointers();
+        const auto count = static_cast<std::size_t>(numSamples);
+
+        if (numOutputChannels == 1)
+        {
+            // Mono out: fold the engine's stereo field down before the downsampler, at equal
+            // weight so a centred voice keeps its level.
+            for (std::size_t i = 0; i < engineLeft.size(); ++i)
+                engineLeft[i] = 0.5f * (engineLeft[i] + engineRight[i]);
+
+            oversampler->downsample(0, std::span{ outputs[0], count });
+        }
+        else
+        {
+            oversampler->downsample(0, std::span{ outputs[0], count });
+            oversampler->downsample(1, std::span{ outputs[1], count });
+        }
+    }
 
     if (masterGainSlot >= 0 && numOutputChannels > 0)
     {
@@ -190,6 +314,16 @@ void RelicProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
     // single relaxed load when no editor is open.
     if (numOutputChannels > 0)
         tap.push(buffer.getArrayOfReadPointers(), numOutputChannels, numSamples);
+}
+
+juce::String RelicProcessor::engineDisplayName() const
+{
+    if (engine != nullptr)
+        return juce::String{ std::string{ engine->describe().displayName } };
+
+    const auto entries = EngineFactory::entries();
+    return entries.empty() ? juce::String{}
+                           : juce::String{ std::string{ entries.front().describe().displayName } };
 }
 
 juce::AudioProcessorEditor* RelicProcessor::createEditor()

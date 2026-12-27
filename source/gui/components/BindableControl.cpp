@@ -25,6 +25,10 @@ void BindableControl::connect(ParameterAccess* access, bool dimWhenUnbound)
     paramBinding.connect(access);
 
     const auto bound = paramBinding.isBound();
+
+    if (bound)
+        parameterBound();
+
     setEnabled(bound);
     setWantsKeyboardFocus(bound);
     setAlpha(bound || !dimWhenUnbound ? 1.0f : tokens::alpha::kUnbound);

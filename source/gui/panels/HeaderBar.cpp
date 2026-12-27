@@ -17,16 +17,21 @@ namespace
 constexpr int kPresetArrowWidth = 24;
 } // namespace
 
-HeaderBar::HeaderBar(ControlSet& set, bool dim)
+HeaderBar::HeaderBar(ControlSet& set, bool dim, const juce::String& engineName)
     : Panel(H::kBar, {}, 0, false)
 {
     logo.setBounds(H::kLogo.in(box()));
     addAndMakeVisible(logo);
 
-    // MODEL: the engine selector. With no engine registered there is nothing to list, so it says
-    // so rather than naming a model that does not exist.
-    auto& model = choice(set, cat::kModel, "No engine loaded", H::kModel, TextStyle::HeaderValue);
-    model.setDescription("Engine selector. No engines are registered yet.");
+    // MODEL: the active engine. With one engine there is nothing to choose between, so it names
+    // the engine and stays unbound; with none it says so rather than naming one that does not
+    // exist. TODO(phase-8): an engine selector once a second engine exists (RELIC-028).
+    const auto modelText = engineName.isEmpty() ? juce::String{ "No engine loaded" } : engineName;
+    auto& model = choice(set, cat::kModel, modelText, H::kModel, TextStyle::HeaderValue);
+    model.setDescription(engineName.isEmpty()
+                             ? juce::String{ "Engine selector. No engines are registered yet." }
+                             : "Active engine: " + engineName +
+                                   ". It is the only engine so far, so there is nothing to choose.");
 
     // PRESET: previous arrow, the name, and the browser dropdown.
     auto& previous =

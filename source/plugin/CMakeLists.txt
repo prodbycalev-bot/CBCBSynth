@@ -66,6 +66,7 @@ target_link_libraries(Relic
         relic_presets
         relic_util
         relic_voice
+        relic_dsp
         # The editor's interface. Only RelicEditor.cpp includes it; the processor does not (ADR-018).
         relic_gui_kit
         juce::juce_audio_processors
@@ -82,8 +83,7 @@ target_link_libraries(Relic
 # The shared-code target hosts JUCE's module translation units; see relic_set_warnings.
 relic_set_warnings(Relic JUCE_SOURCES)
 
-# Engines and their views are linked whole-archive so their self-registrars survive the linker.
-# No-op until Phase 4 adds the first engine.
+# Every engine, the generated registerAllEngines() and addHostParameters() (ADR-025).
 relic_link_engines(Relic)
 
 # ------------------------------------------------------------------------------------------------

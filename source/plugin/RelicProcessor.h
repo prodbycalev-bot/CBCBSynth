@@ -1,26 +1,30 @@
 #pragma once
 
 #include "OutputTap.h"
+#include "core/dsp/Oversampler.h"
 #include "core/params/GlobalParams.h"
 #include "core/params/ParamFrame.h"
 #include "core/params/ParameterRegistry.h"
 #include "core/util/ReleasePool.h"
 #include "core/util/RtGuard.h"
 #include "core/voice/MidiRouter.h"
+#include "core/voice/VoiceAllocator.h"
+#include "engines/EngineBase/Engine.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <memory>
 #include <vector>
 
 namespace relic
 {
 
-/** The plugin.
+/** The plugin: buses, parameters, state, MIDI, the active engine and the output stage.
 
-    Phase 1 scope: buses, parameters, state and the output stage. There is no engine yet, so the
-    output is silence with the master gain applied to it — the output path is real, it simply has no
-    source until Phase 4. Everything deferred is marked with a TODO carrying its phase and is listed
-    in docs/ROADMAP.md.
+    MIDI goes through the MidiRouter to the VoiceAllocator, which drives the active engine's
+    voices; the engine renders at its oversampled rate, and the output stage applies the master
+    gain. Everything deferred is marked with a TODO carrying its phase and is listed in
+    docs/ROADMAP.md.
 */
 class RelicProcessor final : public juce::AudioProcessor
 {
@@ -74,6 +78,10 @@ public:
 
     [[nodiscard]] const ParameterRegistry& parameters() const noexcept { return registry; }
 
+    /** The active engine's display name: the engine that prepareToPlay creates, named even before
+        it has been created, so an editor opened before playback shows the right one. */
+    [[nodiscard]] juce::String engineDisplayName() const;
+
     /** A lossy copy of the output, for the editor's scope and analyser. The editor attaches to it
         when it opens and detaches when it closes. */
     [[nodiscard]] OutputTap& outputTap() noexcept { return tap; }
@@ -93,25 +101,29 @@ private:
     int mpeSlot = -1;
     int bendRangeSlot = -1;
     int mpeBendRangeSlot = -1;
+    int voiceModeSlot = -1;
+    int voicesSlot = -1;
+    int unisonSlot = -1;
+    int unisonDetuneSlot = -1;
 
-    /** Where note events go until the voice allocator exists. It drops them, and says so: the
-        router still runs, so pedal, RPN, MPE-zone and controller state are live and correct from
-        the first block, and the allocator plugs in here without touching the MIDI path.
-        TODO(phase-3): replace with the VoiceAllocator. Tracked as RELIC-006. */
-    class UnconnectedNoteSink final : public NoteSink
-    {
-    public:
-        void noteOn(const NoteOnEvent&) noexcept override {}
+    /** Reads the voice settings from the frame and hands them to the allocator. A change of
+        layout (mode, voice count, unison) releases every note; see VoiceAllocator::setSettings. */
+    void updateVoiceSettings() noexcept;
 
-        void noteOff(const NoteOffEvent&) noexcept override {}
-
-        void noteKill(std::uint32_t) noexcept override {}
-
-        void noteExpression(std::uint32_t, const NoteExpression&) noexcept override {}
-    };
+    /** Renders the engine into the oversampled block between two host-sample positions. */
+    void renderEngine(std::span<float> left, std::span<float> right, int fromHost, int toHost) noexcept;
 
     MidiRouter midiRouter;
-    UnconnectedNoteSink noteSink;
+    VoiceAllocator allocator;
+
+    /** The active engine. Built in prepareToPlay, never on the audio thread. There is one engine
+        so far; switching engines (an atomic swap with the old one retired through the
+        ReleasePool, ARCHITECTURE.md §8) arrives with the second. TODO(phase-8): engine switch,
+        tracked as RELIC-028. */
+    std::unique_ptr<Engine> engine;
+
+    /** The engine renders at the oversampled rate into this, which brings it back down. */
+    std::unique_ptr<dsp::Oversampler> oversampler;
 
     /** Retires objects swapped out by the audio thread. Drained from the editor's timer and on
         state load; see docs/ARCHITECTURE.md §8.
