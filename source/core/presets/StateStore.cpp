@@ -4,7 +4,10 @@
 
 #include <relic/RelicConfig.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <utility>
 
 namespace relic
 {
@@ -27,6 +30,66 @@ juce::String numberToString(double value)
     return { value, 6 };
 }
 
+/** Steps stableValueText() takes at most. In practice it settles in one or two; the cap only bounds
+    the work for a range whose round trip never settles. */
+constexpr int kMaxStableSteps = 8;
+
+/** What a load does with a stored number: parse it, set it in plain units, read it back. Mirrors
+    StateStore::load and ParameterRegistry::setPlain exactly, clamp included. */
+float reloadedPlain(const ParamRange& range, const juce::String& text)
+{
+    const auto parsed = static_cast<float>(text.getDoubleValue());
+    return range.fromNormalised(std::clamp(range.toNormalised(parsed), 0.0f, 1.0f));
+}
+
+/** The text to store for a value: one that a load followed by a save writes back unchanged.
+
+    The registry holds normalised values and the state stores plain units, so a load converts
+    through the range and a save converts back. In float that round trip is not exact for a skewed
+    or wide range (20 Hz to 20 kHz has a step of 0.002 Hz near the top), and with six decimals the
+    error shows in the text: the second save differed from the first, which a host reads as a
+    changed project and clap-validator's state-reproducibility-binary test fails. Repeating
+    "format, reload" until the text stops changing gives a text that is its own reload. If it
+    cycles instead, the smallest value in the cycle is chosen, which any member of the cycle also
+    reaches, so the result is the same however it is entered. */
+juce::String stableValueText(const ParamRange& range, float plain)
+{
+    std::array<juce::String, kMaxStableSteps + 1> seen;
+    seen[0] = numberToString(static_cast<double>(plain));
+
+    for (int step = 1; step <= kMaxStableSteps; ++step)
+    {
+        auto next = numberToString(
+            static_cast<double>(reloadedPlain(range, seen[static_cast<std::size_t>(step - 1)])));
+
+        for (int earlier = 0; earlier < step; ++earlier)
+        {
+            if (seen[static_cast<std::size_t>(earlier)] != next)
+                continue;
+
+            if (earlier == step - 1)
+                return next; // settled
+
+            // A cycle from `earlier` to `step - 1`: take its smallest value.
+            auto smallest = seen[static_cast<std::size_t>(earlier)];
+
+            for (int k = earlier + 1; k < step; ++k)
+            {
+                const auto& candidate = seen[static_cast<std::size_t>(k)];
+
+                if (candidate.getDoubleValue() < smallest.getDoubleValue())
+                    smallest = candidate;
+            }
+
+            return smallest;
+        }
+
+        seen[static_cast<std::size_t>(step)] = std::move(next);
+    }
+
+    return seen[kMaxStableSteps];
+}
+
 } // namespace
 
 juce::String StateStore::save(const ParameterRegistry& registry, StateSaveOptions options)
@@ -43,19 +106,20 @@ juce::String StateStore::save(const ParameterRegistry& registry, StateSaveOption
     for (int i = 0; i < registry.size(); ++i)
     {
         const auto& spec = registry.spec(i);
-        const auto plain = registry.plain(i);
+        const auto text = stableValueText(spec.range, registry.plain(i));
 
         // Only what differs from the default. Comparing in plain units with a tolerance derived
         // from the range avoids writing an entry for a value that is a rounding artefact of the
-        // normalised round trip.
+        // normalised round trip. The comparison uses the stored text's value, so a reloaded
+        // state makes the same decision as the original.
         const auto tolerance = std::fmax(1.0e-6f, spec.range.span() * 1.0e-6f);
 
-        if (std::fabs(plain - spec.defaultPlain) <= tolerance)
+        if (std::fabs(static_cast<float>(text.getDoubleValue()) - spec.defaultPlain) <= tolerance)
             continue;
 
         entries.add(indent2 + "{\"id\":" + space +
                     juce::JSON::toString(juce::String{ spec.id.data(), spec.id.size() }) + "," + space +
-                    "\"value\":" + space + numberToString(static_cast<double>(plain)) + "}");
+                    "\"value\":" + space + text + "}");
     }
 
     juce::String json;

@@ -7,6 +7,8 @@
 #include "core/params/GlobalParams.h"
 #include "core/params/ParamFormat.h"
 #include "core/params/ParameterRegistry.h"
+#include "core/presets/StateStore.h"
+#include "core/util/Rng.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -108,5 +110,33 @@ TEST_CASE("every host parameter formats its default and parses it back", "[param
 
         const auto span = spec.range.maxValue - spec.range.minValue;
         CHECK(std::abs(parsed - spec.defaultPlain) <= std::max(0.011f * span, 0.06f));
+    }
+}
+
+TEST_CASE("Saved state is byte-identical after a load into a fresh instance, at random values",
+          "[engine][state]")
+{
+    // What a host does with a project, and what clap-validator's state-reproducibility-binary
+    // test does: set every parameter at random, save, load the bytes into a new instance, save
+    // again, and require the same bytes. Values that only survive approximately are not enough,
+    // because a host compares states to decide whether a project has changed.
+    relic::Rng rng{ 20261227 };
+
+    for (int trial = 0; trial < 200; ++trial)
+    {
+        HostRegistry original;
+
+        for (int i = 0; i < original.registry.size(); ++i)
+            original.registry.setNormalised(i, rng.nextUnipolar());
+
+        const auto first = relic::StateStore::save(original.registry);
+
+        HostRegistry fresh;
+        const auto loaded = relic::StateStore::load(fresh.registry, first);
+        REQUIRE(loaded.ok);
+
+        const auto second = relic::StateStore::save(fresh.registry);
+        INFO("trial " << trial);
+        REQUIRE(first.toStdString() == second.toStdString());
     }
 }

@@ -8,6 +8,7 @@ relic_add_test(relic_engine_tests
     DEPS
         relic_engine_base
         relic_dsp
+        relic_presets
     LABELS
         "engine;dsp;rt-safety")
 relic_link_engines(relic_engine_tests)
