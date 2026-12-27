@@ -13,6 +13,8 @@
 // TODO(phase-4): whole-engine benchmarks (--engine, --os, voices, mod slots, FX) for the CPU budget
 // in docs/PROJECT_BRIEF.md §5, once an engine exists (RELIC-022).
 
+#include "core/dsp/AgeModel.h"
+#include "core/dsp/AnalogDrift.h"
 #include "core/dsp/Envelope.h"
 #include "core/dsp/LadderFilter.h"
 #include "core/dsp/LadderFilterLanes.h"
@@ -568,6 +570,31 @@ std::vector<Result> runAll(const Options& options)
                     });
             }
         }
+    }
+
+    // --- Analog drift ------------------------------------------------------------------------------
+    {
+        // A full polysynth's worth: 8 voices of 4 oscillators, advanced and read once per block as
+        // an engine would. Measured per host sample, so it compares directly with the rows above.
+        constexpr int kVoices = 8;
+        AnalogDrift drift;
+        drift.prepare(kRate, kVoices, 1);
+        AgeModel age;
+        age.prepare(kVoices, 1);
+        age.setAgePercent(100.0f);
+        add("modulation",
+            "analog drift, 8 voices x 4 oscillators",
+            "advanced and read once per block",
+            1.0,
+            [&](int, std::span<float> out)
+            {
+                drift.advance(static_cast<int>(out.size()));
+                auto sum = 0.0f;
+                for (auto voice = 0; voice < kVoices; ++voice)
+                    for (auto osc = 0; osc < AgeModel::kMaxOscillatorsPerVoice; ++osc)
+                        sum += drift.pitchOffsetCents(age, voice, osc);
+                std::fill(out.begin(), out.end(), sum);
+            });
     }
 
     // --- Envelope and smoothers -------------------------------------------------------------------

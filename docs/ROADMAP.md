@@ -9,8 +9,8 @@ commit, and a short written status (done / measured numbers / known issues / nex
 Current position: **Phase 2 in progress — harness, Age model, oscillators, four of the five
 filters (transistor ladder, state-variable, OTA cascade, Sallen-Key) and the ADAA saturators (tanh,
 hard clip, triangle wavefolder), oversampling (ADR-020), envelopes (ADR-021) and smoothers (ADR-022)
-benchmarks and oscillator sync done; the analog drift model and the diode ladder remain, and the optional minBLEP path is deferred (RELIC-010).** MIDI and MPE input was brought forward from Phase 3 (ADR-019).
-309 tests pass (164 DSP, 39 MIDI, 23 GUI, 6 output-tap, and the unit suites), the build is warning-free, clang-format and
+benchmarks, oscillator sync and the analog drift model done; the diode ladder remains, and the optional minBLEP path is deferred (RELIC-010).** MIDI and MPE input was brought forward from Phase 3 (ADR-019).
+319 tests pass (174 DSP, 39 MIDI, 23 GUI, 6 output-tap, and the unit suites), the build is warning-free, clang-format and
 clang-tidy are clean, and the Phase 1 gates still hold (ASan+UBSan green, pluginval strictness 10
 SUCCESS on the Linux VST3). Brought forward from Phase 5: the CBCB editor from the GUI handoff
 (ADR-018). Two controls are bound to parameters; the rest wait for their systems and are listed in
@@ -105,7 +105,8 @@ needs RELIC-020 first.
 - [x] Oscillators: hard sync and reversing soft sync, each band-limited at the sync event with its own
       PolyBLEP/PolyBLAMP placed between samples; 25 to 78 dB less aliasing than a naive sync
 - [ ] Optional minBLEP path behind a compile/runtime switch; measured against PolyBLEP (RELIC-010)
-- [ ] Drift model: slow pitch drift, per-voice tuning tolerance, temperature wander — all seeded
+- [x] Drift model: each oscillator's own slow wander plus a shared temperature-style wander, on top of
+      AgeModel's per-voice tuning tolerance; bounded, seeded per unit, identical at any block size (ADR-023)
 - [x] Filters (ZDF/TPT): transistor ladder 4-pole with per-stage tanh — in-sample feedback solve,
       self-oscillation tracking the cutoff within 0.41 cents
 - [x] Filters (ZDF/TPT): state-variable 12 dB — all outputs per evaluation, both bandpass

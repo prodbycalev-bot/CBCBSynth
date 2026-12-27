@@ -7,10 +7,13 @@
 relic_add_module(relic_dsp
     SOURCES
         AgeModel.cpp
+        AnalogDrift.cpp
         Envelope.cpp
         Oversampler.cpp
     HEADERS
         AgeModel.h
+        AnalogDrift.h
+        DriftSource.h
         DspMath.h
         Envelope.h
         LadderFilter.h

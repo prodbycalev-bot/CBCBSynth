@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string_view>
 #include <vector>
 
 namespace relic::dsp
@@ -71,10 +72,19 @@ public:
     /** Channel crosstalk at Age 100, as a linear ratio (-48 dB). */
     static constexpr float kMaxCrosstalkRatio = 0.004f;
 
-    /** Slow pitch drift at Age 100: depth in cents and rate in Hz. A period of roughly 12 seconds
-        is slow enough to be felt as instability rather than heard as vibrato. */
+    /** Each oscillator's own slow pitch wander at Age 100 (AnalogDrift, DriftSource): the most it
+        can reach in cents, and how often it wanders across its centre. One wander per roughly 12
+        seconds is slow enough to be felt as instability rather than heard as vibrato. The RMS is
+        0.40 of the depth, so two oscillators in a voice wander about 2.3 cents RMS apart. */
     static constexpr float kMaxDriftDepthCents = 4.0f;
     static constexpr float kDriftRateHz = 0.08f;
+
+    /** The temperature-style wander every oscillator of the unit shares at Age 100: a warming
+        room moves the whole instrument together, so it does not beat, it detunes against the rest
+        of a mix. Slower and shallower than the per-oscillator drift: one wander per roughly 100
+        seconds. */
+    static constexpr float kMaxThermalDepthCents = 3.0f;
+    static constexpr float kThermalRateHz = 0.01f;
 
     // ------------------------------------------------------------------------------- lifecycle
 
@@ -121,13 +131,12 @@ public:
     /** Crosstalk between channels as a linear ratio. 0 at Age 0. */
     [[nodiscard]] float crosstalkRatio() const noexcept;
 
-    /** Depth of the slow drift in cents. 0 at Age 0. The drift oscillator itself lives with the
-        oscillator that uses it; this is only how far it may reach. */
+    /** How far each oscillator's own wander may reach, in cents. 0 at Age 0. The wander itself is
+        AnalogDrift's; this is only its depth. */
     [[nodiscard]] float driftDepthCents() const noexcept;
 
-    /** Per-voice drift phase offset in turns (0–1), so voices do not drift in lockstep. Does not
-        scale with Age: the phases are a property of the unit, and the depth is what Age scales. */
-    [[nodiscard]] float driftPhaseOffset(int voice) const noexcept;
+    /** How far the shared temperature-style wander may reach, in cents. 0 at Age 0. */
+    [[nodiscard]] float thermalDepthCents() const noexcept;
 
 private:
     /** One voice's deviations, each normalised to roughly -1..1. */
@@ -138,7 +147,6 @@ private:
         float filterResonance = 0.0f;
         float vcaGain = 0.0f;
         float envelopeTime = 0.0f;
-        float driftPhase = 0.0f;
     };
 
     void draw() noexcept;
@@ -154,5 +162,25 @@ private:
     /** Age as 0–1, which is what every accessor multiplies by. */
     float age = 0.0f;
 };
+
+/** Seed for one named field of one voice of one unit: the single place unit-dependent streams
+    are keyed, shared by AgeModel and AnalogDrift so the two cannot disagree about it.
+
+    `hashSeed` takes a name and two indices, and all three are already spoken for by the field
+    name, the voice and the sub-index, so the unit seed is folded in here rather than by extending
+    hashSeed — that function is frozen, because golden-file renders depend on its exact values, and
+    giving it a third defaulted parameter would hash four extra zero bytes and change every value
+    it has ever produced. Adding the scaled unit seed is enough mixing on its own because Rng
+    expands whatever it is given through SplitMix64, so a one-bit change here already avalanches.
+*/
+[[nodiscard]] constexpr std::uint64_t
+unitStreamSeed(std::string_view field, std::uint32_t unitSeed, int voice, int subIndex) noexcept
+{
+    // The golden-ratio constant of standard hash_combine practice: it scatters sequential unit
+    // seeds across the word before the generator's own mixing runs.
+    constexpr std::uint64_t kGoldenRatio64 = 0x9e3779b97f4a7c15ULL;
+    return hashSeed(field, static_cast<std::uint32_t>(voice), static_cast<std::uint32_t>(subIndex)) +
+           kGoldenRatio64 * static_cast<std::uint64_t>(unitSeed);
+}
 
 } // namespace relic::dsp

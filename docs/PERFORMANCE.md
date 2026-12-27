@@ -227,3 +227,9 @@ event per master cycle (master 220 Hz, slave 596 Hz), per sample:
 
 Two oscillators cost about 4.3 ns, so the sync itself, its corrections included, adds about 1 ns per
 sample on average.
+
+## Analog drift
+
+Linux container, Release. A whole unit's drift, 8 voices of 4 oscillators plus the thermal wander,
+advanced and read once per 128-sample block, per host sample: 2.7 to 6.1 ns over six runs, most
+near 3.4 ns. That is about 0.2 % of the 8 % budget (1667 ns per host sample).

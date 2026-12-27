@@ -53,6 +53,7 @@ TEST_CASE("At Age 0 the instrument is factory fresh")
 
     CHECK(model.crosstalkRatio() == Approx(0.0f));
     CHECK(model.driftDepthCents() == Approx(0.0f));
+    CHECK(model.thermalDepthCents() == Approx(0.0f));
     CHECK(model.noiseFloorGain() == Approx(dbToGain(AgeModel::kNoiseFloorAtZeroDb)));
 }
 
@@ -91,7 +92,6 @@ TEST_CASE("The same unit seed gives the same instrument, every time")
             CHECK(first.oscTuningCents(voice, osc) == Approx(second.oscTuningCents(voice, osc)));
 
         CHECK(first.filterCutoffRatio(voice) == Approx(second.filterCutoffRatio(voice)));
-        CHECK(first.driftPhaseOffset(voice) == Approx(second.driftPhaseOffset(voice)));
     }
 }
 
@@ -181,25 +181,6 @@ TEST_CASE("Voices differ from one another")
     {
         CHECK(model.oscTuningCents(0, 0) != Approx(model.oscTuningCents(0, 1)));
     }
-
-    SECTION("and drift phases are spread rather than clustered")
-    {
-        // Uniform, not gaussian: a normal draw would bunch every voice near the same phase and
-        // they would drift in lockstep.
-        auto low = 0;
-        auto high = 0;
-        for (int voice = 0; voice < kNumVoices; ++voice)
-        {
-            const auto phase = model.driftPhaseOffset(voice);
-            CHECK(phase >= 0.0f);
-            CHECK(phase < 1.0f);
-            phase < 0.5f ? ++low : ++high;
-        }
-
-        // With 16 uniform draws, an all-or-nothing split would be a 1-in-32768 accident.
-        CHECK(low > 0);
-        CHECK(high > 0);
-    }
 }
 
 TEST_CASE("Deviations are centred, so ageing does not detune the whole instrument")
@@ -261,7 +242,6 @@ TEST_CASE("Out-of-range indices return the neutral value rather than reading out
         CHECK(model.filterResonanceRatio(voice) == Approx(1.0f));
         CHECK(model.vcaGainRatio(voice) == Approx(1.0f));
         CHECK(model.envelopeTimeRatio(voice) == Approx(1.0f));
-        CHECK(model.driftPhaseOffset(voice) == Approx(0.0f));
     }
 
     for (const int osc : { -1, AgeModel::kMaxOscillatorsPerVoice, 9999 })
@@ -289,12 +269,12 @@ TEST_CASE("Accessors are safe to call from the audio thread")
                 accumulated += model.filterCutoffRatio(voice);
                 accumulated += model.vcaGainRatio(voice);
                 accumulated += model.envelopeTimeRatio(voice);
-                accumulated += model.driftPhaseOffset(voice);
             }
 
             accumulated += model.noiseFloorGain();
             accumulated += model.crosstalkRatio();
             accumulated += model.driftDepthCents();
+            accumulated += model.thermalDepthCents();
         }
     }
 

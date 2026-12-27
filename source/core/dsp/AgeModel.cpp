@@ -12,34 +12,12 @@ namespace relic::dsp
 namespace
 {
 
-/** The golden-ratio constant used to combine hash inputs. Standard hash_combine practice: adding
-    it scatters sequential inputs across the word before the generator's own mixing runs. */
-constexpr std::uint64_t kGoldenRatio64 = 0x9e3779b97f4a7c15ULL;
-
-/** Seed for one field of one voice of one unit.
- *
- *  `hashSeed` takes a name and two indices, and all three are already spoken for by the field
- *  name, the voice and the sub-index, so the unit seed is folded in here rather than by extending
- *  hashSeed — that function is frozen, because golden-file renders depend on its exact values, and
- *  giving it a third defaulted parameter would hash four extra zero bytes and change every value
- *  it has ever produced.
- *
- *  Adding the scaled unit seed is enough mixing on its own because Rng expands whatever it is
- *  given through SplitMix64, so a one-bit change here already avalanches across the state.
- */
-[[nodiscard]] std::uint64_t
-streamSeed(std::string_view field, std::uint32_t unitSeed, int voice, int subIndex) noexcept
-{
-    return hashSeed(field, static_cast<std::uint32_t>(voice), static_cast<std::uint32_t>(subIndex)) +
-           kGoldenRatio64 * static_cast<std::uint64_t>(unitSeed);
-}
-
 /** One independent stream per field, keyed by name, so adding a field later cannot shift the
     values of the fields already there. See the class comment. */
 [[nodiscard]] float
 drawNormalised(std::string_view field, std::uint32_t unitSeed, int voice, int subIndex) noexcept
 {
-    Rng rng{ streamSeed(field, unitSeed, voice, subIndex) };
+    Rng rng{ unitStreamSeed(field, unitSeed, voice, subIndex) };
     return rng.nextGaussianApprox() / Rng::kGaussianBound;
 }
 
@@ -78,12 +56,6 @@ void AgeModel::draw() noexcept
         deviations.filterResonance = drawNormalised("age.filterResonance", seed, voice, 0);
         deviations.vcaGain = drawNormalised("age.vcaGain", seed, voice, 0);
         deviations.envelopeTime = drawNormalised("age.envelopeTime", seed, voice, 0);
-
-        // Drift phase is a position on a circle, so it wants a uniform draw rather than a
-        // gaussian: a normal distribution would cluster every voice near the same phase, which is
-        // the opposite of what spreading them out is for.
-        Rng phaseRng{ streamSeed("age.driftPhase", seed, voice, 0) };
-        deviations.driftPhase = phaseRng.nextUnipolar();
     }
 }
 
@@ -147,12 +119,9 @@ float AgeModel::driftDepthCents() const noexcept
     return kMaxDriftDepthCents * age;
 }
 
-float AgeModel::driftPhaseOffset(int voice) const noexcept
+float AgeModel::thermalDepthCents() const noexcept
 {
-    if (!validVoice(voice))
-        return 0.0f;
-
-    return voices[static_cast<std::size_t>(voice)].driftPhase;
+    return kMaxThermalDepthCents * age;
 }
 
 } // namespace relic::dsp

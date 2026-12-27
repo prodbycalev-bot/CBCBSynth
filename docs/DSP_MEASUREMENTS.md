@@ -951,3 +951,42 @@ removing the denormal flush, and changing the curve constant each fail at least 
 
 CPU cost per voice waits for the benchmark target. The recursion is one multiply-add per sample in
 double precision; sustain is one more.
+
+---
+
+## Analog drift (`source/core/dsp/DriftSource.h`, `AnalogDrift.h`)
+
+Each oscillator wanders on its own, and a slower temperature-style wander moves the whole unit
+together; both add to AgeModel's static tuning error. A wander is a cubic B-spline through random
+points uniform on -1..1, one new point per segment, so its statistics can be derived before
+measuring them (`tools/dsp/drift_bspline.py`). Measured in `tests/dsp/AnalogDriftTests.cpp`:
+
+| Property | Predicted | Measured |
+|---|---|---|
+| RMS of one wander | sqrt(151/945) = 0.39974 | 0.40002 (40 seeds x 2,000 segments) |
+| Peak | at most 1, by construction | 0.982 |
+| Autocorrelation at 0.5 / 1 / 2 / 4 segments | 0.8399 / 0.4930 / 0.0497 / 0 | 0.8398 / 0.4923 / 0.0457 / 0.0017 |
+| Upward centre crossings per second, at 50 / 200 Hz | 50 / 200 | 49.90 / 197.4 |
+| Largest step, per segment | at most 2 | 1.40 |
+| Largest change of step, per segment squared | at most 4 | 3.76 |
+| Same values at any block size (1 to 4096, random) | identical | 32,000 of 32,000 bit-identical |
+| 44.1 / 48 / 96 kHz, same moments over two minutes | within 1e-3 | within 1.2e-5 |
+| Correlation between oscillators (496 pairs, ten minutes) | mean 0, largest near 0.24 | mean -0.002, largest 0.217 |
+| Largest wandering offset at Age 100 over 28 minutes | at most 4 + 3 cents | 6.29 cents |
+
+The crossing rate is the one number that had to be measured rather than derived: the process is
+not gaussian, so Rice's formula (0.1877 crossings per segment) is off by 4 %. The constant used,
+0.19522 per segment, comes from 2 million simulated segments (standard error 0.00014). At 200 Hz
+the C++ test reads 1.3 % low because it samples every 16 samples and a segment there is only 47.
+
+At Age 100 the depths are 4 cents for each oscillator's own wander (about one wander every 12 s)
+and 3 cents for the thermal one (about one every 100 s). RMS is 0.40 of the depth, so two
+oscillators of one voice wander about 2.3 cents RMS apart. These depths are design targets, like
+every AgeModel magnitude, not measurements of any original instrument.
+
+Five deliberate breaks were each caught by the test aimed at them: two basis weights swapped,
+the segment length ignoring the crossing-rate constant, reseeding without restarting the
+position, the thermal part left out of the offset, and every oscillator seeded alike.
+
+Not modelled, by choice: warm-up after power-on, and the exponential converter's temperature
+dependence, which detunes high notes more than low ones (ADR-023).

@@ -716,3 +716,47 @@ mode is master gain, which is smoothed in decibels, where a one-pole is a reason
 **Consequences.** Engine parameter specs (Phase 4) use `SampleGeometric` for cutoffs, rates and other
 frequency-like values, `SampleLinear` for positions and amounts, and `SampleOnePole` where a value
 must be able to approach zero smoothly.
+
+---
+
+## ADR-023 — Analog drift: bounded B-spline wanders, per oscillator and shared
+
+**Date** 2026-12-27 · **Status** Accepted
+
+**Context.** The brief asks for slow random pitch drift, per-voice tuning tolerance and a
+temperature-style wander, all seeded. AgeModel already held the tolerance and the drift's depth and
+rate, and a per-voice drift phase meant for a periodic drift oscillator that was never written.
+Every preset and golden render will depend on what the drift does, so its shape and its seeding
+cannot change after release.
+
+**Decision.**
+- A wander is a uniform cubic B-spline through points drawn uniformly from -1..1, one new point per
+  segment (`DriftSource`). It never leaves -1..1, so a depth in cents is a ceiling, not a typical
+  value; it is continuous in slope and curvature; and its RMS, autocorrelation and crossing rate
+  are derived, then measured.
+- A rate means upward centre crossings per second, which is what "one wander every 12 seconds" says.
+  The segment length follows from a measured constant (0.19522 crossings per segment).
+- Each oscillator of each voice has its own wander; one slower thermal wander is shared by the
+  unit. `AnalogDrift::pitchOffsetCents` adds them to AgeModel's tolerance, with Age scaling all three.
+- Position is an integer count of samples, and the wanders advance with time, from `prepare` or
+  `reset`, whatever the voices are doing. A render is the same at any block size.
+- Streams are seeded by name through `unitStreamSeed`, now shared by AgeModel and AnalogDrift, so
+  adding a stream later changes none of the existing ones.
+- Engines apply the offset once per block. At Age 100 it moves at most 0.0095 cents per 128-sample
+  block at 48 kHz.
+- AgeModel's per-voice drift phase is removed: seeded wanders already differ between voices, and
+  an accessor nothing uses would only invite something to start depending on it.
+
+**Rejected.**
+- *A sine LFO per voice with a random phase.* Periodic, so a held chord's beating repeats exactly.
+- *Filtered gaussian noise.* Unbounded, so a depth could only be a typical value, and occasional
+  large excursions would sound like a fault.
+- *Catmull-Rom through the random points.* It passes through them, but overshoots between them.
+- *Warm-up after power-on.* A session's first take would sound different from its second.
+- *The exponential converter's temperature dependence (high notes drifting more).* Physically
+  right, but it needs a reference note and another invented magnitude; it can be added later as a
+  further named stream without changing these.
+
+**Consequences.** Engines call `advance` once per block and add `pitchOffsetCents` to each
+oscillator's pitch. A whole 8-voice, 4-oscillator unit costs about 3.4 ns per host sample on the
+local machine (docs/PERFORMANCE.md).
