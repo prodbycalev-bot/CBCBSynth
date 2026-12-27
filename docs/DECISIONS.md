@@ -760,3 +760,30 @@ cannot change after release.
 **Consequences.** Engines call `advance` once per block and add `pitchOffsetCents` to each
 oscillator's pitch. A whole 8-voice, 4-oscillator unit costs about 3.4 ns per host sample on the
 local machine (docs/PERFORMANCE.md).
+
+---
+
+## ADR-024 — The diode ladder's cutoff is its self-oscillation frequency
+
+**Date** 2026-12-27 · **Status** Accepted
+
+**Context.** In the transistor ladder the section frequency, the -12 dB point and the
+self-oscillation frequency are all the same frequency. In the diode ladder they are not: the
+coupled stages spread the poles, the -180 degree point sits at sqrt(10/7) = 1.195 times the
+section frequency, and the response there is 25.3 dB down. A "cutoff" control has to mean one of
+them, and presets will store it.
+
+**Decision.** Cutoff is the frequency the linear loop self-oscillates at. The section coefficient
+is tan(pi fc / fs) / sqrt(10/7), which under the bilinear transform puts the linear oscillation
+exactly at fc at any sample rate. Above the threshold the saturating loop runs flat of that, by an
+amount set by the resonance and not by pitch or drive (docs/DSP_MEASUREMENTS.md).
+
+**Rejected.**
+- *Cutoff as the section frequency.* Simplest, but a resonant diode ladder would then play 3.1
+  semitones sharp of its setting before saturation even starts.
+- *Cutoff as the -3 dB point.* It moves with resonance, so it is not a property of the filter.
+- *Correcting the saturated pitch.* The offset depends on how far past the threshold the
+  resonance is, so correcting it would mistune the linear response everywhere below.
+
+**Consequences.** The Matrix VC engine's resonance range decides how flat full resonance plays;
+its DSP notes record the choice.

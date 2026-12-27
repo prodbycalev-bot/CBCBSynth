@@ -994,3 +994,54 @@ position, the thermal part left out of the offset, and every oscillator seeded a
 
 Not modelled, by choice: warm-up after power-on, and the exponential converter's temperature
 dependence, which detunes high notes more than low ones (ADR-023).
+
+---
+
+## Diode ladder (`source/core/dsp/DiodeLadderFilter.h`)
+
+Four coupled sections: each capacitor is joined to its neighbours through a diode pair (tanh), so
+the stages load one another and the four poles spread (-0.121, -1, -2.347, -3.532 times the
+section frequency) instead of coinciding as in the transistor ladder. Linearised, the open loop is
+1 / (p^4 + 7p^3 + 15p^2 + 10p + 1); its phase crosses -180 degrees at sqrt(10/7) times the
+section frequency, where the loop gain reaches one at k = 901/49 = 18.39
+(`tools/dsp/diode_ladder.py`). Cutoff is defined as that oscillation frequency (ADR-024). This
+models the coupled structure, not one instrument's measured circuit.
+
+| Measurement | Result |
+|---|---|
+| Linear response against the bilinear-mapped prototype, 48 points (2 cutoffs x 3 resonances x 8 frequencies) | within 0.016 dB |
+| DC gain at resonance 0 / 0.5 / just under the threshold | 0 / -21.09 / -25.58 dB, as 1/(1+k) predicts to 1e-6 |
+| Below the threshold (0.9 x), 2 s after an impulse | -200 dBFS |
+| Self-oscillation at full resonance, 55 Hz to 3 kHz | -156 to -160 cents from the cutoff, -144 at 8 kHz |
+| Oscillation offset at 1.005 / 1.02 / 1.05 / 1.125 x the threshold | -10 / -37 / -81 / -160 cents |
+| Same offset at drive 1 and drive 8 | -159.92 and -159.92 cents |
+| Peak under audio-rate cutoff, resonance and drive modulation | 0.37 |
+| After 10 s of silence | 1e-20, the anti-denormal floor |
+
+**The oscillation runs flat, and tracks.** At the threshold the linear loop oscillates exactly at
+the cutoff. Further past it, the first coupling's tanh compresses the feedback current, which
+lowers the loop's effective section frequency, so the pitch drops with resonance. It does not
+depend on drive: the model is scale-invariant in drive, which changes only the amplitude. Across
+55 Hz to 3 kHz the offset stays within 4 cents of itself, so a self-oscillating diode ladder
+follows the keyboard; how far past the threshold the resonance control should reach is the
+engine's voicing decision.
+
+**Solver.** Each Newton step solves a tridiagonal system (Thomas) plus the feedback corner
+(Sherman-Morrison), starting from the exact linear solution. Measured one step at a time from the
+same state, against four iterations:
+
+| Condition | 1 iteration | 2 iterations |
+|---|---|---|
+| noise, drive 1, resonance 0.5 | -132.8 dB | -132.8 dB |
+| noise, drive 8, resonance 0.85 | -98.5 dB | -129.6 dB |
+| self-oscillating, drive 1 | -132.3 dB | -138.3 dB |
+| self-oscillating, drive 24 | -134.8 dB | -140.8 dB |
+
+The default is two. Zero is not allowed: the purely linear solve grows without bound above the
+threshold. The first version of this test compared whole runs, which measures phase drift in a
+self-oscillation rather than the solver, and its "worst" started at 0 dB so could never record a
+negative figure; both are fixed.
+
+### Not yet implemented
+
+A four-voice SIMD version (RELIC-026), until Matrix VC uses it.

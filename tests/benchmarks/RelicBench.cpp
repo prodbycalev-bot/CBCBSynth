@@ -15,6 +15,7 @@
 
 #include "core/dsp/AgeModel.h"
 #include "core/dsp/AnalogDrift.h"
+#include "core/dsp/DiodeLadderFilter.h"
 #include "core/dsp/Envelope.h"
 #include "core/dsp/LadderFilter.h"
 #include "core/dsp/LadderFilterLanes.h"
@@ -486,6 +487,10 @@ std::vector<Result> runAll(const Options& options)
     {
         SallenKeyFilter sk;
         filterPair("Sallen-Key", "clipped buffer, 2 Newton steps", sk);
+    }
+    {
+        DiodeLadderFilter diode;
+        filterPair("diode ladder", "coupled 4-pole, tanh per coupling, 2 Newton steps", diode);
     }
 
     // --- Saturators -------------------------------------------------------------------------------

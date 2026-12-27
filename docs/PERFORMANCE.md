@@ -233,3 +233,9 @@ sample on average.
 Linux container, Release. A whole unit's drift, 8 voices of 4 oscillators plus the thermal wander,
 advanced and read once per 128-sample block, per host sample: 2.7 to 6.1 ns over six runs, most
 near 3.4 ns. That is about 0.2 % of the 8 % budget (1667 ns per host sample).
+
+## Diode ladder
+
+Linux container, Release, three runs. Per sample: 112 to 141 ns with a fixed cutoff, 115 to 146 ns
+with cutoff and resonance set every sample, within 10 % of the scalar transistor ladder in the same
+runs (115 to 154 ns). It has no four-voice version yet (RELIC-026).

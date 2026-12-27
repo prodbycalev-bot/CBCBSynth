@@ -7,10 +7,10 @@ Each phase ends with: build green on all CI platforms, tests green, pluginval 10
 commit, and a short written status (done / measured numbers / known issues / next).
 
 Current position: **Phase 2 in progress — harness, Age model, oscillators, four of the five
-filters (transistor ladder, state-variable, OTA cascade, Sallen-Key) and the ADAA saturators (tanh,
+filters (transistor ladder, diode ladder, state-variable, OTA cascade, Sallen-Key) and the ADAA saturators (tanh,
 hard clip, triangle wavefolder), oversampling (ADR-020), envelopes (ADR-021) and smoothers (ADR-022)
-benchmarks, oscillator sync and the analog drift model done; the diode ladder remains, and the optional minBLEP path is deferred (RELIC-010).** MIDI and MPE input was brought forward from Phase 3 (ADR-019).
-319 tests pass (174 DSP, 39 MIDI, 23 GUI, 6 output-tap, and the unit suites), the build is warning-free, clang-format and
+benchmarks, oscillator sync and the analog drift model done: Phase 2 is complete, with the optional minBLEP path (RELIC-010), the diode and triode saturator curves (RELIC-017) and four-voice versions of the OTA and diode ladders (RELIC-024, RELIC-026) deferred.** MIDI and MPE input was brought forward from Phase 3 (ADR-019).
+329 tests pass (184 DSP, 39 MIDI, 23 GUI, 6 output-tap, and the unit suites), the build is warning-free, clang-format and
 clang-tidy are clean, and the Phase 1 gates still hold (ASan+UBSan green, pluginval strictness 10
 SUCCESS on the Linux VST3). Brought forward from Phase 5: the CBCB editor from the GUI handoff
 (ADR-018). Two controls are bound to parameters; the rest wait for their systems and are listed in
@@ -113,7 +113,8 @@ needs RELIC-020 first.
       conventions, corner gain matching Q to a thousandth of a dB
 - [x] Filters (ZDF/TPT): OTA cascade (two/four pole, separate feedback limiter)
 - [x] Filters (ZDF/TPT): Sallen-Key (K = 3 threshold, gain-up passband, clipper in the bootstrap path)
-- [ ] Filters (ZDF/TPT): diode ladder
+- [x] Filters (ZDF/TPT): diode ladder — coupled stages, tanh per coupling, 4-D Newton solve; matches its
+      analog prototype to 0.016 dB; cutoff is the self-oscillation frequency (ADR-024)
 - [~] Self-oscillation correct where the original self-oscillated; pitch tracking test for each
       (done for the transistor ladder)
 - [~] Nonlinearities: ADAA 1st order (tanh, hard clip, diode, triode, wavefolder); 2nd order where measured
@@ -300,6 +301,7 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | RELIC-023 | The transistor ladder (259 ns/sample) and OTA cascade (310 ns) are too slow for the budget at full polyphony | Phase 4, before Dream80 is benchmarked | Measured on the local tier (PERFORMANCE.md): 8 tanh evaluations in series per sample are latency-bound. Step 1 done: `fastTanh`, within 1.3e-6, took the ladder to 146 ns and the OTA to 176 ns with no measurable change to their sound. Step 2 done: `LadderFilterLanes`, four voices per SIMD batch, bit-identical to the scalar ladder, 41 ns per voice; 8 voices at 2x now take 39 % of the budget on the local tier and 51 % on the macOS runner. Closes once a whole engine is measured (RELIC-022). Each step re-measured; the accuracy tests in DSP_MEASUREMENTS.md must still pass |
 | RELIC-024 | The OTA cascade (176 ns/sample) has no four-voice SIMD version | When an engine first uses the OTA cascade | Same shape as the transistor ladder, so `LadderFilterLanes`' approach applies and should give a similar 3 to 4x. Not ported ahead of a user, so the lane version cannot drift from a filter no engine runs yet. |
 | RELIC-025 | On the macOS runner, `fastTanh` made the scalar ladder, OTA cascade and Sallen-Key 4 to 27 % slower than with the platform's `std::tanh` (4.3 ns there, 13 ns on Linux) | Before the first engine that uses a scalar nonlinear filter is benchmarked | One run on a virtual machine (PERFORMANCE.md). Compare on more runs, and against `xsimd::tanh` in the lane version, before choosing the tanh per platform. The lane version is unaffected: four voices per batch are 2.5 to 2.9x faster there too. |
+| RELIC-026 | `DiodeLadderFilter` has no four-voice SIMD version | When an engine first uses it (Matrix VC, Phase 8) | Same reasoning as RELIC-024: a lane version nothing runs can fall out of step with the scalar filter unnoticed. The transistor ladder's lane port (`LadderFilterLanes`) is the pattern, and its bit-identical test is the check. The scalar filter costs about the same as the scalar transistor ladder (112 to 146 ns per sample locally). |
 
 ---
 

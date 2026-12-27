@@ -5,6 +5,7 @@ relic_add_test(relic_dsp_tests
     SOURCES
         AgeTests.cpp
         AnalogDriftTests.cpp
+        DiodeLadderFilterTests.cpp
         EnvelopeTests.cpp
         FastTanhTests.cpp
         LadderFilterLanesTests.cpp
