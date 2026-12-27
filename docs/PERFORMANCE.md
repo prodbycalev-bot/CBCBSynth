@@ -268,3 +268,29 @@ the downsampler together are about 30 to 200 ns. Dream80 runs its voices one at 
 scalar filters. Moving the transistor ladder to `LadderFilterLanes` (bit-identical, measured)
 would make the filter about 750 ns, which puts the default patch near half the budget on this
 machine. The OTA cascade needs its own lane version first (RELIC-024). Tracked as RELIC-030.
+
+### After grouping the ladder (RELIC-030)
+
+Dream80 now runs the transistor ladder four voices to a register (`LadderFilterLanes`). Same
+machine and build; this container was noisy while measuring, so the three runs are all shown
+(median of 15 repetitions each, ns per host sample, share of the 8 % budget in brackets):
+
+| Case | Run 1 | Run 2 | Run 3 | Before grouping |
+|---|---:|---:|---:|---:|
+| 8 voices, default patch (transistor ladder) | 794 (48 %) | 956 (57 %) | 991 (59 %) | 2476 (148 %) |
+| 8 voices, 3 oscillators + noise + high-pass | 1011 (61 %) | 1254 (75 %) | 1011 (61 %) | 2676 (161 %) |
+| 8 voices, 3 oscillators, OTA cascade | 2389 (143 %) | 3009 (181 %) | 2570 (154 %) | 3051 (183 %) |
+
+The ladder patches are 2.5 to 3.1 times cheaper and inside the budget on this machine, with room
+left for the modulation matrix and effects that the brief's budget case includes. The OTA rows did
+not change: that model still runs one voice at a time and needs its own lane version (RELIC-024).
+Not an M1 number; macOS CI publishes the Apple-silicon equivalent with each push.
+
+The sound did not change. Rendering five scenarios (8, 32, 7 with 4-voice unison and 3 voices; Age
+0 to 100 %; resonance 20 to 100 %; block sizes 1, 37, 97, 128 and 256; 910,170 samples) gave output
+bit-identical to the one-voice-at-a-time engine once both start each note with a cleared filter.
+Without that, the one difference is a silent voice in a group that is still playing: its filter
+keeps running on zero input and its leftover ring decays, where before it froze until the voice
+was reused. Measured against a clean start, the decayed state differs by at most -58 dBFS where the
+frozen one differed by -45 dBFS, so the grouped engine is the closer of the two to a filter that is
+always running, which is what the original's filters were.

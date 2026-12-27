@@ -126,7 +126,6 @@ void Dream80Engine::prepare(const EnginePrepare& spec, ParameterRegistry& regist
 
         voice.highPass.prepare(sampleRate);
         voice.highPass.setQ(0.7071f);
-        voice.ladder.prepare(sampleRate);
         voice.snarl.prepare(sampleRate);
         voice.morph.prepare(sampleRate);
         voice.ota.prepare(sampleRate);
@@ -134,6 +133,13 @@ void Dream80Engine::prepare(const EnginePrepare& spec, ParameterRegistry& regist
         voice.ampEnv.prepare(sampleRate);
         voice.filterEnv.prepare(sampleRate);
     }
+
+    ladderGroups.assign(static_cast<std::size_t>((maxVoices + dsp::LadderFilterLanes::kNumLanes - 1) /
+                                                 dsp::LadderFilterLanes::kNumLanes),
+                        dsp::LadderFilterLanes{});
+
+    for (auto& group : ladderGroups)
+        group.prepare(sampleRate);
 
     // The engine's own parameters plus the globals it reads.
     std::vector<int> indices;
@@ -172,10 +178,12 @@ void Dream80Engine::prepare(const EnginePrepare& spec, ParameterRegistry& regist
 
 void Dream80Engine::reset() noexcept
 {
+    for (auto& group : ladderGroups)
+        group.reset();
+
     for (auto& voice : voices)
     {
         voice.highPass.reset();
-        voice.ladder.reset();
         voice.snarl.reset();
         voice.morph.reset();
         voice.ota.reset();
@@ -395,10 +403,14 @@ void Dream80Engine::updateVoiceControl(int v, Voice& voice, const Tick& tick) no
     switch (filterModel)
     {
     case dream80::FilterModel::Ladder24:
-        voice.ladder.setCutoff(cutoff);
-        voice.ladder.setResonance(resonance);
-        voice.ladder.setDrive(tick.drive);
+    {
+        auto& group = ladderGroups[static_cast<std::size_t>(v / dsp::LadderFilterLanes::kNumLanes)];
+        const auto lane = v % dsp::LadderFilterLanes::kNumLanes;
+        group.setCutoff(lane, cutoff);
+        group.setResonance(lane, resonance);
+        group.setDrive(lane, tick.drive);
         break;
+    }
     case dream80::FilterModel::Snarl12:
         voice.snarl.setCutoff(cutoff);
         voice.snarl.setResonance(resonance);
@@ -421,7 +433,7 @@ void Dream80Engine::updateVoiceControl(int v, Voice& voice, const Tick& tick) no
 
 // ---------------------------------------------------------------------------------------- render
 
-float Dream80Engine::renderVoiceSample(Voice& voice, const Tick& tick) noexcept
+float Dream80Engine::voiceSource(Voice& voice, const Tick& tick) noexcept
 {
     float mix = 0.0f;
 
@@ -437,18 +449,11 @@ float Dream80Engine::renderVoiceSample(Voice& voice, const Tick& tick) noexcept
     if (tick.highPassHz > kHighPassBypassHz)
         mix = voice.highPass.processSample(mix).highpass;
 
-    float y = 0.0f;
+    return mix;
+}
 
-    switch (filterModel)
-    {
-    case dream80::FilterModel::Ladder24:
-        y = voice.ladder.processSample(mix) * std::max(1.0f, tick.drive);
-        break;
-    case dream80::FilterModel::Snarl12: y = voice.snarl.processSample(mix); break;
-    case dream80::FilterModel::Morph12: y = voice.morph.processSample(mix).lowpass; break;
-    case dream80::FilterModel::Ota24: y = voice.ota.processSample(mix) * std::max(1.0f, tick.drive); break;
-    }
-
+float Dream80Engine::voiceOutput(Voice& voice, float filtered) const noexcept
+{
     const auto amp = voice.ampEnv.nextSample();
     voice.filterEnvValue = voice.filterEnv.nextSample();
 
@@ -459,7 +464,116 @@ float Dream80Engine::renderVoiceSample(Voice& voice, const Tick& tick) noexcept
         voice.killGain = std::min(1.0f, voice.killGain + killStep);
 
     const auto velocityGain = 1.0f - velocityAmount * (1.0f - voice.velocity);
-    return y * amp * velocityGain * voice.killGain * filterTrim;
+    return filtered * amp * velocityGain * voice.killGain * filterTrim;
+}
+
+float Dream80Engine::renderVoiceSample(Voice& voice, const Tick& tick) noexcept
+{
+    const auto mix = voiceSource(voice, tick);
+    float y = 0.0f;
+
+    switch (filterModel)
+    {
+    case dream80::FilterModel::Ladder24: break; // rendered by renderLadderGroups()
+    case dream80::FilterModel::Snarl12: y = voice.snarl.processSample(mix); break;
+    case dream80::FilterModel::Morph12: y = voice.morph.processSample(mix).lowpass; break;
+    case dream80::FilterModel::Ota24: y = voice.ota.processSample(mix) * std::max(1.0f, tick.drive); break;
+    }
+
+    return voiceOutput(voice, y);
+}
+
+void Dream80Engine::finishVoiceIfDone(Voice& voice) noexcept
+{
+    // Finished: the release has ended, or a kill has faded out.
+    if (!voice.ampEnv.active() || (voice.killing && voice.killGain <= 0.0f))
+    {
+        voice.sounding = false;
+        voice.gate = false;
+        voice.ampEnv.reset();
+        voice.filterEnv.reset();
+        voice.killGain = 1.0f;
+        voice.killing = false;
+    }
+}
+
+void Dream80Engine::renderLadderGroups(std::span<float> left, std::span<float> right) noexcept
+{
+    // Sample-major within a group of four, groups in voice order. For any one output sample the
+    // voices are still summed in voice order 0, 1, 2, ..., exactly as the one-voice-at-a-time path
+    // sums them, so the mix is bit-identical as well as each voice.
+    //
+    // A group with no sounding voice is skipped, so its ladders hold their state as an idle
+    // LadderFilter does. A silent voice in a group that is playing is fed zeros: its leftover
+    // state decays, where an idle LadderFilter's would have frozen. It is inaudible either way
+    // (the state is from a finished release) and is the one place the grouping can differ.
+    constexpr auto kLanes = dsp::LadderFilterLanes::kNumLanes;
+    const auto length = static_cast<int>(left.size());
+    const auto makeUp = std::max(1.0f, currentTick.drive);
+
+    for (int g = 0; g * kLanes < maxVoices; ++g)
+    {
+        std::array<Voice*, kLanes> members{};
+        std::array<float, kLanes> gainLeft{};
+        std::array<float, kLanes> gainRight{};
+        bool anySounding = false;
+
+        for (int lane = 0; lane < kLanes; ++lane)
+        {
+            const auto v = g * kLanes + lane;
+
+            if (v >= maxVoices)
+                break;
+
+            auto& voice = voices[static_cast<std::size_t>(v)];
+
+            if (!voice.sounding)
+                continue;
+
+            const auto gain = age.vcaGainRatio(v);
+            members[static_cast<std::size_t>(lane)] = &voice;
+            gainLeft[static_cast<std::size_t>(lane)] = gain * voice.panLeft;
+            gainRight[static_cast<std::size_t>(lane)] = gain * voice.panRight;
+            anySounding = true;
+        }
+
+        if (!anySounding)
+            continue;
+
+        auto& group = ladderGroups[static_cast<std::size_t>(g)];
+
+        for (int i = 0; i < length; ++i)
+        {
+            alignas(16) std::array<float, kLanes> in{};
+
+            for (std::size_t lane = 0; lane < kLanes; ++lane)
+            {
+                if (members[lane] != nullptr)
+                    in[lane] = voiceSource(*members[lane], currentTick);
+            }
+
+            alignas(16) std::array<float, kLanes> out{};
+            group.processSample(dsp::FloatLanes::load_aligned(in.data())).store_aligned(out.data());
+
+            const auto at = static_cast<std::size_t>(i);
+
+            for (std::size_t lane = 0; lane < kLanes; ++lane)
+            {
+                if (members[lane] == nullptr)
+                    continue;
+
+                const auto y = voiceOutput(*members[lane], out[lane] * makeUp);
+                left[at] += y * gainLeft[lane];
+                right[at] += y * gainRight[lane];
+            }
+        }
+
+        for (auto* member : members)
+        {
+            if (member != nullptr)
+                finishVoiceIfDone(*member);
+        }
+    }
 }
 
 void Dream80Engine::render(std::span<float> left, std::span<float> right) noexcept
@@ -490,34 +604,34 @@ void Dream80Engine::render(std::span<float> left, std::span<float> right) noexce
 
         const auto length = std::min(controlCountdown, n - position);
 
-        for (int v = 0; v < maxVoices; ++v)
+        if (filterModel == dream80::FilterModel::Ladder24)
         {
-            auto& voice = voices[static_cast<std::size_t>(v)];
-
-            if (!voice.sounding)
-                continue;
-
-            const auto gain = age.vcaGainRatio(v);
-            const auto gainLeft = gain * voice.panLeft;
-            const auto gainRight = gain * voice.panRight;
-
-            for (int i = 0; i < length; ++i)
+            const auto start = static_cast<std::size_t>(position);
+            const auto count = static_cast<std::size_t>(length);
+            renderLadderGroups(left.subspan(start, count), right.subspan(start, count));
+        }
+        else
+        {
+            for (int v = 0; v < maxVoices; ++v)
             {
-                const auto y = renderVoiceSample(voice, currentTick);
-                const auto at = static_cast<std::size_t>(position) + static_cast<std::size_t>(i);
-                left[at] += y * gainLeft;
-                right[at] += y * gainRight;
-            }
+                auto& voice = voices[static_cast<std::size_t>(v)];
 
-            // Finished: the release has ended, or a kill has faded out.
-            if (!voice.ampEnv.active() || (voice.killing && voice.killGain <= 0.0f))
-            {
-                voice.sounding = false;
-                voice.gate = false;
-                voice.ampEnv.reset();
-                voice.filterEnv.reset();
-                voice.killGain = 1.0f;
-                voice.killing = false;
+                if (!voice.sounding)
+                    continue;
+
+                const auto gain = age.vcaGainRatio(v);
+                const auto gainLeft = gain * voice.panLeft;
+                const auto gainRight = gain * voice.panRight;
+
+                for (int i = 0; i < length; ++i)
+                {
+                    const auto y = renderVoiceSample(voice, currentTick);
+                    const auto at = static_cast<std::size_t>(position) + static_cast<std::size_t>(i);
+                    left[at] += y * gainLeft;
+                    right[at] += y * gainRight;
+                }
+
+                finishVoiceIfDone(voice);
             }
         }
 

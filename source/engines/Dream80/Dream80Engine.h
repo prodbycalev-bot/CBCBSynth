@@ -6,7 +6,7 @@
 #include "core/dsp/AgeModel.h"
 #include "core/dsp/AnalogDrift.h"
 #include "core/dsp/Envelope.h"
-#include "core/dsp/LadderFilter.h"
+#include "core/dsp/LadderFilterLanes.h"
 #include "core/dsp/Oscillator.h"
 #include "core/dsp/OtaCascadeFilter.h"
 #include "core/dsp/SallenKeyFilter.h"
@@ -71,7 +71,6 @@ private:
         Rng noise{ 1 };
 
         dsp::StateVariableFilter highPass;
-        dsp::LadderFilter ladder;
         dsp::SallenKeyFilter snarl;
         dsp::StateVariableFilter morph;
         dsp::OtaCascadeFilter ota;
@@ -124,12 +123,21 @@ private:
     void configureVoiceEnvelopes(int v, Voice& voice) noexcept;
     [[nodiscard]] float lfoValue(float phase) const noexcept;
     [[nodiscard]] float renderVoiceSample(Voice& voice, const Tick& tick) noexcept;
+    [[nodiscard]] float voiceSource(Voice& voice, const Tick& tick) noexcept;
+    [[nodiscard]] float voiceOutput(Voice& voice, float filtered) const noexcept;
+    void renderLadderGroups(std::span<float> left, std::span<float> right) noexcept;
+    static void finishVoiceIfDone(Voice& voice) noexcept;
 
     double sampleRate = 96000.0;
     int maxVoices = 32;
     std::uint32_t unitSeed = 0;
 
     std::vector<Voice> voices;
+
+    /** The transistor ladders, four voices to a register (ADR-008, RELIC-030): voice v is lane
+        v % 4 of group v / 4. Per voice the arithmetic is LadderFilter's, bit for bit (tested in
+        LadderFilterLanesTests), so grouping changes the cost and not the sound. */
+    std::vector<dsp::LadderFilterLanes> ladderGroups;
 
     ParamFrame frame;
     std::array<int, dream80::kNumParams> slots{};

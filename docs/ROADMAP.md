@@ -12,8 +12,8 @@ playable build.** Phase 2 (the DSP library) is complete, with the optional minBL
 and diode ladders (RELIC-024, RELIC-026) deferred. MIDI and MPE input was brought forward from
 Phase 3 (ADR-019), and so now are the voice allocator and the engine interface (ADR-025). Dream80
 plays in all formats: MIDI and MPE through the allocator into the engine at 2x oversampling, 46
-editor controls bound (docs/GUI_PARAMETER_REVIEW.md). It is over the CPU budget until its voices
-use the four-voice ladder (RELIC-030), and the modulation matrix, effects and presets are still
+editor controls bound (docs/GUI_PARAMETER_REVIEW.md). Its ladder patches are inside the CPU budget
+on the local tier; the OTA filter model is not until it gets a four-voice version (RELIC-024), and the modulation matrix, effects and presets are still
 Phases 3, 6 and 7. 360 tests pass, the build is warning-free, clang-format and clang-tidy are
 clean, ASan+UBSan are green. CI on push is macOS-only for now: the universal build, all tests,
 pluginval 10 (VST3 and AU), `auval -strict` and clap-validator. Linux, Windows and the lint jobs run
@@ -329,4 +329,4 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | RELIC-027 | Engines take an `EngineBlockContext` (tempo, transport, mod wheel, channel pressure), not a `ModulationContext` | Phase 3 | The mod matrix does not exist; the context carries what Dream80 needs now. `TODO(phase-3)` is in `Engine.h`. The mod wheel and channel pressure are read at the block start, so a change takes effect one block late |
 | RELIC-028 | One engine, created in `prepareToPlay`; no engine selector, no engine swap, no `global.oversampling` parameter | Phase 8 (second engine) | With one engine there is nothing to switch. The swap (build off-thread, atomic pointer, `ReleasePool`, ARCHITECTURE.md §8) and the oversampling setting (with RELIC-021's crossfade) arrive with Matrix VC. MODEL names the engine and stays unbound |
 | RELIC-029 | Dream80 is one layer: no second layer, ring modulator, ribbon, envelope initial/attack levels, HPF resonance, per-layer brilliance, pressure to level and pitch, glissando | Phase 4 | The first playable scope (ADR-025). docs/DSP_NOTES/Dream80.md lists each; none changes the engine interface |
-| RELIC-030 | Dream80 runs its voices through the scalar filters: 148 to 183 % of the CPU budget on the local tier | Phase 4, next | The scalar transistor ladder is almost all of the cost (PERFORMANCE.md, "Whole engine"). Grouping voices four at a time through `LadderFilterLanes` should bring the default patch near half the budget; the OTA cascade needs RELIC-024 first. Must stay bit-identical, as the lane ladder already is |
+| RELIC-030 | ~~Dream80 runs its voices through the scalar ladder~~ **Closed for the transistor ladder:** voices are grouped four to a register, 2.5 to 3.1 times cheaper, 48 to 59 % of the budget on the local tier (PERFORMANCE.md). The OTA cascade patch is still 143 to 181 % until RELIC-024 | Phase 4 (OTA, with RELIC-024) | Bit-identical per voice to the scalar ladder; the one behaviour change, a silent voice's filter decaying instead of freezing, is measured in PERFORMANCE.md |

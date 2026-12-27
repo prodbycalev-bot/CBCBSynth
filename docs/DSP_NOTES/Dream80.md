@@ -79,9 +79,12 @@ pitch; glissando. None needs a change to the engine interface.
 - Every filter model at maximum resonance, drive, envelope and LFO, eight notes plus full noise:
   finite and bounded (peak below 4 before the master gain).
 - Pressure at full: the share of energy above 2 kHz rises from 1e-9 to 1e-2 at a 300 Hz cutoff.
-- CPU: docs/PERFORMANCE.md, "Whole engine". 8 voices at 2x take 2.5 µs per host sample on the
-  local tier, 148 % of the brief's budget there; the scalar transistor ladder is almost all of it
-  (RELIC-030).
+- CPU: docs/PERFORMANCE.md, "Whole engine". With the transistor ladder grouped four voices to a
+  register, 8 voices at 2x take 0.8 to 1.0 µs per host sample on the local tier, 48 to 59 % of the
+  brief's budget there. The OTA model is still 2.4 to 3.0 µs (RELIC-024).
+- Filters run between notes. A silent voice's ladder keeps processing while others in its group
+  of four play, so a reused voice starts from a decayed ring rather than one frozen when its last
+  note ended, as an always-running analogue filter would.
 
 ## Listening checklist
 
