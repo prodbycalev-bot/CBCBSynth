@@ -286,6 +286,18 @@ left for the modulation matrix and effects that the brief's budget case includes
 not change: that model still runs one voice at a time and needs its own lane version (RELIC-024).
 Not an M1 number; macOS CI publishes the Apple-silicon equivalent with each push.
 
+On macOS CI (GitHub `macos-14` runner, "Apple M1 (Virtual)", 3 logical cores; Apple clang,
+`ci-release`; run 52070402147, commit 2624be0, one run of 15 repetitions):
+
+| Case | Median ns per host sample | Fastest | Slowest | Share of the 8 % budget |
+|---|---:|---:|---:|---:|
+| 8 voices, default patch (transistor ladder) | 940 | 915 | 960 | 56 % |
+| 8 voices, 3 oscillators + noise + high-pass | 1229 | 1156 | 1336 | 74 % |
+| 8 voices, 3 oscillators, OTA cascade | 3453 | 3186 | 3676 | 207 % |
+
+The same picture as the local tier: the ladder patches fit, the OTA patch does not until RELIC-024.
+A virtual machine, so still not a measurement on real M1 hardware (ADR-013).
+
 The sound did not change. Rendering five scenarios (8, 32, 7 with 4-voice unison and 3 voices; Age
 0 to 100 %; resonance 20 to 100 %; block sizes 1, 37, 97, 128 and 256; 910,170 samples) gave output
 bit-identical to the one-voice-at-a-time engine once both start each note with a cleared filter.
