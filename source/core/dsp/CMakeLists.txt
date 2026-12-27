@@ -8,6 +8,7 @@ relic_add_module(relic_dsp
     SOURCES
         AgeModel.cpp
         AnalogDrift.cpp
+        DriftSource.cpp
         Envelope.cpp
         Oversampler.cpp
     HEADERS

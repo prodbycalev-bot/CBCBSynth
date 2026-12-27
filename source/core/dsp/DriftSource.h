@@ -64,36 +64,16 @@ public:
     }
 
     /** Moves the wander on by @p numSamples. Negative counts are ignored. */
-    void advance(int numSamples) noexcept
-    {
-        position += std::max(0, numSamples);
-        while (position >= segmentSamples)
-        {
-            position -= segmentSamples;
-            points[0] = points[1];
-            points[1] = points[2];
-            points[2] = points[3];
-            points[3] = rng.nextBipolar();
-        }
-    }
+    void advance(int numSamples) noexcept;
 
-    /** The wander now, in -1..1. */
-    [[nodiscard]] float value() const noexcept
-    {
-        const auto t =
-            static_cast<float>(static_cast<double>(position) / static_cast<double>(segmentSamples));
-        const auto t2 = t * t;
-        const auto t3 = t2 * t;
-        const auto u = 1.0f - t;
+    /** The wander now, in -1..1.
 
-        constexpr float kSixth = 1.0f / 6.0f;
-        const auto b0 = u * u * u * kSixth;
-        const auto b1 = (3.0f * t3 - 6.0f * t2 + 4.0f) * kSixth;
-        const auto b2 = (-3.0f * t3 + 3.0f * t2 + 3.0f * t + 1.0f) * kSixth;
-        const auto b3 = t3 * kSixth;
-
-        return b0 * points[0] + b1 * points[1] + b2 * points[2] + b3 * points[3];
-    }
+        Out of line on purpose. Inlined, the compiler is free to fuse the basis polynomial's
+        multiplies and adds differently at each call site where it has FMA (Apple arm64 does), and
+        two identical wanders then disagree in the last bit: the macOS CI run caught exactly that.
+        Compiled once, every caller runs the same instructions, so the bit-identical guarantees
+        hold within a build. Across platforms the values agree to float round-off, not bitwise. */
+    [[nodiscard]] float value() const noexcept;
 
     /** Samples per segment, for tests and for anyone sizing a control rate against it. */
     [[nodiscard]] std::int64_t segmentLength() const noexcept { return segmentSamples; }

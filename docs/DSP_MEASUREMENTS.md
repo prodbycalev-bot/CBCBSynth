@@ -970,6 +970,10 @@ measuring them (`tools/dsp/drift_bspline.py`). Measured in `tests/dsp/AnalogDrif
 | Largest step, per segment | at most 2 | 1.40 |
 | Largest change of step, per segment squared | at most 4 | 3.76 |
 | Same values at any block size (1 to 4096, random) | identical | 32,000 of 32,000 bit-identical |
+
+Bit-identical holds within one build. The first macOS CI run found 208 of those 32,000 values a
+float step apart: inlined at different call sites, Apple arm64 fused the basis polynomial's
+multiply-adds differently. `DriftSource::value` is now compiled once, out of line.
 | 44.1 / 48 / 96 kHz, same moments over two minutes | within 1e-3 | within 1.2e-5 |
 | Correlation between oscillators (496 pairs, ten minutes) | mean 0, largest near 0.24 | mean -0.002, largest 0.217 |
 | Largest wandering offset at Age 100 over 28 minutes | at most 4 + 3 cents | 6.29 cents |
