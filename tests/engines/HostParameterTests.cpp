@@ -4,6 +4,7 @@
 #include "engines/EngineBase/EngineFactory.h"
 #include "engines/EngineBase/HostParameters.h"
 
+#include "core/modulation/ModParams.h"
 #include "core/params/GlobalParams.h"
 #include "core/params/ParamFormat.h"
 #include "core/params/ParameterRegistry.h"
@@ -44,7 +45,7 @@ std::size_t expectedCount()
     for (const auto& entry : relic::EngineFactory::entries())
         count += entry.describe().params.size();
 
-    return count;
+    return count + relic::modulationParams().size();
 }
 
 } // namespace
@@ -139,4 +140,24 @@ TEST_CASE("Saved state is byte-identical after a load into a fresh instance, at 
         INFO("trial " << trial);
         REQUIRE(first.toStdString() == second.toStdString());
     }
+}
+
+TEST_CASE("Modulation parameters follow every engine's, in slot order", "[engine][modulation]")
+{
+    relic::ParameterRegistry registry;
+    relic::addHostParameters(registry);
+    REQUIRE(registry.finalise().empty());
+
+    // Append-only (ADR-002, ADR-026): the modulation block starts after the last engine parameter
+    // and keeps its own order, so a future engine's parameters can never land in the middle of it.
+    const auto mod = relic::modulationParams();
+    const auto first = registry.indexOf(mod.front().id);
+    REQUIRE(first == registry.size() - static_cast<int>(mod.size()));
+
+    for (std::size_t i = 0; i < mod.size(); ++i)
+        CHECK(registry.spec(first + static_cast<int>(i)).id == mod[i].id);
+
+    CHECK(registry.indexOf("mod.slot01.amount") == first);
+    CHECK(registry.indexOf("mod.slot32.bypass") == first + 63);
+    CHECK(registry.indexOf("macro.8") == registry.size() - 1);
 }

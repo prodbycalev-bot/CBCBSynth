@@ -852,3 +852,52 @@ sort by id, not by link order.
 **Consequences.** ADR-010's whole-archive requirement no longer applies; CMake 3.25 stays. A new
 engine's class must be named `<Name>Engine` for `relic_add_engine(<Name>)`, which the generated
 call relies on; a mismatch fails at link time with the missing function's name.
+
+---
+
+## ADR-026 — The mod matrix: routing as state, offsets in normalised units, loops disabled per slot
+
+**Date** 2026-12-27 · **Status** Accepted
+
+**Context.** Phase 3's matrix (ARCHITECTURE.md §5) needs a host-parameter surface, a saved form for
+routing, a unit for "amount" that means the same on every destination, and an answer to
+meta-modulation loops. All four are hard to change once projects and presets exist.
+
+**Decision.**
+
+- *Host parameters.* Only the fields a user automates are host parameters: `mod.slotNN.amount`
+  (-100 to 100 %, smoothed over 20 ms, itself a destination) and `mod.slotNN.bypass`, NN = 01 to 32,
+  then `macro.1` to `macro.8` (0 to 100 %). They are appended after the engines' parameters. A slot's
+  source, via, destination, curve, polarity, lag and clamp are routing, saved with the state by
+  string id, never by enum value.
+- *Units.* A slot's output is an offset in units of its destination's normalised range: amount
+  100 % and a full-scale source move any destination from its bottom to its top, whatever its skew
+  or unit. The modulated value is the host value plus the summed offsets, clamped to the range.
+  Host values never move.
+- *Shaping.* Polarity maps the source first (as-is, forced 0..1, or forced -1..1); the curve shapes
+  the magnitude and keeps the sign; via multiplies; the clamp limits; the lag (a one-pole stepped
+  per control tick) smooths what is left.
+- *Meta-modulation.* A destination may be another slot's amount. Each slot targets at most one
+  other, so a loop is found by following targets. A slot on a loop is disabled and reported with
+  the slot it loops through; slots that only feed a loop, or that it feeds, keep working. The rest
+  are ordered by Kahn's algorithm, lowest slot first among equals, so the same routing always
+  compiles the same plan. The GUI refuses a loop as it is made (`wouldCreateCycle`); the compiler's
+  check covers routing that arrives some other way, such as an old preset.
+- *Scope.* A slot is per voice if its source or via is, or if a per-voice slot modulates its
+  amount. A per-voice slot on a global destination follows the most recently started voice.
+- *Rate.* Evaluation is at the engine's control rate (for Dream80, every 8 samples at the engine
+  rate). Audio-rate destinations are RELIC-032.
+- *Sources.* Only sources that compute a value exist: the engine's Env 1, Env 2 and LFO 1, velocity,
+  key, MPE pressure, slide and bend, note random, unison spread, the 8 macros, mod wheel, pitch
+  bend and channel aftertouch. The other sources in ARCHITECTURE.md §5.1 arrive with their
+  modulators (RELIC-031) instead of sitting in a picker doing nothing.
+
+**Alternatives rejected.** All slot fields as host parameters: about 300 automation entries, most
+of them enums whose meaning changes when a preset loads. Amount in the destination's own unit
+(cents, Hz): every slot would need a per-destination range, and one amount could not be moved to
+another destination without rescaling. Rejecting the whole routing when it has a loop: one bad slot
+in an old preset would silence the other 31.
+
+**Consequences.** 72 host parameters are added (126 in all). Routing changes need no new host
+parameters. Moving a slot to a destination with a narrower or skewed range changes what an amount
+sounds like, which is the price of one unit for all destinations.

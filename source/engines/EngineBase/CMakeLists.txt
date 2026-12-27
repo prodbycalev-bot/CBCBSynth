@@ -9,6 +9,7 @@ relic_add_module(relic_engine_base
         # Defined in the generated relic_engines library: see relic_finalise_engines().
         HostParameters.h
     DEPS
+        relic_modulation
         relic_params
         relic_voice
     NO_GUI)

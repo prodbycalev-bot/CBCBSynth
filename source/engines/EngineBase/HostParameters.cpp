@@ -2,6 +2,7 @@
 
 #include "EngineFactory.h"
 
+#include "core/modulation/ModParams.h"
 #include "core/params/GlobalParams.h"
 
 namespace relic
@@ -16,8 +17,11 @@ void addHostParameters(ParameterRegistry& registry)
     for (const auto& entry : EngineFactory::entries())
         registry.add(entry.describe().params);
 
-    // TODO(phase-3): mod slots and macros. TODO(phase-6): FX slot parameters. Both append here,
-    // after the engines. Tracked as RELIC-004 in docs/ROADMAP.md.
+    // The modulation system's slots and macros (ADR-026), after the engines.
+    registry.add(modulationParams());
+
+    // TODO(phase-6): FX slot parameters append here, after the modulation system. Tracked as
+    // RELIC-004 in docs/ROADMAP.md.
 }
 
 } // namespace relic

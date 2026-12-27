@@ -50,3 +50,12 @@ relic_add_test(relic_voice_allocator_tests
         relic_voice
     LABELS
         "voice;rt-safety")
+
+# The modulation matrix: routing, compilation and evaluation, against a test registry.
+relic_add_test(relic_mod_matrix_tests
+    SOURCES
+        ModMatrixTests.cpp
+    DEPS
+        relic_modulation
+    LABELS
+        "modulation;rt-safety")

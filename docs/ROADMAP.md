@@ -154,9 +154,15 @@ on manual dispatch; Windows needs RELIC-020 first.
       the values exist in `MidiRouter::sources()`; the sources that read them do not),
       transport ramps, sidechain follower, Lorenz, MSEG ×2 (32 breakpoints, loop, per-segment curves),
       step sequencer (32 steps, glide, probability)
-- [ ] `ModMatrix`: 32 slots with source/via/dest/amount/curve/lag/polarity/clamp/bypass
-- [ ] `ModMatrixCompiler`: index resolution, dependency graph, meta-modulation edges, Kahn sort,
-      cycle rejection with reason, rate selection, flat eval list
+- [~] Sources so far (ADR-026): the engine's Env 1, Env 2 and LFO 1, velocity, key, MPE pressure,
+      slide and bend, note random, unison spread, macros ×8, mod wheel, pitch bend, channel
+      aftertouch. The rest arrive with their modulators (RELIC-031)
+- [x] `ModMatrix` (`core/modulation`, ADR-026): 32 slots with source/via/dest/amount/curve/lag/
+      polarity/clamp/bypass; offsets in normalised units of the destination; `mod.slotNN.amount`,
+      `mod.slotNN.bypass` and `macro.1`–`macro.8` host parameters
+- [x] `compileModPlan`: index resolution, meta-modulation, loop detection per slot with the slot it
+      loops through, Kahn sort, per-voice scope propagation, flat evaluation list. Rate selection
+      is control rate only (RELIC-032)
 - [ ] Mod buffers: SoA, aligned, shared zero buffer for untargeted destinations
 - [ ] Atomic plan publication + `ReleasePool` retirement; test that no allocation happens on the audio thread
 - [ ] `DebugEngine` (not shipped; test-only) to prove the whole path
@@ -330,3 +336,5 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | RELIC-028 | One engine, created in `prepareToPlay`; no engine selector, no engine swap, no `global.oversampling` parameter | Phase 8 (second engine) | With one engine there is nothing to switch. The swap (build off-thread, atomic pointer, `ReleasePool`, ARCHITECTURE.md §8) and the oversampling setting (with RELIC-021's crossfade) arrive with Matrix VC. MODEL names the engine and stays unbound |
 | RELIC-029 | Dream80 is one layer: no second layer, ring modulator, ribbon, envelope initial/attack levels, HPF resonance, per-layer brilliance, pressure to level and pitch, glissando | Phase 4 | The first playable scope (ADR-025). docs/DSP_NOTES/Dream80.md lists each; none changes the engine interface |
 | RELIC-030 | ~~Dream80 runs its voices through the scalar ladder~~ **Closed for the transistor ladder:** voices are grouped four to a register, 2.5 to 3.1 times cheaper, 48 to 59 % of the budget on the local tier (PERFORMANCE.md). The OTA cascade patch is still 143 to 181 % until RELIC-024 | Phase 4 (OTA, with RELIC-024) | Bit-identical per voice to the scalar ladder; the one behaviour change, a silent voice's filter decaying instead of freezing, is measured in PERFORMANCE.md |
+| RELIC-031 | Mod sources not yet built: Env 3, voice LFO 2, global LFOs ×2, MIDI CC learn, transport ramps, sidechain follower, Lorenz, MSEG ×2, step sequencer | Phase 3 (rest of) | ADR-026: a source exists only once something computes it. Each adds an entry to `ModSource` and a string id; saved routing is unaffected |
+| RELIC-032 | The matrix evaluates at the engine's control rate only; no audio-rate path for `ModRate::Audio` destinations | Phase 3 (rest of) | Dream80 has no audio-rate destination yet. When one arrives, the evaluator fills a per-sample buffer for it instead of an offset per tick |
