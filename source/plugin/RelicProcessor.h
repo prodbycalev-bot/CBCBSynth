@@ -17,6 +17,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -103,6 +104,10 @@ public:
         disabled. */
     [[nodiscard]] const ModPlan& modPlanStatus() const noexcept { return *statusPlan; }
 
+    /** Changes each time the routing is replaced, by the editor or by a state load, so an open
+        editor can tell that it must redraw. */
+    [[nodiscard]] std::uint64_t modRoutingVersion() const noexcept { return routingVersion; }
+
 private:
     void buildParameters();
 
@@ -161,6 +166,7 @@ private:
     // can see it. The audio thread owns `livePlan` and retires it through the ReleasePool.
     ModRouting routing;
     std::unique_ptr<ModPlan> statusPlan;
+    std::uint64_t routingVersion = 0;
     std::atomic<ModPlan*> pendingPlan{ nullptr };
     std::unique_ptr<ModPlan> livePlan;
     ModMatrix modMatrix;

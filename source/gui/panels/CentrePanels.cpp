@@ -199,25 +199,44 @@ void FilterDisplayPanel::paintDecorations(juce::Graphics& g)
 
 // ----------------------------------------------------------------------------------- ModGraphPanel
 
-ModGraphPanel::ModGraphPanel(ControlSet& set, ModRouting& routing, bool dim)
+ModGraphPanel::ModGraphPanel(ControlSet& set, ModMatrixModel& model, bool dim)
     : Panel(C::kModPanel, {}, 0, false)
-    , graph(routing, C::kModPanel)
+    , graph(model, C::kModPanel)
 {
     graph.setBounds(getLocalBounds());
-    graph.setAlpha(routing.isLive() || !dim ? 1.0f : t::alpha::kUnbound);
+    graph.setAlpha(model.isLive() || !dim ? 1.0f : t::alpha::kUnbound);
     addAndMakeVisible(graph);
 
-    const std::pair<const char*, Icon> tools[] = { { "mod.graph.add", Icon::Plus },
-                                                   { "mod.graph.list", Icon::List },
-                                                   { "mod.graph.load", Icon::Load },
-                                                   { "mod.graph.delete", Icon::Trash } };
-    for (std::size_t i = 0; i < std::size(tools); ++i)
+    const auto live = model.isLive();
+    const auto undimmed = [dim](juce::Component& b)
     {
-        auto& b = action<IconButton>(
-            set, tools[i].first, C::kModTools[i], juce::String(tools[i].first), tools[i].second);
         if (!dim)
             b.setAlpha(1.0f);
-    }
+    };
+
+    undimmed(liveAction<IconButton>(
+        set,
+        "mod.graph.add",
+        C::kModTools[0],
+        live,
+        [&model] { (void)model.addRow(); },
+        "mod.graph.add",
+        Icon::Plus));
+
+    // TODO(phase-5): a list/graph toggle and loading routings from presets (RELIC-015, Phase 7).
+    undimmed(action<IconButton>(
+        set, "mod.graph.list", C::kModTools[1], juce::String("mod.graph.list"), Icon::List));
+    undimmed(action<IconButton>(
+        set, "mod.graph.load", C::kModTools[2], juce::String("mod.graph.load"), Icon::Load));
+
+    undimmed(liveAction<IconButton>(
+        set,
+        "mod.graph.delete",
+        C::kModTools[3],
+        live,
+        [&model] { model.clearAll(); },
+        "mod.graph.delete",
+        Icon::Trash));
 }
 
 void ModGraphPanel::paintDecorations(juce::Graphics& g)
@@ -231,26 +250,56 @@ void ModGraphPanel::paintDecorations(juce::Graphics& g)
 
 // ------------------------------------------------------------------------------------ ModListPanel
 
-ModListPanel::ModListPanel(ControlSet& set, ModRouting& routing, bool dim)
+ModListPanel::ModListPanel(ControlSet& set, ModMatrixModel& model, bool dim)
     : Panel(L::modlist::kPanel, "MOD MATRIX", L::modlist::kPanel.y + 13)
-    , list(routing, L::modlist::kPanel)
+    , list(model, L::modlist::kPanel)
 {
     namespace m = L::modlist;
 
     list.setBounds(getLocalBounds());
-    list.setAlpha(routing.isLive() || !dim ? 1.0f : t::alpha::kUnbound);
+    list.setAlpha(model.isLive() || !dim ? 1.0f : t::alpha::kUnbound);
     addAndMakeVisible(list);
 
-    const std::tuple<const char*, const char*, L::Box> buttons[] = {
-        { "mod.list.add", "+", m::kAdd },
-        { "mod.list.remove", "-", m::kRemoveRow },
-        { "mod.list.clear", "CLEAR", m::kClear },
-        { "mod.list.random", "RANDOM", m::kRandom },
-        { "mod.list.reset", "RESET", m::kReset }
-    };
-    for (const auto& [key, text, where] : buttons)
+    auto& rows = list;
+    const auto add = [&model, &rows]
     {
-        auto& b = action<PlateButton>(set, key, where, juce::String(text));
+        const auto slot = model.addRow();
+
+        if (slot >= 0)
+        {
+            rows.select(slot);
+            rows.scrollTo(static_cast<int>(model.rows().size()));
+        }
+    };
+
+    // "-" removes the selected row, or the last one when none is selected.
+    const auto remove = [&model, &rows]
+    {
+        auto slot = rows.selectedSlot();
+
+        if (slot < 0 && !model.rows().empty())
+            slot = model.rows().back();
+
+        if (slot >= 0)
+            model.clearSlot(slot);
+    };
+
+    const auto random = [&model]
+    {
+        juce::Random generator;
+        model.randomiseAmounts(generator);
+    };
+
+    const std::tuple<const char*, const char*, L::Box, std::function<void()>> buttons[] = {
+        { "mod.list.add", "+", m::kAdd, add },
+        { "mod.list.remove", "-", m::kRemoveRow, remove },
+        { "mod.list.clear", "CLEAR", m::kClear, [&model] { model.clearAll(); } },
+        { "mod.list.random", "RANDOM", m::kRandom, random },
+        { "mod.list.reset", "RESET", m::kReset, [&model] { model.resetShaping(); } }
+    };
+    for (const auto& [key, text, where, onClick] : buttons)
+    {
+        auto& b = liveAction<PlateButton>(set, key, where, model.isLive(), onClick, juce::String(text));
         if (!dim)
             b.setAlpha(1.0f);
     }

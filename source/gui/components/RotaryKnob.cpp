@@ -3,6 +3,9 @@
 #include "theme/Paint.h"
 #include "theme/Tokens.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace relic::gui
 {
 
@@ -119,6 +122,7 @@ void RotaryKnob::paint(juce::Graphics& g)
     }
 
     paint::knob(g, centre, radius, b.value(), look.bipolar, b.numSteps());
+    paintModulationRing(g, centre, radius);
 
     // Scale labels at the ends of the sweep.
     const auto scaleFont = RelicLookAndFeel::fontFor(*this, TextStyle::Scale);
@@ -153,6 +157,43 @@ void RotaryKnob::paint(juce::Graphics& g)
             radius + 2.0f);
 }
 
+float RotaryKnob::modulationDepth() const
+{
+    const auto* spec = binding().spec();
+
+    if (spec == nullptr || !spec->isModDestination)
+        return 0.0f;
+
+    const auto* host = findParentComponentOfClass<ModulationHost>();
+    return host != nullptr ? host->modulationDepth(spec->id) : 0.0f;
+}
+
+void RotaryKnob::paintModulationRing(juce::Graphics& g, juce::Point<float> centre, float radius) const
+{
+    // From the knob's value to where the routed amounts would take it at full source: the
+    // depth of modulation, not its live value (which needs audio-thread telemetry, RELIC-034).
+    const auto depth = modulationDepth();
+
+    if (std::abs(depth) < 1.0e-4f)
+        return;
+
+    const auto value = binding().value();
+    const auto target = std::clamp(value + depth, 0.0f, 1.0f);
+    const auto angle = [](float v)
+    { return t::knob::kStartAngle + v * (t::knob::kEndAngle - t::knob::kStartAngle); };
+    const auto ring = radius + t::knob::kModRingGap;
+
+    juce::Path arc;
+    arc.addCentredArc(centre.x, centre.y, ring, ring, 0.0f, angle(value), angle(target), true);
+
+    juce::Path dotted;
+    const float dashes[] = { t::knob::kModRingDash, t::knob::kModRingDash };
+    juce::PathStrokeType{ t::stroke::kModRing, juce::PathStrokeType::curved, juce::PathStrokeType::butt }
+        .createDashedStroke(dotted, arc, dashes, 2);
+    g.setColour(t::c(t::colour::kLogoPink));
+    g.fillPath(dotted);
+}
+
 void RotaryKnob::mouseDown(const juce::MouseEvent& e)
 {
     if (e.mods.isAltDown())
@@ -162,7 +203,16 @@ void RotaryKnob::mouseDown(const juce::MouseEvent& e)
     }
 
     if (e.mods.isPopupMenu())
-        return; // TODO(phase-5): "Modulate with..." menu, once the mod matrix exists (RELIC-014)
+    {
+        // "Modulate with" (brief §6.3), for a control the matrix can move.
+        if (const auto* spec = binding().spec(); spec != nullptr && spec->isModDestination)
+        {
+            if (auto* host = findParentComponentOfClass<ModulationHost>())
+                host->showModulationMenu(*this, spec->id);
+        }
+
+        return;
+    }
 
     auto& b = binding();
     dragValue = b.value();

@@ -1,8 +1,9 @@
 # relic_gui_kit — the editor: theme, controls, displays and panels (docs/ARCHITECTURE.md §11).
 #
-# Depends on juce_gui_basics and relic_params only. It never sees the processor: the plugin hands
-# it a ParameterAccess (parameters) and an AudioTap (display audio), and that is the whole of the
-# coupling (handoff, "Architecture notes"; docs/DECISIONS.md ADR-018).
+# Depends on juce_gui_basics, relic_params and relic_modulation only. It never sees the processor:
+# the plugin hands it a ParameterAccess (parameters), an AudioTap (display audio) and a
+# ModulationAccess (the mod matrix's routing), and that is the whole of the coupling (handoff,
+# "Architecture notes"; docs/DECISIONS.md ADR-018, ADR-026).
 
 # The embedded assets (relic_gui_assets) are declared in resources/CMakeLists.txt.
 
@@ -17,7 +18,7 @@ relic_add_module(relic_gui_kit
         display/EffectScreens.cpp
         display/FilterCurve.cpp
         display/FilterResponseView.cpp
-        display/ModRouting.cpp
+        display/ModMatrixModel.cpp
         display/ModViews.cpp
         display/ScopeView.cpp
         display/Spectrum.cpp
@@ -33,7 +34,9 @@ relic_add_module(relic_gui_kit
     HEADERS
         MainView.h
         binding/ParamBinding.h
+        binding/ModulationAccess.h
         binding/ParameterAccess.h
+        binding/RegistryModulationAccess.h
         binding/RegistryParameterAccess.h
         components/BindableControl.h
         components/RotaryKnob.h
@@ -43,7 +46,7 @@ relic_add_module(relic_gui_kit
         display/EffectScreens.h
         display/FilterCurve.h
         display/FilterResponseView.h
-        display/ModRouting.h
+        display/ModMatrixModel.h
         display/ModViews.h
         display/ScopeView.h
         display/Spectrum.h
@@ -60,6 +63,7 @@ relic_add_module(relic_gui_kit
         theme/RelicLookAndFeel.h
         theme/Tokens.h
     DEPS
+        relic_modulation
         relic_params
         juce::juce_gui_basics)
 

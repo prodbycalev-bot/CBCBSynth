@@ -42,6 +42,7 @@ target_sources(Relic
         RelicEditor.cpp
         RelicProcessor.cpp
         # Header-only, listed for IDEs.
+        HostModulationAccess.h
         HostParameterAccess.h
         OutputTap.h)
 

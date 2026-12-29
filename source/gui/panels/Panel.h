@@ -6,6 +6,7 @@
 #include "components/Widgets.h"
 #include "theme/Layout.h"
 
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -18,9 +19,13 @@ struct ControlSet
 {
     std::vector<BindableControl*> controls;
 
-    /** Buttons for actions whose features do not exist yet (presets, A/B, the matrix editors),
-        by key. They are disabled; docs/GUI_PARAMETER_REVIEW.md lists each. */
+    /** Buttons for actions whose features do not exist yet (presets, A/B), by key. They are
+        disabled; docs/GUI_PARAMETER_REVIEW.md lists each. */
     std::vector<std::pair<juce::String, juce::Component*>> actions;
+
+    /** Buttons that act on something other than a parameter (the matrix's +, CLEAR...), by key.
+        Enabled when what they act on exists; docs/GUI_PARAMETER_REVIEW.md lists each. */
+    std::vector<std::pair<juce::String, juce::Button*>> liveActions;
 };
 
 /** A section of the editor at a fixed place on the canvas. Owns its controls and positions them
@@ -65,6 +70,32 @@ protected:
         markUnavailable(*button);
         addAndMakeVisible(*button);
         set.actions.emplace_back(key, button.get());
+        auto& ref = *button;
+        owned.push_back(std::move(button));
+        return ref;
+    }
+
+    /** A working action button (see ControlSet::liveActions). Disabled, as an unavailable action
+        is, when @p available is false. */
+    template<typename ButtonType, typename... Args>
+    ButtonType& liveAction(ControlSet& set,
+                           const juce::String& key,
+                           layout::Box where,
+                           bool available,
+                           std::function<void()> onClick,
+                           Args&&... args)
+    {
+        auto button = std::make_unique<ButtonType>(std::forward<Args>(args)...);
+        button->setComponentID(key);
+        button->setBounds(where.in(area));
+
+        if (available)
+            button->onClick = std::move(onClick);
+        else
+            markUnavailable(*button);
+
+        addAndMakeVisible(*button);
+        set.liveActions.emplace_back(key, button.get());
         auto& ref = *button;
         owned.push_back(std::move(button));
         return ref;

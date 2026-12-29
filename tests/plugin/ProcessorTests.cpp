@@ -1,6 +1,7 @@
 // The plugin as a host drives it: MIDI into processBlock, audio out. Links the plugin's own shared
 // code, so this is the same processor the VST3, AU, CLAP and Standalone wrappers construct.
 
+#include "plugin/HostModulationAccess.h"
 #include "plugin/RelicProcessor.h"
 
 #include "core/modulation/ModParams.h"
@@ -324,6 +325,44 @@ TEST_CASE("A state without a modulation section loads with an empty matrix", "[p
     juce::MemoryBlock resaved;
     host.processor->getStateInformation(resaved);
     CHECK(resaved == old);
+}
+
+TEST_CASE("The editor's routing access reads and writes the processor's routing", "[plugin][modulation][gui]")
+{
+    Host host;
+    relic::HostModulationAccess access{ *host.processor };
+
+    const auto before = access.routingVersion();
+
+    auto routing = relic::ModRouting{};
+    routing.slots[0].source = relic::ModSource::Lfo1;
+    routing.slots[0].destination = "engine.dream80.filter.cutoff";
+    routing.slots[1].source = relic::ModSource::Env1;
+    routing.slots[1].destination = "engine.notInThisBuild.cutoff";
+    access.setRouting(routing);
+
+    CHECK(host.processor->modRouting() == routing);
+    CHECK(access.routing() == routing);
+    CHECK(access.routingVersion() != before);
+    CHECK(access.slotProblem(0).empty());
+    CHECK_FALSE(access.slotProblem(1).empty());
+
+    // A state load changes the version too, so an open editor redraws.
+    juce::MemoryBlock state;
+    host.processor->getStateInformation(state);
+    const auto afterSet = access.routingVersion();
+    host.processor->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    CHECK(access.routingVersion() != afterSet);
+
+    // The destinations are exactly the registry's flagged parameters, and a slot's own amount
+    // is a loop.
+    std::size_t flagged = 0;
+    const auto& registry = host.processor->parameters();
+    for (int i = 0; i < registry.size(); ++i)
+        flagged += registry.spec(i).isModDestination ? 1u : 0u;
+    CHECK(access.destinations().size() == flagged);
+    CHECK(access.wouldCreateCycle(routing, 0, relic::modSlotAmountId(0)));
+    CHECK_FALSE(access.wouldCreateCycle(routing, 0, "engine.dream80.filter.resonance"));
 }
 
 TEST_CASE("Plugin picks up republished plans without allocating on the audio thread",

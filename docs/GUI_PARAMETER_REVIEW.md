@@ -139,13 +139,31 @@ disabled. Each needs a system, not a parameter.
 | `header.compare.a`, `header.compare.b` | A/B compare | A/B state (brief §8.4) | 7 |
 | `header.compare.swap` | Swap A and B | A/B state | 7 |
 | `header.power` | Bypass | Open question 5 | — |
-| `mod.graph.add`, `mod.graph.list`, `mod.graph.load`, `mod.graph.delete` | Node-graph toolbar | Mod matrix (RELIC-015) | 3, 5 |
-| `mod.list.add`, `mod.list.remove`, `mod.list.clear`, `mod.list.random`, `mod.list.reset` | Matrix-list buttons | Mod matrix (RELIC-015) | 3, 5 |
+| `mod.graph.list`, `mod.graph.load` | Node-graph toolbar: list view, load a routing | A view toggle; presets (RELIC-015) | 5, 7 |
 | `fx.chain.chorus`, `fx.chain.delay`, `fx.chain.reverb` | Chain order (CH → DLY → REV), drag to reorder | FX rack ordering | 6 |
 
-The node graph and the matrix list both show `gui::ModRouting`. In the plugin it is empty and
-read-only until the 32-slot matrix exists, so both are drawn empty and disabled. The snapshot tool's
-`--design` mode fills it with the reference's eight routes, for comparing against the image only.
+## Working action buttons
+
+These act on the mod matrix's routing (ADR-026), which is state rather than a parameter, through
+`gui::ModMatrixModel`. Every edit they make is one step on the editor's undo history (Cmd/Ctrl+Z).
+
+| Key | What it does |
+|---|---|
+| `mod.graph.add` | A new slot in the list, source LFO 1, no destination yet |
+| `mod.graph.delete` | Clears every slot, routes, amounts and bypasses |
+| `mod.list.add` | As `mod.graph.add`, and selects the new row |
+| `mod.list.remove` | Clears the selected slot, or the last one when none is selected |
+| `mod.list.clear` | As `mod.graph.delete` |
+| `mod.list.random` | A random amount for every routed slot |
+| `mod.list.reset` | Keeps every route and amount; returns each slot's via, curve, polarity, lag and range to their defaults |
+
+The list shows the slots in use, four rows at a time (the wheel scrolls through all 32), each a
+source picker, an amount bar bound to `mod.slotNN.amount` and a destination picker. Right-clicking a
+row gives its via, curve, steps, polarity, lag, bypass (`mod.slotNN.bypass`) and clear. The node
+graph draws the same routing; it does not edit yet (RELIC-015). Right-clicking any knob whose
+parameter is a modulation destination opens "Modulate with", and a dotted ring around the knob
+shows how far the routes into it reach. The snapshot tool's `--design` mode routes six slots shaped
+like the reference's, for comparing against the image only.
 
 ## Deviations from the reference image
 
@@ -157,7 +175,10 @@ read-only until the 32-slot matrix exists, so both are drawn empty and disabled.
 | PRESET | A preset name | "Default state" | No preset system yet. |
 | Voice mode menu | Poly / Mono / Legato | Poly / Mono / Legato / Unison | The menu lists the parameter's choices. |
 | Knob scale labels | The design's numbers (e.g. RANGE 64' to 2', FINE -12 to +12); some garbled ("0,3", "0 5" around RATE) | A bound knob's minimum and maximum, from its parameter (RANGE 32' to 1', FINE -100 to +100); an unbound knob keeps the design's legible labels | A scale has to describe the parameter it controls. Tested in `BindingTests.cpp` |
-| Right-click on a knob | — | Does nothing yet | The brief's "Modulate with…" menu needs the matrix (RELIC-014). |
+| Right-click on a knob | — | "Modulate with" menu, and a dotted modulation ring | Brief §6.3. Dragging a source onto a knob, and the ring showing the live modulated value, are still to come (RELIC-014, RELIC-034). |
+| Node graph | Fixed sources (LFO 2...), operators and destinations with eight cables | The sources and destinations in use; operators lit when a slot uses them; S&H never lit | It draws the routing that exists. There is no second LFO yet, and no sample-and-hold shaping (RELIC-031). |
+| Matrix list rows | Four fixed rows | Four rows of the slots in use, scrolling through 32 | The matrix has 32 slots (brief §6.2). |
+| Matrix amount bar | Filled from the left | Filled from the centre | Amounts are bipolar, -100 to +100 %. |
 
 ## Open questions
 

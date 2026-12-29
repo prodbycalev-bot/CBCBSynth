@@ -10,6 +10,7 @@ namespace relic
 
 class RelicProcessor;
 class HostParameterAccess;
+class HostModulationAccess;
 
 namespace gui
 {
@@ -49,6 +50,7 @@ private:
 
     // Declared before the view: the view holds pointers to both, so they must outlive it.
     std::unique_ptr<HostParameterAccess> access;
+    std::unique_ptr<HostModulationAccess> modulation;
     std::unique_ptr<TapAdapter> tapAdapter;
     std::unique_ptr<gui::MainView> view;
 

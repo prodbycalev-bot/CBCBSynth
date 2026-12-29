@@ -56,6 +56,7 @@ void RelicProcessor::publishModPlan()
 
     auto plan = compileModPlan(routing, registry);
     statusPlan = std::make_unique<ModPlan>(*plan);
+    ++routingVersion;
 
     // If the audio thread has not taken the previous plan yet, it never will: free it here.
     const std::unique_ptr<ModPlan> superseded{ pendingPlan.exchange(plan.release(),

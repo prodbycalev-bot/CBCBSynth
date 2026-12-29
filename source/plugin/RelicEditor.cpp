@@ -1,5 +1,6 @@
 #include "RelicEditor.h"
 
+#include "HostModulationAccess.h"
 #include "HostParameterAccess.h"
 #include "RelicProcessor.h"
 
@@ -67,7 +68,8 @@ RelicEditor::RelicEditor(RelicProcessor& processorToUse)
     tapAdapter = std::make_unique<TapAdapter>(processor.outputTap());
     gui::MainView::Options options;
     options.engineName = processor.engineDisplayName();
-    view = std::make_unique<gui::MainView>(access.get(), tapAdapter.get(), options);
+    modulation = std::make_unique<HostModulationAccess>(processor);
+    view = std::make_unique<gui::MainView>(access.get(), tapAdapter.get(), options, modulation.get());
     addAndMakeVisible(*view);
 
     constrainer.setFixedAspectRatio(static_cast<double>(kBaseWidth) / static_cast<double>(kBaseHeight));
@@ -101,6 +103,7 @@ RelicEditor::~RelicEditor()
     // The view first: it stops its timer and drops its pointers to the tap and the parameters.
     view.reset();
     tapAdapter.reset();
+    modulation.reset();
     access.reset();
 
     setConstrainer(nullptr);

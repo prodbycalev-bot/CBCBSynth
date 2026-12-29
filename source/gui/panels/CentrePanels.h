@@ -64,7 +64,9 @@ private:
 class ModGraphPanel final : public Panel
 {
 public:
-    ModGraphPanel(ControlSet& set, ModRouting& routing, bool dim);
+    ModGraphPanel(ControlSet& set, ModMatrixModel& model, bool dim);
+
+    [[nodiscard]] ModGraphView& view() noexcept { return graph; }
 
 protected:
     void paintDecorations(juce::Graphics& g) override;
@@ -77,7 +79,9 @@ private:
 class ModListPanel final : public Panel
 {
 public:
-    ModListPanel(ControlSet& set, ModRouting& routing, bool dim);
+    ModListPanel(ControlSet& set, ModMatrixModel& model, bool dim);
+
+    [[nodiscard]] ModListView& view() noexcept { return list; }
 
 private:
     ModListView list;

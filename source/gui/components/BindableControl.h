@@ -4,6 +4,8 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <string_view>
+
 namespace relic::gui
 {
 
@@ -16,6 +18,21 @@ public:
     virtual ~ValuePopupHost() = default;
     virtual void showValue(juce::Component& source, const juce::String& text) = 0;
     virtual void hideValue(juce::Component& source) = 0;
+};
+
+/** What the knobs ask of the mod matrix: how far a parameter is modulated (their ring) and the
+    "Modulate with" menu (brief §6.3). The editor's root view implements it over the matrix
+    model, so a control never depends on the matrix itself. */
+class ModulationHost
+{
+public:
+    virtual ~ModulationHost() = default;
+
+    /** Sum of the amounts of the working routes into @p parameterId, each -1..1. */
+    [[nodiscard]] virtual float modulationDepth(std::string_view parameterId) const = 0;
+
+    /** Opens the "Modulate with" menu for @p parameterId under @p source. */
+    virtual void showModulationMenu(juce::Component& source, std::string_view parameterId) = 0;
 };
 
 /** Base of every control that edits a parameter: knobs, switches, LEDs, dropdowns.

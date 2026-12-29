@@ -66,6 +66,9 @@ inline constexpr float kGlow = 0.30f;
     (CLAUDE.md, "Never leave a function that returns a plausible value while doing nothing"). */
 inline constexpr float kUnbound = 0.42f;
 
+/** A mod slot that is bypassed, or routed to nothing that works: present but not acting. */
+inline constexpr float kInactiveSlot = 0.45f;
+
 inline constexpr float kDisabledText = 0.45f;
 inline constexpr float kTrackDim = 0.55f;
 } // namespace alpha
@@ -81,6 +84,7 @@ inline constexpr float kKnobArc = 2.6f; ///< value arc around a knob
 inline constexpr float kKnobPointer = 1.8f;
 inline constexpr float kFocusRing = 1.5f;
 inline constexpr float kCable = 2.0f;
+inline constexpr float kModRing = 1.6f; ///< a knob's modulation ring
 } // namespace stroke
 
 // ------------------------------------------------------------------------------------------ radius
@@ -126,6 +130,15 @@ inline constexpr float kFitInset = 3.0f;
 
 // ------------------------------------------------------------------------------------------- knobs
 
+namespace modmatrix
+{
+/** Pixels of horizontal drag that move a slot's amount across its whole -100..+100 % range, and
+    the same with shift held. Wider than the bar on purpose: the bar is 64 px. */
+inline constexpr float kAmountDragPixels = 200.0f;
+inline constexpr float kFineAmountDragPixels = 2000.0f;
+inline constexpr float kScrollbarWidth = 2.0f;
+} // namespace modmatrix
+
 namespace knob
 {
 /** Value sweep: 7:30 to 4:30 on a clock face, the convention of every hardware pot. */
@@ -141,6 +154,11 @@ inline constexpr int kKnurlCount = 28; ///< grip ridges around the body's rim
 /** Pixels of vertical drag for a full sweep, and the same with shift held for fine control. */
 inline constexpr float kDragPixels = 180.0f;
 inline constexpr float kFineDragPixels = 1800.0f;
+
+/** The modulation ring sits this far outside the value arc, dotted so that it reads as
+    modulation by its pattern as well as its colour (brief §8.3: never by hue alone). */
+inline constexpr float kModRingGap = 1.8f;
+inline constexpr float kModRingDash = 2.0f;
 
 /** Fraction of the range one wheel notch or arrow key moves a continuous control. */
 inline constexpr float kWheelStep = 0.02f;

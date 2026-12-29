@@ -914,3 +914,24 @@ plan over by pointer exchange; the audio thread adopts it only when the `Release
 retire the plan it replaces, so a retirement can never fail after the swap. Saved state gains a
 `modulation` section, written only when a slot is routed, so a state without one is byte-identical
 to a state from before the matrix.
+
+**Addendum (the matrix editor).** The editor reaches the routing through a third interface,
+`gui::ModulationAccess` (routing, a change counter, each slot's problem, loop checks and the list of
+destinations), beside `ParameterAccess` and `AudioTap`; the plugin implements it over the processor
+in `HostModulationAccess`, and the GUI kit links `relic_modulation` only for the routing's plain
+types and the loop check. One `gui::ModMatrixModel` is shared by the list, the node graph and the
+knobs, so the three can never disagree. Decisions taken with it:
+
+- *The list shows the slots in use, not 32 fixed rows.* The reference design has four rows; a
+  scrolling list of the used slots keeps all 32 reachable without empty rows to step over, and the
+  first empty row below them is where a new slot starts.
+- *Routing edits are undoable; parameter edits are not yet.* Each edit records the routing and every
+  slot's amount and bypass together, so one undo of CLEAR restores all of it. Undoing knob moves is
+  the separate question of RELIC-016, and an amount drag is a host gesture, which the host's own
+  undo already covers.
+- *A route made from a knob starts at +25 %.* Audible at once, without throwing the sound across its
+  range on the first click.
+- *The ring shows reach, not the live value.* The live value needs audio-thread telemetry
+  (RELIC-034).
+- *An edit that would make a loop is refused in the editor* as well as disabled by the compiler, so
+  the menu can show it greyed rather than let the user make a slot that does nothing.

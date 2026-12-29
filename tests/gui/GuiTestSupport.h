@@ -5,6 +5,7 @@
 // process by the listener in GuiTestListener.cpp.
 
 #include "MainView.h"
+#include "binding/RegistryModulationAccess.h"
 #include "binding/RegistryParameterAccess.h"
 #include "theme/Tokens.h"
 
@@ -30,15 +31,18 @@ struct EditorFixture
         addHostParameters(registry); // the plugin's own layout: globals and every engine
         REQUIRE(registry.finalise().empty());
         access = std::make_unique<gui::RegistryParameterAccess>(registry);
+        modulation = std::make_unique<gui::RegistryModulationAccess>(registry);
         view = std::make_unique<gui::MainView>(
             access.get(),
             nullptr,
-            gui::MainView::Options{ .dimUnbound = true, .startTimer = false, .engineName = {} });
+            gui::MainView::Options{ .dimUnbound = true, .startTimer = false, .engineName = {} },
+            modulation.get());
     }
 
     ~EditorFixture()
     {
         view.reset(); // controls hold handles into access
+        modulation.reset();
         access.reset();
     }
 
@@ -54,6 +58,7 @@ struct EditorFixture
 
     ParameterRegistry registry;
     std::unique_ptr<gui::RegistryParameterAccess> access;
+    std::unique_ptr<gui::RegistryModulationAccess> modulation;
     std::unique_ptr<gui::MainView> view;
 };
 

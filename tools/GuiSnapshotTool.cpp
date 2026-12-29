@@ -14,6 +14,7 @@
 // scope shows the real output. A design render is a picture of the layout, not of the product.
 
 #include "MainView.h"
+#include "binding/RegistryModulationAccess.h"
 #include "binding/RegistryParameterAccess.h"
 #include "core/params/ParameterRegistry.h"
 #include "engines/EngineBase/EngineFactory.h"
@@ -59,21 +60,46 @@ private:
     int produced = 0;
 };
 
-/** Routes shaped like the mockup's node graph and list. Indices follow ModRouting's palette:
-    sources LFO 1, LFO 2, ENV: Filter, ENV: Amp, Velocity, Mod Wheel; operators Multiply, Add,
-    Curve, S&H; destinations Filter Cutoff, Osc 1 PWM, Osc 2 Pitch, Filter Res, Amp Level. */
-std::vector<relic::gui::ModRouting::Route> designRoutes()
+/** Routes shaped like the mockup's node graph and list, in this build's sources and Dream80's
+    destinations: a via (Multiply), two slots summing into one destination (Add), a curve (Curve).
+    Amounts are written to the slots' parameters. */
+void routeLikeTheDesign(relic::gui::ModMatrixModel& matrix)
 {
-    return {
-        { 0, 0, 0, 0.50f }, // LFO 1 -> Multiply -> Filter Cutoff
-        { 2, 1, 0, 0.18f }, // ENV: Filter -> Add -> Filter Cutoff
-        { 4, 3, 4, 0.42f }, // Velocity -> S&H -> Amp Level
-        { 5, 2, 1, 0.32f }, // Mod Wheel -> Curve -> Osc 1 PWM
-        { 1, 1, 2, 0.70f }, // LFO 2 -> Add -> Osc 2 Pitch
-        { 3, 1, 1, 0.20f }, // ENV: Amp -> Add -> Osc 1 PWM
-        { 5, 3, 3, 0.24f }, // Mod Wheel -> S&H -> Filter Res
-        { 1, 0, 0, 0.30f }, // LFO 2 -> Multiply -> Filter Cutoff
+    using relic::ModCurve;
+    using relic::ModSource;
+
+    struct Route
+    {
+        ModSource source;
+        ModSource via;
+        const char* destination;
+        ModCurve curve;
+        float amount;
     };
+
+    const Route routes[] = {
+        { ModSource::Lfo1, ModSource::ModWheel, "engine.dream80.filter.cutoff", ModCurve::Linear, 0.50f },
+        { ModSource::Env2, ModSource::None, "engine.dream80.filter.cutoff", ModCurve::Linear, 0.18f },
+        { ModSource::Velocity, ModSource::None, "engine.dream80.amp.attack", ModCurve::Exponential, 0.42f },
+        { ModSource::ModWheel, ModSource::None, "engine.dream80.pulseWidth", ModCurve::SCurve, 0.32f },
+        { ModSource::Env1, ModSource::None, "engine.dream80.osc2.fine", ModCurve::Linear, 0.70f },
+        { ModSource::NoteRandom,
+          ModSource::None,
+          "engine.dream80.filter.resonance",
+          ModCurve::Linear,
+          0.24f },
+    };
+
+    for (const auto& r : routes)
+    {
+        const auto slot = matrix.addRoute(r.source, r.destination, r.amount);
+
+        if (slot < 0)
+            continue;
+
+        matrix.setVia(slot, r.via);
+        matrix.setCurve(slot, r.curve);
+    }
 }
 
 void usage()
@@ -133,11 +159,12 @@ int main(int argc, char** argv)
     if (const auto engines = relic::EngineFactory::entries(); !engines.empty())
         options.engineName = juce::String{ std::string{ engines.front().describe().displayName } };
 
-    relic::gui::MainView view{ &access, design ? &signal : nullptr, options };
+    relic::gui::RegistryModulationAccess modulation{ registry };
+    relic::gui::MainView view{ &access, design ? &signal : nullptr, options, &modulation };
     view.setBounds(0, 0, 1200, 760);
 
     if (design)
-        view.routing().setRoutes(designRoutes());
+        routeLikeTheDesign(view.matrix());
 
     // Two frames: the first pulls audio and polls parameters, the second settles anything that
     // repaints from a poll.

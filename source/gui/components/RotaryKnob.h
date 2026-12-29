@@ -63,6 +63,13 @@ protected:
 private:
     [[nodiscard]] juce::String scaleLabel(float normalised) const;
     void showTypeIn();
+
+    /** The modulation ring (brief §6.3): a dotted arc from the value to where the routes into
+        this parameter reach. */
+    void paintModulationRing(juce::Graphics& g, juce::Point<float> centre, float radius) const;
+
+    /** Sum of the routed amounts into this knob's parameter, or 0. */
+    [[nodiscard]] float modulationDepth() const;
     void commitTypeIn();
 
     KnobLook look;

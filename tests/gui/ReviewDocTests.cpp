@@ -71,6 +71,12 @@ TEST_CASE("The parameter review lists every control and action", "[gui][docs]")
         CAPTURE(key.toStdString());
         CHECK(named.count(key.toStdString()) == 1);
     }
+
+    for (const auto& [key, button] : f.view->controls().liveActions)
+    {
+        CAPTURE(key.toStdString());
+        CHECK(named.count(key.toStdString()) == 1);
+    }
 }
 
 TEST_CASE("The parameter review names no control that does not exist", "[gui][docs]")
@@ -81,6 +87,8 @@ TEST_CASE("The parameter review names no control that does not exist", "[gui][do
     for (const auto* control : f.view->controls().controls)
         existing.emplace(control->binding().definition().key);
     for (const auto& [key, component] : f.view->controls().actions)
+        existing.insert(key.toStdString());
+    for (const auto& [key, button] : f.view->controls().liveActions)
         existing.insert(key.toStdString());
 
     const auto listed = listedKeys(reviewDocument());

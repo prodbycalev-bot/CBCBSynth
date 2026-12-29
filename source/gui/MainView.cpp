@@ -1,5 +1,6 @@
 #include "MainView.h"
 
+#include "display/ModViews.h"
 #include "panels/CentrePanels.h"
 #include "panels/EffectPanels.h"
 #include "panels/HeaderBar.h"
@@ -14,7 +15,20 @@ namespace relic::gui
 namespace t = tokens;
 namespace L = layout;
 
-MainView::MainView(ParameterAccess* parameters, AudioTap* tap, const Options& options)
+namespace
+{
+
+/** A route made from a knob's "Modulate with" menu starts at a quarter of the range: enough to
+    hear at once, small enough not to throw the sound across its range. */
+constexpr float kNewRouteAmount = 0.25f;
+
+} // namespace
+
+MainView::MainView(ParameterAccess* parameters,
+                   AudioTap* tap,
+                   const Options& options,
+                   ModulationAccess* modulation)
+    : matrixModel(modulation, parameters)
 {
     setLookAndFeel(&lookAndFeel);
     setSize(L::kWidth, L::kHeight);
@@ -37,10 +51,10 @@ MainView::MainView(ParameterAccess* parameters, AudioTap* tap, const Options& op
     add(std::make_unique<VoicePanel>(controlSet));
     scopePanel = &add(std::make_unique<ScopePanel>(controlSet));
     filterDisplay = &add(std::make_unique<FilterDisplayPanel>(controlSet));
-    add(std::make_unique<ModGraphPanel>(controlSet, modRouting, options.dimUnbound));
+    add(std::make_unique<ModGraphPanel>(controlSet, matrixModel, options.dimUnbound));
     add(std::make_unique<FilterPanel>(controlSet));
     add(std::make_unique<EnvelopePanel>(controlSet));
-    add(std::make_unique<ModListPanel>(controlSet, modRouting, options.dimUnbound));
+    add(std::make_unique<ModListPanel>(controlSet, matrixModel, options.dimUnbound));
     add(std::make_unique<ChainPanel>(controlSet, options.dimUnbound));
     effectPanels.push_back(&add(std::make_unique<EffectPanel>(controlSet, EffectPanel::Kind::Chorus)));
     effectPanels.push_back(&add(std::make_unique<EffectPanel>(controlSet, EffectPanel::Kind::Delay)));
@@ -55,6 +69,7 @@ MainView::MainView(ParameterAccess* parameters, AudioTap* tap, const Options& op
         fx->refresh();
 
     addChildComponent(popup);
+    matrixModel.addChangeListener(this);
 
     if (options.startTimer)
         startTimerHz(t::motion::kDisplayHz);
@@ -62,6 +77,7 @@ MainView::MainView(ParameterAccess* parameters, AudioTap* tap, const Options& op
 
 MainView::~MainView()
 {
+    matrixModel.removeChangeListener(this);
     stopTimer();
     setLookAndFeel(nullptr);
 }
@@ -85,6 +101,7 @@ void MainView::tick()
     for (auto* c : controlSet.controls)
         c->pollParameter();
 
+    matrixModel.poll();
     filterDisplay->refresh();
     for (auto* fx : effectPanels)
         fx->refresh();
@@ -103,6 +120,90 @@ void MainView::hideValue(juce::Component& source)
         popup.setVisible(false);
         popupOwner = nullptr;
     }
+}
+
+void MainView::changeListenerCallback(juce::ChangeBroadcaster*)
+{
+    // The knobs draw their modulation rings from the matrix.
+    for (auto* c : controlSet.controls)
+    {
+        if (dynamic_cast<RotaryKnob*>(c) != nullptr)
+            c->repaint();
+    }
+}
+
+float MainView::modulationDepth(std::string_view parameterId) const
+{
+    return matrixModel.depthInto(parameterId);
+}
+
+juce::PopupMenu MainView::modulationMenu(std::string_view parameterId)
+{
+    juce::PopupMenu menu;
+    auto& model = matrixModel;
+    const auto id = std::string{ parameterId };
+
+    menu.addSectionHeader("Modulate " + model.destinationName(parameterId) + " with");
+
+    const auto full = model.rows().size() >= static_cast<std::size_t>(kNumModSlots);
+    juce::PopupMenu sources;
+    addModSourceChoices(sources,
+                        ModSource::None,
+                        [&model, id](ModSource s) { (void)model.addRoute(s, id, kNewRouteAmount); });
+
+    if (full)
+        menu.addItem("All 32 slots are in use", false, false, nullptr);
+    else
+        menu.addSubMenu("Modulate with", sources);
+
+    // The routes already into this parameter, each removable.
+    bool first = true;
+
+    for (const auto s : model.rows())
+    {
+        const auto& r = model.slot(s);
+
+        if (r.destination != parameterId)
+            continue;
+
+        if (first)
+        {
+            menu.addSeparator();
+            first = false;
+        }
+
+        const auto amount = model.amount(s);
+        menu.addItem("Remove slot " + juce::String(s + 1) + ": " + ModMatrixModel::sourceName(r.source) +
+                         " (" + (amount >= 0.0f ? "+" : "") +
+                         juce::String(juce::roundToInt(amount * 100.0f)) + " %)",
+                     true,
+                     false,
+                     [&model, s] { model.clearSlot(s); });
+    }
+
+    return menu;
+}
+
+void MainView::showModulationMenu(juce::Component& source, std::string_view parameterId)
+{
+    if (!matrixModel.isLive())
+        return;
+
+    modulationMenu(parameterId).showMenuAsync(juce::PopupMenu::Options{}.withTargetComponent(&source));
+}
+
+bool MainView::keyPressed(const juce::KeyPress& key)
+{
+    const auto command = key.getModifiers().isCommandDown();
+    const auto code = key.getKeyCode();
+
+    if (command && (code == 'Z' || code == 'z'))
+        return key.getModifiers().isShiftDown() ? matrixModel.redo() : matrixModel.undo();
+
+    if (command && (code == 'Y' || code == 'y'))
+        return matrixModel.redo();
+
+    return false;
 }
 
 void MainView::paint(juce::Graphics& g)

@@ -1,10 +1,11 @@
 #pragma once
 
+#include "binding/ModulationAccess.h"
 #include "binding/ParameterAccess.h"
 #include "components/BindableControl.h"
 #include "components/Widgets.h"
 #include "display/AudioTap.h"
-#include "display/ModRouting.h"
+#include "display/ModMatrixModel.h"
 #include "panels/Panel.h"
 #include "theme/RelicLookAndFeel.h"
 
@@ -23,12 +24,16 @@ class EffectPanel;
 /** The whole editor at its 1200 x 760 base size (ADR-015). The plugin's editor scales it with a
     transform; nothing in here knows about the processor.
 
-    What it touches of the plugin is exactly two interfaces: ParameterAccess, to bind controls to
-    parameters, and AudioTap, to feed the displays from the audio thread's lock-free FIFO
-    (handoff, "Architecture notes"). Both may be null, which is how the tests and the snapshot
-    tool build it.
+    What it touches of the plugin is exactly three interfaces: ParameterAccess, to bind controls to
+    parameters, AudioTap, to feed the displays from the audio thread's lock-free FIFO (handoff,
+    "Architecture notes"), and ModulationAccess, the mod matrix's routing (ADR-026). Any may be
+    null, which is how the tests and the snapshot tool build it.
 */
-class MainView final : public juce::Component, public ValuePopupHost, private juce::Timer
+class MainView final : public juce::Component,
+                       public ValuePopupHost,
+                       public ModulationHost,
+                       private juce::Timer,
+                       private juce::ChangeListener
 {
 public:
     struct Options
@@ -46,7 +51,10 @@ public:
         juce::String engineName;
     };
 
-    MainView(ParameterAccess* parameters, AudioTap* tap, const Options& options);
+    MainView(ParameterAccess* parameters,
+             AudioTap* tap,
+             const Options& options,
+             ModulationAccess* modulation = nullptr);
     ~MainView() override;
 
     void paint(juce::Graphics& g) override;
@@ -55,13 +63,23 @@ public:
     void showValue(juce::Component& source, const juce::String& text) override;
     void hideValue(juce::Component& source) override;
 
+    // ModulationHost
+    [[nodiscard]] float modulationDepth(std::string_view parameterId) const override;
+    void showModulationMenu(juce::Component& source, std::string_view parameterId) override;
+
+    /** The "Modulate with" menu for @p parameterId, built here so tests can read and trigger it. */
+    [[nodiscard]] juce::PopupMenu modulationMenu(std::string_view parameterId);
+
+    /** Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z (or Ctrl+Y) undo and redo matrix edits. */
+    bool keyPressed(const juce::KeyPress& key) override;
+
     /** One display frame: pull audio, and on every tokens::motion::kPollDivider-th frame poll the
         parameters. Public so tests can run frames without a message loop. */
     void tick();
 
     [[nodiscard]] const ControlSet& controls() const noexcept { return controlSet; }
 
-    [[nodiscard]] ModRouting& routing() noexcept { return modRouting; }
+    [[nodiscard]] ModMatrixModel& matrix() noexcept { return matrixModel; }
 
     /** The control with this key, or null. */
     [[nodiscard]] BindableControl* control(std::string_view key) const noexcept;
@@ -69,9 +87,11 @@ public:
 private:
     void timerCallback() override { tick(); }
 
+    void changeListenerCallback(juce::ChangeBroadcaster*) override;
+
     RelicLookAndFeel lookAndFeel;
     ControlSet controlSet;
-    ModRouting modRouting;
+    ModMatrixModel matrixModel;
     std::vector<std::unique_ptr<juce::Component>> sections;
     ScopePanel* scopePanel = nullptr;
     FilterDisplayPanel* filterDisplay = nullptr;
