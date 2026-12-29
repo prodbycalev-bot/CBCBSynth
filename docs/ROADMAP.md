@@ -12,7 +12,8 @@ the mod matrix wired through it and editable from the editor (ADR-025, ADR-026);
 8-slot rack with its 144 host parameters, the swap protocol, saved slot types, and three units (BBD
 chorus, tape delay, plate) driven by the editor's CHORUS, DELAY and REVERB panels (ADR-027). Still
 open: 12 units, the parallel split and reorder (RELIC-037 to RELIC-039), and the budget case at
-about 129 % on the local tier, which RELIC-033 must bring down before Phase 6 closes. Presets are
+about 129 % on the local tier and about 101 % on the macOS runner, which RELIC-033 must bring down
+before Phase 6 closes. Presets are
 Phase 7. 444 tests pass in the GCC, clang ASan+UBSan and release builds, warning-free, clang-format
 and clang-tidy clean. CI on push is macOS-only: the universal build, all tests, pluginval 10 (VST3
 and AU), `auval -strict`, clap-validator and the benchmark. Linux, Windows and the lint jobs run on

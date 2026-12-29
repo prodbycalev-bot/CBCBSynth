@@ -360,4 +360,24 @@ budget at 48 kHz.
   in full. On this machine it is the 8-slot row above (1687–1710 ns) plus the rack (424–442 ns):
   about 2130 ns per host sample, **about 129 %** of the budget. RELIC-033 is where it comes down.
 
+### On the macOS runner (tier 2)
+
+The same rows on GitHub's macOS arm64 runner (a virtual machine, not real M1 hardware), run
+52524357495 on commit `d0a6d7a`, 2026-12-29. Median ns per host sample; share of the 8 % budget at
+48 kHz.
+
+| Case | ns | Share |
+|---|---:|---:|
+| BBD chorus | 26 | 1.6 % |
+| Tape delay | 54 | 3.3 % |
+| Plate | 99 | 5.9 % |
+| Rack, 4 slots on | 240 | 14.4 % |
+| Dream80, 8 voices, 8 mod slots (2x) | 1444 | 86.7 % |
+
+The effects run about twice as fast here as on the Linux container, as the engine does. **The full
+budget case** (the last two rows together) is about 1684 ns, **about 101 %** of the budget on this
+runner: just over, so RELIC-033 still has to bring it down, by less than it looked from Linux alone.
+(The table the benchmark writes doubles the effects' share in its last column, which assumes 2x
+oversampling; the rack runs at the host rate, so the shares here are its own.)
+
 Not an M1 number (ADR-013); macOS CI runs the same rows on each push.
