@@ -12,12 +12,15 @@
 #include "core/presets/StateStore.h"
 #include "core/util/Rng.h"
 
+#include <relic/RelicConfig.h>
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -170,4 +173,72 @@ TEST_CASE("Modulation parameters follow every engine's, in slot order", "[engine
         CHECK(registry.spec(firstFx + static_cast<int>(i)).id == fx[i].id);
 
     CHECK(registry.indexOf("fx.slot8.p16") == registry.size() - 1);
+}
+
+TEST_CASE("Host state restores every value exactly, including the bottom of skewed ranges", "[engine][state]")
+{
+    // clap-validator's state-reproducibility tests: set every parameter at random, save, load into
+    // a new instance, and require each value back exactly. A third of the trials put every value in
+    // the bottom 2 % of its travel, where a steeply skewed range (an envelope time, skew 0.197) is
+    // within a few float steps of its minimum in plain units and six decimals saved it as the
+    // minimum; a third put them in the top 2 %.
+    relic::Rng rng{ 20261229 };
+    relic::StateSaveOptions options;
+    options.exactValues = true;
+
+    for (int trial = 0; trial < 150; ++trial)
+    {
+        HostRegistry original;
+
+        for (int i = 0; i < original.registry.size(); ++i)
+        {
+            auto n = rng.nextUnipolar();
+
+            if (trial % 3 == 1)
+                n *= 0.02f;
+            else if (trial % 3 == 2)
+                n = 1.0f - n * 0.02f;
+
+            original.registry.setNormalised(i, n);
+        }
+
+        const auto first = relic::StateStore::save(original.registry, options);
+
+        HostRegistry fresh;
+        REQUIRE(relic::StateStore::load(fresh.registry, first).ok);
+
+        INFO("trial " << trial);
+
+        for (int i = 0; i < original.registry.size(); ++i)
+        {
+            INFO(original.registry.spec(i).id);
+            REQUIRE(std::equal_to<float>{}(fresh.registry.normalised(i), original.registry.normalised(i)));
+        }
+
+        REQUIRE(relic::StateStore::save(fresh.registry, options).toStdString() == first.toStdString());
+    }
+}
+
+TEST_CASE("A state's exact value overrides its plain value, and a plain value alone still loads",
+          "[engine][state]")
+{
+    // The loader trusts "n" only at the current schema version, since a migration may rewrite the
+    // plain value. Schema 1 is the only version so far, so that guard is first exercised by the
+    // first migration's own test.
+    HostRegistry target;
+    const auto index = target.registry.indexOf("engine.dream80.fenv.release");
+    REQUIRE(index >= 0);
+
+    const juce::String current =
+        juce::String{ R"({"schemaVersion":)" } + juce::String{ relic::kStateSchemaVersion } +
+        R"(,"parameters":[{"id":"engine.dream80.fenv.release","value":2,"n":0.75}]})";
+    REQUIRE(relic::StateStore::load(target.registry, current).ok);
+    CHECK(std::equal_to<float>{}(target.registry.normalised(index), 0.75f));
+
+    // Without "n", the plain value is used.
+    const juce::String plainOnly = juce::String{ R"({"schemaVersion":)" } +
+                                   juce::String{ relic::kStateSchemaVersion } +
+                                   R"(,"parameters":[{"id":"engine.dream80.fenv.release","value":2}]})";
+    REQUIRE(relic::StateStore::load(target.registry, plainOnly).ok);
+    CHECK(target.registry.plain(index) == Catch::Approx(2.0f).epsilon(1.0e-5));
 }

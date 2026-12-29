@@ -31,6 +31,17 @@ struct StateSaveOptions
         not empty. The caller leaves it empty when the layout is the default one, so a state that
         never changed a slot's effect has the bytes it had before the rack existed. */
     juce::StringArray fxSlots;
+
+    /** Also write each value's exact normalised form, as `"n"` beside the plain `"value"`, and keep
+        every value that differs from its default by any amount. Host state sets this; preset files
+        do not, so a hand-edited preset's `value` is never overridden.
+
+        Plain units in six decimals cannot hold what a host can set on a steeply skewed range: the
+        bottom 1 to 2 % of an envelope time's travel lies within a few float steps of its minimum, so
+        it saved as the minimum and a host's project reloaded changed (clap-validator's
+        state-reproducibility tests). A load of a state at the current schema version restores `n`
+        exactly; an older state, which a migration may have rewritten, uses `value`. */
+    bool exactValues = false;
 };
 
 /** Outcome of StateStore::load. */

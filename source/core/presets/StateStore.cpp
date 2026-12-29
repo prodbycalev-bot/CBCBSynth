@@ -9,6 +9,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
+#include <functional>
+#include <map>
+#include <string>
 #include <utility>
 
 namespace relic
@@ -25,6 +29,8 @@ constexpr const char* kKeyPluginVersion = "pluginVersion";
 constexpr const char* kKeyParameters = "parameters";
 constexpr const char* kKeyModulation = "modulation";
 constexpr const char* kKeyFx = "fx";
+constexpr const char* kKeyValue = "value";
+constexpr const char* kKeyExactNormalised = "n";
 
 /** Fixed 6-decimal formatting, matching the parameter manifest, so a state file is stable and
     diffable rather than varying with locale or default precision.
@@ -32,6 +38,29 @@ constexpr const char* kKeyFx = "fx";
 juce::String numberToString(double value)
 {
     return { value, 6 };
+}
+
+/** A normalised value as text that parses back to exactly the same float. Nine significant digits
+    identify any float; seventeen identify the double it widens to, and so the float exactly, if
+    parsing through double ever rounds the shorter form to a neighbour. */
+juce::String exactNormalisedText(float normalised)
+{
+    std::array<char, 40> buffer{};
+
+    for (const auto digits : { 9, 17 })
+    {
+        // At most 24 characters ("-1.2345678901234567e-38"), well inside the buffer.
+        if (std::snprintf(buffer.data(), buffer.size(), "%.*g", digits, static_cast<double>(normalised)) <= 0)
+            continue;
+
+        const juce::String text{ buffer.data() };
+
+        // Bitwise equality is the point: the text must reload to this very float.
+        if (std::equal_to<float>{}(static_cast<float>(text.getDoubleValue()), normalised))
+            return text;
+    }
+
+    return juce::String{ buffer.data() };
 }
 
 /** Steps stableValueText() takes at most. In practice it settles in one or two; the cap only bounds
@@ -111,6 +140,22 @@ juce::String StateStore::save(const ParameterRegistry& registry, const StateSave
     {
         const auto& spec = registry.spec(i);
         const auto text = stableValueText(spec.range, registry.plain(i));
+        const auto idText = juce::JSON::toString(juce::String{ spec.id.data(), spec.id.size() });
+
+        if (options.exactValues)
+        {
+            // Every value that is not exactly the default, which is what a load restores for an
+            // absent entry: nothing is lost to a tolerance.
+            const auto exact = exactNormalisedText(registry.normalised(i));
+
+            if (exact == exactNormalisedText(spec.defaultNormalised()))
+                continue;
+
+            entries.add(indent2 + "{\"id\":" + space + idText + "," + space + "\"" + kKeyValue +
+                        "\":" + space + text + "," + space + "\"" + kKeyExactNormalised + "\":" + space +
+                        exact + "}");
+            continue;
+        }
 
         // Only what differs from the default. Comparing in plain units with a tolerance derived
         // from the range avoids writing an entry for a value that is a rounding artefact of the
@@ -121,9 +166,8 @@ juce::String StateStore::save(const ParameterRegistry& registry, const StateSave
         if (std::fabs(static_cast<float>(text.getDoubleValue()) - spec.defaultPlain) <= tolerance)
             continue;
 
-        entries.add(indent2 + "{\"id\":" + space +
-                    juce::JSON::toString(juce::String{ spec.id.data(), spec.id.size() }) + "," + space +
-                    "\"value\":" + space + text + "}");
+        entries.add(indent2 + "{\"id\":" + space + idText + "," + space + "\"" + kKeyValue + "\":" + space +
+                    text + "}");
     }
 
     juce::String json;
@@ -203,6 +247,11 @@ StateLoadResult StateStore::load(ParameterRegistry& registry, const juce::String
     // exactly as it was rather than half-updated.
     StateValues values;
 
+    // Exact normalised values, trusted only from a state at the current schema version: a migration
+    // may rewrite a value, and then only the migrated plain value is right.
+    std::map<std::string, float, std::less<>> exact;
+    const auto exactIsCurrent = schemaVersion == kStateSchemaVersion;
+
     for (const auto& entry : *parameterArray)
     {
         if (!entry.isObject())
@@ -213,7 +262,10 @@ StateLoadResult StateStore::load(ParameterRegistry& registry, const juce::String
         if (id.isEmpty())
             continue;
 
-        values.set(id.toStdString(), static_cast<double>(entry["value"]));
+        values.set(id.toStdString(), static_cast<double>(entry[kKeyValue]));
+
+        if (exactIsCurrent && entry.hasProperty(kKeyExactNormalised))
+            exact[id.toStdString()] = static_cast<float>(static_cast<double>(entry[kKeyExactNormalised]));
     }
 
     const auto migration = migrate(values, schemaVersion);
@@ -238,7 +290,11 @@ StateLoadResult StateStore::load(ParameterRegistry& registry, const juce::String
             continue;
         }
 
-        registry.setPlain(index, static_cast<float>(entry.value));
+        if (const auto found = exact.find(entry.id); found != exact.end())
+            registry.setNormalised(index, std::clamp(found->second, 0.0f, 1.0f));
+        else
+            registry.setPlain(index, static_cast<float>(entry.value));
+
         ++result.applied;
     }
 

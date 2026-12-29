@@ -252,6 +252,17 @@ no benefit.
 development. Only non-default parameter values are stored, which keeps presets small and readable and makes
 diffs meaningful.
 
+**Addendum (2026-12-29): host state also stores exact normalised values.** Plain values in six
+decimals could not hold what a host can set near the bottom of a steeply skewed range: the bottom 1
+to 2 % of an envelope time's travel (skew 0.197) lies within a few float steps of its minimum, so it
+was saved as the minimum and a reloaded project changed. clap-validator's state-reproducibility
+tests found it once the FX parameters moved its random sequence onto Filter Release. Host state now
+writes `"n"`, the normalised value in text that parses back to the same float, beside each
+`"value"`, and stores every value that is not exactly its default. A load of a state at the current
+schema version restores `n`; any other state, or an entry without `n`, uses the plain value, since a
+migration may have rewritten it. Preset files do not write `n`, so a hand-edited `value` is never
+overridden. States written before this load exactly as before.
+
 ---
 
 ## ADR-012 — Voice allocation lives in shared code; engines see only slots

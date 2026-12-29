@@ -573,6 +573,7 @@ void RelicProcessor::getStateInformation(juce::MemoryBlock& destData)
     StateSaveOptions options;
     options.modRouting = &routing;
     options.fxSlots = fxStateSection();
+    options.exactValues = true;
     StateStore::writeToBlock(StateStore::save(registry, options), destData);
 }
 
