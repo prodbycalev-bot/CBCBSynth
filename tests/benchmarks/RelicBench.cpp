@@ -25,9 +25,13 @@
 #include "core/dsp/SallenKeyFilter.h"
 #include "core/dsp/Saturator.h"
 #include "core/dsp/StateVariableFilter.h"
+#include "core/fx/EffectFactory.h"
+#include "core/fx/FxParams.h"
+#include "core/fx/FxRack.h"
 #include "core/modulation/ModMatrix.h"
 #include "core/modulation/ModParams.h"
 #include "core/modulation/ModPlan.h"
+#include "core/params/ParameterRegistry.h"
 #include "core/params/ValueSmoother.h"
 #include "core/util/Rng.h"
 #include "core/voice/VoiceAllocator.h"
@@ -788,6 +792,79 @@ std::vector<Result> runAll(const Options& options)
                 smoother.setTarget((block++ % 2 == 0) ? 4000.0f : 200.0f);
                 for (auto& s : out)
                     s = smoother.nextSample();
+            });
+    }
+
+    // --- Effects --------------------------------------------------------------------------------
+    {
+        // Each unit at its defaults, stereo, on full-band noise (the worst case for nothing: none of
+        // them has a data-dependent path). Then the rack itself with four slots on, the brief's
+        // budget case: chorus, tape delay, plate and a second chorus.
+        registerAllEffects();
+        std::vector<float> noise(8192);
+        Rng rng{ 17 };
+        for (auto& x : noise)
+            x = 0.25f * rng.nextBipolar();
+
+        std::vector<float> right(8192);
+        std::size_t position = 0;
+
+        const auto feed = [&](std::span<float> left, std::span<float> r)
+        {
+            for (std::size_t i = 0; i < left.size(); ++i)
+            {
+                left[i] = noise[position];
+                r[i] = noise[(position + 4096) & 8191];
+                position = (position + 1) & 8191;
+            }
+        };
+
+        for (const auto& entry : EffectFactory::entries())
+        {
+            const auto& d = entry.describe();
+            auto effect = entry.create();
+            effect->prepare(kRate, 4096);
+            std::vector<float> values;
+            for (const auto& param : d.params)
+                values.push_back(param.defaultPlain);
+
+            add("fx",
+                std::string{ d.displayName } + " (" + std::string{ d.id } + ")",
+                "stereo, default parameters",
+                1.0,
+                [&, fx = effect.get()](int, std::span<float> out)
+                {
+                    const std::span r{ right.data(), out.size() };
+                    feed(out, r);
+                    fx->process(values, {}, out, r);
+                });
+        }
+
+        // Measured as soon as add() is called, so locals outlive every use.
+        ParameterRegistry rackRegistry;
+        FxRack rack;
+        rackRegistry.add(fxParams());
+        (void)rackRegistry.finalise();
+        rack.prepare(rackRegistry, kRate, 4096);
+
+        const std::array<std::string_view, 4> layout{ "bbdChorus", "tapeDelay", "plateReverb", "bbdChorus" };
+        for (int s = 0; s < static_cast<int>(layout.size()); ++s)
+        {
+            auto effect = EffectFactory::create(layout[static_cast<std::size_t>(s)]);
+            effect->prepare(kRate, 4096);
+            rack.installNow(s, std::move(effect));
+            rackRegistry.setPlain(rackRegistry.indexOf(fxSlotBypassId(s)), 0.0f);
+        }
+
+        add("fx",
+            "rack, 4 slots on",
+            "chorus, tape delay, plate, chorus; mix and parameter reads included",
+            1.0,
+            [&](int, std::span<float> out)
+            {
+                const std::span r{ right.data(), out.size() };
+                feed(out, r);
+                rack.process(rackRegistry, nullptr, {}, out, r);
             });
     }
 

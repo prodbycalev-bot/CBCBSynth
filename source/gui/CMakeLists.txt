@@ -1,6 +1,8 @@
 # relic_gui_kit — the editor: theme, controls, displays and panels (docs/ARCHITECTURE.md §11).
 #
-# Depends on juce_gui_basics, relic_params and relic_modulation only. It never sees the processor:
+# Depends on juce_gui_basics, relic_params, relic_modulation and relic_fx (for the effects'
+# descriptors: names, ranges and units of what each FX slot parameter carries). It never sees the
+# processor:
 # the plugin hands it a ParameterAccess (parameters), an AudioTap (display audio) and a
 # ModulationAccess (the mod matrix's routing), and that is the whole of the coupling (handoff,
 # "Architecture notes"; docs/DECISIONS.md ADR-018, ADR-026).
@@ -63,6 +65,7 @@ relic_add_module(relic_gui_kit
         theme/RelicLookAndFeel.h
         theme/Tokens.h
     DEPS
+        relic_fx
         relic_modulation
         relic_params
         juce::juce_gui_basics)

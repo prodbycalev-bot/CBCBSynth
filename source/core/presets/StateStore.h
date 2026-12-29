@@ -26,6 +26,11 @@ struct StateSaveOptions
         slot is routed (ADR-026). Null, or nothing routed: no section, and the bytes are exactly
         those of a state from before the matrix existed. */
     const ModRouting* modRouting = nullptr;
+
+    /** The FX rack's effect type per slot ("" for an empty slot), written as an `fx` section when
+        not empty. The caller leaves it empty when the layout is the default one, so a state that
+        never changed a slot's effect has the bytes it had before the rack existed. */
+    juce::StringArray fxSlots;
 };
 
 /** Outcome of StateStore::load. */
@@ -49,6 +54,10 @@ struct StateLoadResult
     /** Source ids in the modulation section that this build does not have. Their slots are left
         unrouted. */
     juce::StringArray unknownModSources;
+
+    /** The `fx` section's slot types, as saved; empty when the state has none, which means the
+        default layout. */
+    juce::StringArray fxSlots;
 };
 
 /** Serialises and restores plugin state.
@@ -74,7 +83,8 @@ public:
     using LoadResult = StateLoadResult;
 
     /** Encodes the registry's current values as JSON. */
-    [[nodiscard]] static juce::String save(const ParameterRegistry& registry, StateSaveOptions options = {});
+    [[nodiscard]] static juce::String save(const ParameterRegistry& registry,
+                                           const StateSaveOptions& options = {});
 
     /** Applies a JSON document to the registry.
 

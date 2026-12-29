@@ -6,18 +6,17 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and verified · `[!
 Each phase ends with: build green on all CI platforms, tests green, pluginval 10 green, docs updated, a
 commit, and a short written status (done / measured numbers / known issues / next).
 
-Current position: **Phase 4 in progress, ahead of Phase 3 at the user's request: the first
-playable build.** Phase 2 (the DSP library) is complete, with the optional minBLEP path
-(RELIC-010), the diode and triode saturator curves (RELIC-017) and four-voice versions of the OTA
-and diode ladders (RELIC-024, RELIC-026) deferred. MIDI and MPE input was brought forward from
-Phase 3 (ADR-019), and so now are the voice allocator and the engine interface (ADR-025). Dream80
-plays in all formats: MIDI and MPE through the allocator into the engine at 2x oversampling, 46
-editor controls bound (docs/GUI_PARAMETER_REVIEW.md). Its ladder patches are inside the CPU budget
-on the local tier; the OTA filter model is not until it gets a four-voice version (RELIC-024), and the modulation matrix, effects and presets are still
-Phases 3, 6 and 7. 360 tests pass, the build is warning-free, clang-format and clang-tidy are
-clean, ASan+UBSan are green. CI on push is macOS-only for now: the universal build, all tests,
-pluginval 10 (VST3 and AU), `auval -strict` and clap-validator. Linux, Windows and the lint jobs run
-on manual dispatch; Windows needs RELIC-020 first.
+Current position: **Phase 6 in progress: the effects rack.** Phases run in the user's chosen order
+(a playable build first): Phase 2 (the DSP library) is complete; Dream80 plays in all formats with
+the mod matrix wired through it and editable from the editor (ADR-025, ADR-026); Phase 6 has the
+8-slot rack with its 144 host parameters, the swap protocol, saved slot types, and three units (BBD
+chorus, tape delay, plate) driven by the editor's CHORUS, DELAY and REVERB panels (ADR-027). Still
+open: 12 units, the parallel split and reorder (RELIC-037 to RELIC-039), and the budget case at
+about 129 % on the local tier, which RELIC-033 must bring down before Phase 6 closes. Presets are
+Phase 7. 444 tests pass in the GCC, clang ASan+UBSan and release builds, warning-free, clang-format
+and clang-tidy clean. CI on push is macOS-only: the universal build, all tests, pluginval 10 (VST3
+and AU), `auval -strict`, clap-validator and the benchmark. Linux, Windows and the lint jobs run on
+manual dispatch; Windows needs RELIC-020 first.
 
 ---
 
@@ -236,16 +235,21 @@ Brought forward: the CBCB editor from the GUI handoff (`docs/design/gui_handoff/
 
 ## Phase 6 — Effects rack
 
-- [ ] `FxRack`: 8 slots, serial + A∥B parallel split with crossfade, per-slot bypass/mix
-- [ ] Self-registration (`RELIC_REGISTER_EFFECT`), `EffectDescriptor` → 16 generic slot params
-- [ ] Units: BBD Chorus/Ensemble (3 modes, clock noise, companding) · Phaser (4/6/8/12, two voicings) ·
-      Flanger (through-zero) · Tape Delay (wow/flutter, saturation, head bump, multi-head) · BBD Delay ·
-      Spring Reverb (dispersive allpass, drip, tank shake) · Plate · Hall · Drive (tube/tape/transistor/
-      diode/fold, ADAA) · Bit/Rate Reducer · Vintage EQ (Pultec shelves + 3-band console) ·
-      Compressor (opto/VCA/FET, sidechain) · Ducker (MIDI/sidechain) · Stereo Imager · Rotary
-- [ ] Every FX param is a mod destination; FX export sources (`gr`, `env`)
-- [ ] Reorder / type change via swap protocol, click-free
-- [ ] Tests per unit + rack routing tests; CPU numbers per unit in PERFORMANCE.md
+- [~] `FxRack`: 8 slots, serial, per-slot bypass and mix ramped per sample (ADR-027). The A∥B
+      parallel split is RELIC-039
+- [x] Self-registration (`RELIC_REGISTER_EFFECT`, generated `registerAllEffects()`),
+      `EffectDescriptor` → 16 generic slot params (`fx.slot<N>.bypass`, `.mix`, `.p01`–`.p16`)
+- [~] Units: **done:** BBD Chorus/Ensemble (5 modes, compander-scaled hiss), Tape Delay (wow/flutter,
+      saturation, head bump; multi-head is RELIC-038), Plate (Dattorro). **To do (RELIC-038):**
+      Phaser (4/6/8/12, two voicings) · Flanger (through-zero) · BBD Delay · Spring Reverb
+      (dispersive allpass, drip, tank shake) · Hall · Drive (tube/tape/transistor/diode/fold, ADAA) ·
+      Bit/Rate Reducer · Vintage EQ (Pultec shelves + 3-band console) · Compressor (opto/VCA/FET,
+      sidechain) · Ducker (MIDI/sidechain) · Stereo Imager · Rotary
+- [~] Every FX param is a mod destination (done); FX export sources (`gr`, `env`) are RELIC-039
+- [~] Type change via the swap protocol, click-free (done); reorder is RELIC-039
+- [x] Tests per unit + rack tests; CPU numbers per unit in PERFORMANCE.md
+- [~] Editor: the CHORUS, DELAY and REVERB panels drive slots 1–3, in the effects' own units; type
+      menus, the delay's sync control and the full rack view are RELIC-037
 
 ---
 
@@ -303,7 +307,7 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | RELIC-001 | Melatonin Blur / Inspector are pinned in `Dependencies.cmake` but not fetched (`RELIC_WITH_GUI_TOOLING=OFF`) | Phase 5 | The editor exists now, but needs neither yet: the handoff's glow is a wide translucent stroke under a crisp one, drawn with `juce::Path` (`theme/Paint.cpp`). Blur is worth fetching only if profiling or the light theme calls for real shadows; Inspector is debug tooling to add when layout work on the shell starts |
 | RELIC-002 | ~~`StateStore` JSON encoding lives in `source/plugin`~~ **Closed in Phase 1.** Moved to `source/core/presets` as `relic_presets` | — | It only ever needed `juce_core`, and moving it made the round-trip gate testable without an `AudioProcessor` |
 | RELIC-003 | ~~`ReleasePool` is constructed in `RelicProcessor` but has no users~~ **Closed:** replaced mod plans are retired through it (ADR-026); the engine swap is its next user (RELIC-028) | Phase 3 | — |
-| RELIC-004 | 13 global parameters and Dream80's 41 are registered (54); mod, macro and FX parameters are absent | Phases 3, 6 | Each block registers its own, appended in `addHostParameters()` after the engines; the union in ADR-002 is assembled as they land |
+| RELIC-004 | ~~13 global parameters and Dream80's 41 are registered (54); mod, macro and FX parameters are absent~~ **Closed:** the modulation block (ADR-026) and the FX rack's 144 slot parameters (ADR-027) are appended in `addHostParameters()` after the engines | Phases 3, 6 | Each block registers its own, appended in `addHostParameters()` after the engines; the union in ADR-002 is assembled as they land |
 | RELIC-005 | No AAX target. The stanza and docs are in place but guarded off | Phase 10 | Avid's SDK cannot be committed and needs a developer account (ADR-017) |
 | RELIC-006 | ~~`processBlock` renders nothing; MIDI note events are dropped~~ **Closed in Phase 4 (ADR-025).** Notes go through the `VoiceAllocator` to Dream80, rendered sample-accurately between MIDI messages. `getTailLengthSeconds` still returns 0 | Phase 6 (tail) | The tail is the effects': a synth's release ends with its notes, and the host keeps calling `processBlock` while it plays |
 | RELIC-007 | CI has never executed. The macOS and Windows legs, the AU format and the clap-validator step are unverified | When a GitHub remote exists | This container is Linux only and nothing has been pushed; see ADR-013 |
@@ -346,7 +350,10 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | RELIC-030 | ~~Dream80 runs its voices through the scalar ladder~~ **Closed for the transistor ladder:** voices are grouped four to a register, 2.5 to 3.1 times cheaper, 48 to 59 % of the budget on the local tier (PERFORMANCE.md). The OTA cascade patch is still 143 to 181 % until RELIC-024 | Phase 4 (OTA, with RELIC-024) | Bit-identical per voice to the scalar ladder; the one behaviour change, a silent voice's filter decaying instead of freezing, is measured in PERFORMANCE.md |
 | RELIC-031 | Mod sources not yet built: Env 3, voice LFO 2, global LFOs ×2, MIDI CC learn, transport ramps, sidechain follower, Lorenz, MSEG ×2, step sequencer | Phase 3 (rest of) | ADR-026: a source exists only once something computes it. Each adds an entry to `ModSource` and a string id; saved routing is unaffected |
 | RELIC-032 | The matrix evaluates at the engine's control rate only; no audio-rate path for `ModRate::Audio` destinations | Phase 3 (rest of) | Dream80 has no audio-rate destination yet. When one arrives, the evaluator fills a per-sample buffer for it instead of an offset per tick |
-| RELIC-033 | 8 per-voice mod slots cost about 550 ns per host sample over the default patch on the Linux container, putting the budget case (without effects) at 101–103 % | Phase 6 (before it closes) | docs/PERFORMANCE.md "With the mod matrix". Candidates: evaluate four voices per SIMD batch as the ladder does; cache each destination's range conversion where its range is linear; recompute an envelope only when its modulated value moved by more than a threshold. Measure each; keep only what the numbers support |
+| RELIC-033 | 8 per-voice mod slots cost about 550 ns per host sample over the default patch on the Linux container, putting the budget case (without effects) at 101–103 % | Phase 6 (before it closes) | docs/PERFORMANCE.md "With the mod matrix" and "Effects": the rack with four effects on adds about 430 ns per host sample on the same machine, so the full budget case is about 129 %. Candidates: evaluate four voices per SIMD batch as the ladder does; cache each destination's range conversion where its range is linear; recompute an envelope only when its modulated value moved by more than a threshold. Measure each; keep only what the numbers support |
 | RELIC-034 | A knob's modulation ring shows the routes' reach, not the live modulated value | Phase 5 | Brief §6.3 asks for the live value. Per-voice values exist only on the audio thread, so this needs a telemetry FIFO of the last voice's offsets, throttled for the GUI. `RotaryKnob::paintModulationRing` is the one place it goes |
 | RELIC-035 | No drag-and-drop from a source to a knob | Phase 5 | Brief §6.3's second way to make a route. Sources have no on-screen handles in the reference design; the menu covers the function meanwhile |
 | RELIC-036 | Matrix rows are not reachable by keyboard or screen reader | Phase 9 | Brief §8.3 accessibility. The list paints its rows rather than making a component per row; each needs an accessibility handler with its source, amount and destination |
+| RELIC-037 | FX in the editor and host: no slot type menu (DELAY TYPE, REVERB TYPE stay unbound), no control for the tape delay's ten-step Sync (the panel's SYNC LED is unbound), no bottom-dock rack view of all 8 slots and their other parameters; the panels assume slots 1–3 hold their default effects; the host's automation list and the matrix's destination menu show generic "FX 1 Param 3" names and 0–100 % values | Phase 6 | ADR-027. The editor already presents the effect's own units through its bindings; the host side needs the slot layout at the processor's parameter objects, swapped as the layout changes |
+| RELIC-038 | 12 effect units not built (Phaser, Flanger, BBD Delay, Spring, Hall, Drive, Bit/Rate Reducer, Vintage EQ, Compressor, Ducker, Stereo Imager, Rotary), and the tape delay's multi-head mode | Phase 6 | Brief §7. Each follows `source/core/fx/units/<Name>/` and one `relic_add_effect` line; the shared tests in `tests/fx/EffectUnitTests.cpp` cover it as soon as it registers |
+| RELIC-039 | Rack routing: no parallel A∥B split with crossfade, no slot reorder, no FX-exported mod sources (`gr`, `env`) | Phase 6 | ARCHITECTURE.md §10. Reorder goes through the same swap protocol; exported sources need a global source slot per slot in the matrix |

@@ -107,6 +107,7 @@ add_subdirectory(source/core/dsp)
 add_subdirectory(source/core/modulation)
 add_subdirectory(source/core/voice)
 add_subdirectory(source/core/presets)
+add_subdirectory(source/core/fx)
 include(source/engines/engines.cmake)
 add_subdirectory(resources)
 # The GUI kit was brought forward from Phase 5 at the user's request (docs/ROADMAP.md, Phase 5).

@@ -4,6 +4,7 @@ add_subdirectory(unit)
 
 add_subdirectory(dsp)
 add_subdirectory(engines)
+add_subdirectory(fx)
 add_subdirectory(plugin)
 add_subdirectory(gui)
 add_subdirectory(benchmarks)

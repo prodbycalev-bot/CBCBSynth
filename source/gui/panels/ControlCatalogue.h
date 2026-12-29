@@ -110,27 +110,40 @@ inline constexpr ControlDef kEnv[2][4] = {
 
 // ------------------------------------------------------------------------------------- Effects
 
-inline constexpr ControlDef kChorusOn{ "fx.chorus.on", "CHORUS", {}, 1.0f, 2 };
-inline constexpr ControlDef kChorusType{ "fx.chorus.type", "CHORUS TYPE", {}, 0.0f, 0 };
-inline constexpr ControlDef kChorus[] = { { "fx.chorus.rate", "RATE", {}, 0.55f, 0 },
-                                          { "fx.chorus.depth", "DEPTH", {}, 0.5f, 0 },
-                                          { "fx.chorus.mix", "MIX", {}, 0.55f, 0 } };
+// The editor's three effect panels show FX slots 1 to 3 (ADR-007), which start as the chorus, the
+// tape delay and the plate. The LED is the slot's bypass, upside down; MIX is the slot's mix; the
+// knobs are the slot's generic parameters, presented as the effect's own.
+// TODO(phase-6): DELAY TYPE, REVERB TYPE and the delay's SYNC LED stay unbound until the slot
+// type menu and a sync control land; the panels assume their slot holds its default effect.
+// Tracked as RELIC-037.
+inline constexpr ControlDef kChorusOn{ "fx.chorus.on", "CHORUS", "fx.slot1.bypass", 1.0f, 2, {}, {}, true };
+inline constexpr ControlDef kChorusType{ "fx.chorus.type", "CHORUS TYPE", "fx.slot1.p01", 0.0f, 0,
+                                         "bbdChorus",      "Mode" };
+inline constexpr ControlDef kChorus[] = {
+    { "fx.chorus.rate", "RATE", "fx.slot1.p02", 0.55f, 0, "bbdChorus", "Rate" },
+    { "fx.chorus.depth", "DEPTH", "fx.slot1.p03", 0.5f, 0, "bbdChorus", "Depth" },
+    { "fx.chorus.mix", "MIX", "fx.slot1.mix", 0.55f, 0 }
+};
 
-inline constexpr ControlDef kDelayOn{ "fx.delay.on", "DELAY", {}, 1.0f, 2 };
+inline constexpr ControlDef kDelayOn{ "fx.delay.on", "DELAY", "fx.slot2.bypass", 1.0f, 2, {}, {}, true };
 inline constexpr ControlDef kDelayType{ "fx.delay.type", "DELAY TYPE", {}, 0.0f, 0 };
 inline constexpr ControlDef kDelaySync{ "fx.delay.sync", "SYNC", {}, 1.0f, 2 };
-inline constexpr ControlDef kDelay[] = { { "fx.delay.time", "TIME", {}, 0.45f, 0 },
-                                         { "fx.delay.feedback", "FEEDBACK", {}, 0.42f, 0 },
-                                         { "fx.delay.mix", "MIX", {}, 0.45f, 0 },
-                                         { "fx.delay.hpf", "HPF", {}, 0.35f, 0 },
-                                         { "fx.delay.lpf", "LPF", {}, 0.6f, 0 } };
+inline constexpr ControlDef kDelay[] = {
+    { "fx.delay.time", "TIME", "fx.slot2.p01", 0.45f, 0, "tapeDelay", "Time" },
+    { "fx.delay.feedback", "FEEDBACK", "fx.slot2.p03", 0.42f, 0, "tapeDelay", "Feedback" },
+    { "fx.delay.mix", "MIX", "fx.slot2.mix", 0.45f, 0 },
+    { "fx.delay.hpf", "HPF", "fx.slot2.p04", 0.35f, 0, "tapeDelay", "Low Cut" },
+    { "fx.delay.lpf", "LPF", "fx.slot2.p05", 0.6f, 0, "tapeDelay", "High Cut" }
+};
 
-inline constexpr ControlDef kReverbOn{ "fx.reverb.on", "REVERB", {}, 1.0f, 2 };
+inline constexpr ControlDef kReverbOn{ "fx.reverb.on", "REVERB", "fx.slot3.bypass", 1.0f, 2, {}, {}, true };
 inline constexpr ControlDef kReverbType{ "fx.reverb.type", "REVERB TYPE", {}, 0.0f, 0 };
-inline constexpr ControlDef kReverb[] = { { "fx.reverb.size", "SIZE", {}, 0.55f, 0 },
-                                          { "fx.reverb.decay", "DECAY", {}, 0.5f, 0 },
-                                          { "fx.reverb.damp", "DAMP", {}, 0.45f, 0 },
-                                          { "fx.reverb.mix", "MIX", {}, 0.4f, 0 } };
+inline constexpr ControlDef kReverb[] = {
+    { "fx.reverb.size", "SIZE", "fx.slot3.p02", 0.55f, 0, "plateReverb", "Size" },
+    { "fx.reverb.decay", "DECAY", "fx.slot3.p03", 0.5f, 0, "plateReverb", "Decay" },
+    { "fx.reverb.damp", "DAMP", "fx.slot3.p04", 0.45f, 0, "plateReverb", "Damping" },
+    { "fx.reverb.mix", "MIX", "fx.slot3.mix", 0.4f, 0 }
+};
 
 // ---------------------------------------------------------------------------- Header (selectors)
 

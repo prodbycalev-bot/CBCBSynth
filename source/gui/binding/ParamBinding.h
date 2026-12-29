@@ -27,6 +27,17 @@ struct ControlDef
     std::string_view paramId;
     float designValue = 0.5f;
     int designSteps = 0; ///< 0 = continuous; otherwise the number of positions
+
+    /** For a control bound to an FX slot's generic parameter (`fx.slot<N>.pNN`, ADR-007): the
+        effect and the parameter of it that the control shows. The binding then formats, steps and
+        lists choices as that effect parameter does, not as a 0 to 100 % slot parameter. */
+    // The explicit {} is what lets the catalogue's positional initializers leave these out without
+    // -Wmissing-field-initializers (GCC and clang skip members that have a default initializer).
+    std::string_view effectId{};    // NOLINT(readability-redundant-member-init): see above
+    std::string_view effectParam{}; // NOLINT(readability-redundant-member-init): see above
+
+    /** The control shows the parameter upside down: an FX slot's "on" LED over its bypass. */
+    bool inverted = false;
 };
 
 /** Connects one control to one parameter, or records that there is none.
@@ -91,8 +102,20 @@ public:
 private:
     [[nodiscard]] float snap(float normalised) const noexcept;
 
+    /** The spec the control presents: the effect parameter's, when it has one, else the host
+        parameter's. Only valid while bound. */
+    [[nodiscard]] const ParamSpec& presented() const noexcept { return display ? *display : handle->spec(); }
+
+    /** Normalised from the parameter's point of view to the control's, and back: the same mapping
+        both ways, an identity unless the definition is inverted. */
+    [[nodiscard]] float toControl(float normalised) const noexcept
+    {
+        return def.inverted ? 1.0f - normalised : normalised;
+    }
+
     ControlDef def;
     ParameterHandle* handle = nullptr;
+    std::optional<ParamSpec> display;
     float lastPolled = -1.0f;
     bool gestureOpen = false;
 };

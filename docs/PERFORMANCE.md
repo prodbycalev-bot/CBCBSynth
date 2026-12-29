@@ -335,3 +335,29 @@ built alongside and run alternately with this one. Median of 15 repetitions, ns 
   come down before Phase 6 closes.
 
 Not an M1 number (ADR-013); macOS CI runs the same rows on each push.
+
+## Effects (ADR-027)
+
+Same Linux container, `ci-release`, measured on 2026-12-29 with
+`./build/ci-release/tests/benchmarks/relic_bench --filter fx`, two runs. Median of 15 repetitions,
+ns per host sample, stereo, on full-band noise. The rack runs at the host rate, so the table's
+"at 96 kHz (2x)" and "at 2x" columns do not apply to these rows; the share below is of the 8 %
+budget at 48 kHz.
+
+| Case | Run 1 | Run 2 | Share of the 8 % budget |
+|---|---:|---:|---:|
+| BBD chorus, default (mode I) | 50 | 51 | 3.0 % |
+| Tape delay, default | 76 | 84 | 4.6–5.1 % |
+| Plate, default | 196 | 196 | 11.8 % |
+| Rack, 4 slots on (chorus, tape delay, plate, chorus) | 424 | 442 | **25–27 %** |
+
+- The rack's own overhead (copying the dry path, the per-sample mix ramp, reading 18 parameters per
+  slot per block) is the difference between the rack row and the sum of its four effects: about
+  70 ns.
+- The plate is the heaviest: 14 output taps and 8 allpasses, every read fractional because Size can
+  glide. Reading whole samples whenever Size has settled is the obvious saving if it is needed.
+- **The brief's budget case** (one engine at full polyphony, 8 mod slots, 4 effects, 2x) now exists
+  in full. On this machine it is the 8-slot row above (1687–1710 ns) plus the rack (424–442 ns):
+  about 2130 ns per host sample, **about 129 %** of the budget. RELIC-033 is where it comes down.
+
+Not an M1 number (ADR-013); macOS CI runs the same rows on each push.

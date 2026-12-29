@@ -2,6 +2,7 @@
 
 #include "EngineFactory.h"
 
+#include "core/fx/FxParams.h"
 #include "core/modulation/ModParams.h"
 #include "core/params/GlobalParams.h"
 
@@ -20,8 +21,9 @@ void addHostParameters(ParameterRegistry& registry)
     // The modulation system's slots and macros (ADR-026), after the engines.
     registry.add(modulationParams());
 
-    // TODO(phase-6): FX slot parameters append here, after the modulation system. Tracked as
-    // RELIC-004 in docs/ROADMAP.md.
+    // The FX rack's slots (ADR-007), after the modulation system: appended last, as every block of
+    // ids is, so no earlier id moves.
+    registry.add(fxParams());
 }
 
 } // namespace relic

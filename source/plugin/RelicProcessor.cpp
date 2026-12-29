@@ -2,6 +2,7 @@
 
 #include "HostParameter.h"
 #include "RelicEditor.h"
+#include "core/fx/EffectFactory.h"
 #include "core/presets/StateStore.h"
 #include "engines/EngineBase/EngineFactory.h"
 #include "engines/EngineBase/HostParameters.h"
@@ -32,6 +33,10 @@ RelicProcessor::RelicProcessor()
 {
     buildParameters();
     publishModPlan();
+
+    registerAllEffects();
+    for (int s = 0; s < kNumFxSlots; ++s)
+        fxTypes[static_cast<std::size_t>(s)] = std::string{ defaultFxSlotType(s) };
 }
 
 RelicProcessor::~RelicProcessor()
@@ -40,6 +45,63 @@ RelicProcessor::~RelicProcessor()
     // audio thread has stopped.
     const std::unique_ptr<ModPlan> unclaimed{ pendingPlan.exchange(nullptr, std::memory_order_acq_rel) };
     releasePool.drain();
+    (void)fxRack.collectGarbage();
+}
+
+std::string_view RelicProcessor::fxSlotType(int slot) const noexcept
+{
+    return slot >= 0 && slot < kNumFxSlots ? std::string_view{ fxTypes[static_cast<std::size_t>(slot)] }
+                                           : std::string_view{};
+}
+
+std::unique_ptr<Effect> RelicProcessor::makeEffect(std::string_view effectId) const
+{
+    auto effect = EffectFactory::create(effectId);
+
+    if (effect != nullptr)
+        effect->prepare(currentSampleRate, currentBlockSize);
+
+    return effect;
+}
+
+void RelicProcessor::setFxSlotType(int slot, std::string_view effectId)
+{
+    if (slot < 0 || slot >= kNumFxSlots)
+        return;
+
+    if (!effectId.empty() && EffectFactory::find(effectId) == nullptr)
+        return;
+
+    auto& type = fxTypes[static_cast<std::size_t>(slot)];
+
+    if (type == effectId)
+        return;
+
+    type = std::string{ effectId };
+    ++fxVersion;
+
+    // Free what earlier swaps retired, so the pool has room for this one's.
+    (void)fxRack.collectGarbage();
+
+    // Before prepareToPlay there is no sample rate to build for: prepareToPlay installs the type.
+    if (fxPrepared)
+        fxRack.publish(slot, makeEffect(effectId));
+}
+
+juce::StringArray RelicProcessor::fxStateSection() const
+{
+    juce::StringArray slots;
+    auto isDefault = true;
+
+    for (int s = 0; s < kNumFxSlots; ++s)
+    {
+        const auto& type = fxTypes[static_cast<std::size_t>(s)];
+        slots.add(juce::String{ type });
+        isDefault = isDefault && type == defaultFxSlotType(s);
+    }
+
+    // The default layout writes nothing, so a state that never changed it keeps its old bytes.
+    return isDefault ? juce::StringArray{} : slots;
 }
 
 void RelicProcessor::setModRouting(const ModRouting& newRouting)
@@ -175,6 +237,17 @@ void RelicProcessor::prepareToPlay(double sampleRate, int maximumExpectedSamples
     midiRouter.reset();
     updateVoiceSettings();
 
+    // The effects rack runs at the host rate, after the downsampler. Effects are rebuilt for the new
+    // rate; the audio thread is stopped, so they are installed directly, with no swap.
+    fxRack.prepare(registry, sampleRate, maximumExpectedSamplesPerBlock);
+
+    for (int s = 0; s < kNumFxSlots; ++s)
+        fxRack.installNow(s, makeEffect(fxTypes[static_cast<std::size_t>(s)]));
+
+    fxMonoRight.assign(static_cast<std::size_t>(std::max(maximumExpectedSamplesPerBlock, 1)), 0.0f);
+    fxPrepared = true;
+    (void)fxRack.collectGarbage();
+
     tap.setSampleRate(sampleRate);
 }
 
@@ -183,6 +256,7 @@ void RelicProcessor::releaseResources()
     // Anything the audio thread handed over must be freed here rather than left until destruction:
     // releaseResources is the host telling us it is done calling processBlock.
     releasePool.drain();
+    (void)fxRack.collectGarbage();
 }
 
 bool RelicProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
@@ -271,6 +345,18 @@ void RelicProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
     const auto numSamples = buffer.getNumSamples();
     const auto numOutputChannels = getMainBusNumOutputChannels();
 
+    // Tempo and transport, read once for the engine and the effects.
+    EffectContext fxContext;
+
+    if (auto* playHead = getPlayHead(); playHead != nullptr)
+    {
+        if (const auto position = playHead->getPosition(); position.hasValue())
+        {
+            fxContext.bpm = position->getBpm().orFallback(120.0);
+            fxContext.hostPlaying = position->getIsPlaying();
+        }
+    }
+
     // The engine renders at the oversampled rate. Between MIDI messages it renders up to each
     // message's position, so note starts and expression land on their sample.
     std::span<float> engineLeft;
@@ -289,14 +375,8 @@ void RelicProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
         modMatrix.beginBlock(registry, sources.modWheel, sources.pitchBend, sources.channelPressure);
         context.matrix = &modMatrix;
 
-        if (auto* playHead = getPlayHead(); playHead != nullptr)
-        {
-            if (const auto position = playHead->getPosition(); position.hasValue())
-            {
-                context.bpm = position->getBpm().orFallback(120.0);
-                context.hostPlaying = position->getIsPlaying();
-            }
-        }
+        context.bpm = fxContext.bpm;
+        context.hostPlaying = fxContext.hostPlaying;
 
         engine->beginBlock(registry, context);
         engineLeft = oversampler->sourceBlock(0, numSamples);
@@ -340,6 +420,38 @@ void RelicProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
         {
             oversampler->downsample(0, std::span{ outputs[0], count });
             oversampler->downsample(1, std::span{ outputs[1], count });
+        }
+    }
+
+    // The effects rack, after the downsampler and before the master gain, so the gain also scales
+    // the effects' tails. With the matrix only when an engine evaluated it this block.
+    if (numOutputChannels > 0)
+    {
+        auto* const* outputs = buffer.getArrayOfWritePointers();
+        const auto* matrix = engine != nullptr ? &modMatrix : nullptr;
+
+        if (numOutputChannels > 1)
+        {
+            const auto count = static_cast<std::size_t>(numSamples);
+            fxRack.process(registry, matrix, fxContext, { outputs[0], count }, { outputs[1], count });
+        }
+        else
+        {
+            // Mono: the rack runs stereo on the output and a copy of it, then folds back down, in
+            // chunks the copy can hold.
+            const auto chunk = static_cast<int>(fxMonoRight.size());
+
+            for (int start = 0; start < numSamples && chunk > 0; start += chunk)
+            {
+                const auto count = static_cast<std::size_t>(std::min(chunk, numSamples - start));
+                const std::span left{ outputs[0] + start, count };
+                const std::span right{ fxMonoRight.data(), count };
+                std::copy(left.begin(), left.end(), right.begin());
+                fxRack.process(registry, matrix, fxContext, left, right);
+
+                for (std::size_t i = 0; i < count; ++i)
+                    left[i] = 0.5f * (left[i] + right[i]);
+            }
         }
     }
 
@@ -460,6 +572,7 @@ void RelicProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     StateSaveOptions options;
     options.modRouting = &routing;
+    options.fxSlots = fxStateSection();
     StateStore::writeToBlock(StateStore::save(registry, options), destData);
 }
 
@@ -493,6 +606,18 @@ void RelicProcessor::setStateInformation(const void* data, int sizeInBytes)
     // A state from before the matrix existed has no modulation section: an empty matrix.
     routing = result.modRouting;
     publishModPlan();
+
+    // No `fx` section is the default layout. An id this build lacks leaves its slot empty.
+    for (int s = 0; s < kNumFxSlots; ++s)
+    {
+        auto type = juce::String{ defaultFxSlotType(s).data(), defaultFxSlotType(s).size() };
+
+        if (!result.fxSlots.isEmpty())
+            type = s < result.fxSlots.size() ? result.fxSlots[s] : juce::String{};
+
+        const auto id = type.toStdString();
+        setFxSlotType(s, EffectFactory::find(id) != nullptr ? std::string_view{ id } : std::string_view{});
+    }
 
     // Jump straight to the restored values instead of gliding to them from whatever was loaded
     // before; a preset load is not a parameter move.

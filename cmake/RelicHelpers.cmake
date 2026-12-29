@@ -213,7 +213,7 @@ ${calls}        return true;
     add_library(relic_engines STATIC "${out}" "${RELIC_SOURCE_ROOT}/engines/EngineBase/HostParameters.cpp")
     # Engines before relic_engine_base: they call into its factory, and a static library's symbols
     # resolve only against libraries that come after it on the link line.
-    target_link_libraries(relic_engines PUBLIC ${engines} relic_engine_base)
+    target_link_libraries(relic_engines PUBLIC ${engines} relic_engine_base relic_fx)
     target_include_directories(relic_engines PRIVATE "${RELIC_SOURCE_ROOT}")
     relic_set_warnings(relic_engines)
     set_target_properties(relic_engines PROPERTIES FOLDER "relic" POSITION_INDEPENDENT_CODE ON)

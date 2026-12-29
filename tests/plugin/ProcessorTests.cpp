@@ -402,3 +402,103 @@ TEST_CASE("Plugin picks up republished plans without allocating on the audio thr
     RtGuard::setAbortOnViolation(previousAbort);
     CHECK(violations == 0);
 }
+
+// ---------------------------------------------------------------------------------------- FX rack
+
+TEST_CASE("Plugin effects are bypassed by default and a turned-on delay leaves echoes", "[plugin][fx]")
+{
+    const auto tailAfterRelease = [](bool delayOn)
+    {
+        Host host;
+        host.set("engine.dream80.amp.release", 0.1f);
+
+        if (delayOn)
+            host.set("fx.slot2.bypass", 0.0f);
+
+        (void)host.run(20, noteOn(60));
+        (void)host.run(40, noteOff(60)); // the voice has finished by the end of this
+        return host.run(100);            // 0.53 s of tail
+    };
+
+    CHECK(tailAfterRelease(false).peak < 1.0e-6f);
+
+    const auto echoes = tailAfterRelease(true);
+    CHECK(echoes.finite);
+    CHECK(echoes.rms > 1.0e-3f);
+}
+
+TEST_CASE("Plugin default effect layout writes no fx section", "[plugin][fx][state]")
+{
+    Host host;
+    host.set("fx.slot1.bypass", 0.0f); // a parameter change is not a layout change
+    juce::MemoryBlock block;
+    host.processor->getStateInformation(block);
+    const auto json = relic::StateStore::readFromBlock(block.getData(), static_cast<int>(block.getSize()));
+    CHECK_FALSE(json.contains("\"fx\""));
+    CHECK(json.contains("fx.slot1.bypass"));
+}
+
+TEST_CASE("Plugin effect slot types round-trip, and an unknown type empties its slot", "[plugin][fx][state]")
+{
+    juce::MemoryBlock first;
+    {
+        Host host;
+        host.processor->setFxSlotType(0, "");
+        host.processor->setFxSlotType(3, "plateReverb");
+        host.processor->setFxSlotType(4, "noSuchEffect"); // ignored: not registered
+        CHECK(host.processor->fxSlotType(4).empty());
+        host.processor->getStateInformation(first);
+    }
+
+    Host restored;
+    restored.processor->setStateInformation(first.getData(), static_cast<int>(first.getSize()));
+    CHECK(restored.processor->fxSlotType(0).empty());
+    CHECK(restored.processor->fxSlotType(1) == "tapeDelay");
+    CHECK(restored.processor->fxSlotType(3) == "plateReverb");
+
+    juce::MemoryBlock second;
+    restored.processor->getStateInformation(second);
+    CHECK(first == second);
+
+    // A state from a build with an effect this one lacks: that slot comes up empty.
+    relic::StateSaveOptions options;
+    options.fxSlots = juce::StringArray{ "aFutureEffect", "tapeDelay", "plateReverb", "", "", "", "", "" };
+    juce::MemoryBlock future;
+    relic::StateStore::writeToBlock(relic::StateStore::save(restored.processor->parameters(), options),
+                                    future);
+    restored.processor->setStateInformation(future.getData(), static_cast<int>(future.getSize()));
+    CHECK(restored.processor->fxSlotType(0).empty());
+    CHECK(restored.processor->fxSlotType(1) == "tapeDelay");
+
+    // And a state with no fx section restores the default layout.
+    juce::MemoryBlock old;
+    relic::StateStore::writeToBlock(relic::StateStore::save(restored.processor->parameters()), old);
+    restored.processor->setStateInformation(old.getData(), static_cast<int>(old.getSize()));
+    CHECK(restored.processor->fxSlotType(0) == "bbdChorus");
+    CHECK(restored.processor->fxSlotType(3).empty());
+}
+
+TEST_CASE("Plugin changes effects mid-stream without allocating or freeing on the audio thread",
+          "[plugin][fx][rt-safety]")
+{
+    Host host;
+    for (const auto* id : { "fx.slot1.bypass", "fx.slot2.bypass", "fx.slot3.bypass", "fx.slot4.bypass" })
+        host.set(id, 0.0f);
+
+    host.processor->setFxSlotType(3, "bbdChorus");
+    const auto before = RtGuard::violationCount();
+    auto finite = true;
+
+    (void)host.run(1, noteOn(64));
+
+    for (int round = 0; round < 6; ++round)
+    {
+        // Message thread, between blocks: swap two slots' effects, then let the fades run.
+        host.processor->setFxSlotType(3, round % 2 == 0 ? "plateReverb" : "tapeDelay");
+        host.processor->setFxSlotType(0, round % 3 == 0 ? "" : "bbdChorus");
+        finite = finite && host.run(12).finite;
+    }
+
+    CHECK(finite);
+    CHECK(RtGuard::violationCount() == before);
+}

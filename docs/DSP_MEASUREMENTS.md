@@ -1045,3 +1045,61 @@ negative figure; both are fixed.
 ### Not yet implemented
 
 A four-voice SIMD version (RELIC-026), until Matrix VC uses it.
+
+## Effects (`source/core/fx`)
+
+Measured by `relic_fx_tests` (dev-debug, Linux container, 2026-12-29); every figure below is asserted
+by a test, most against a prediction made before running it. Reproduce one with
+`./build/dev-debug/tests/fx/relic_fx_tests "[chorus]" -s`, or `[delay]`, `[plate]`, `[rack]`.
+
+**Delay line** (`DelayLine.h`, `tests/dsp/DelayLineTests.cpp`). Integer delays are exact. Hermite
+interpolation on a sine: worst error under 1e-3 of full scale at 1 kHz and under 2 % at 4 kHz, in
+48 kHz, at four fractional delays.
+
+**Rack.**
+- All slots bypassed: the output is bit-identical to the input.
+- Mix 0: bit-identical to the input. Mix 100: after the 10 ms ramp, exactly the effect's output.
+- Toggling bypass every 30 blocks on a 110 Hz sine, with an effect that inverts its input (the worst
+  case: a hard switch steps by twice the signal): the largest sample-to-sample step stays within the
+  sine's own step plus 0.0025, the ramp's predicted contribution being 0.0021. Without the ramp
+  (deliberately broken) the test fails.
+- Swapping an effect, and emptying a slot, under `RtGuard`: no allocation or deallocation on the
+  audio thread; the replaced effects are destroyed only when the message thread drains (4 objects
+  for 2 swaps: each effect and its hand-over box). Destroying the old effect on the audio thread
+  instead (deliberately broken) aborts the run on the RtGuard violation.
+- Output identical, sample for sample, at block sizes 1, 7, 100, 255, 256 and 1000 (more than the
+  prepared maximum, which the rack splits).
+
+**All units** (`tests/fx/EffectUnitTests.cpp`, over every registered unit): finite and below 4.0 at
+every parameter at its minimum, maximum and midpoint, at 44.1, 48, 96 and 192 kHz, on full-scale
+noise and a full-scale square; a tail below 1e-4 RMS 29 s after a second of noise, with no
+subnormal output sample; no allocation while processing; output independent of the block size (1,
+13, 64, 500); `reset()` clears every trace of earlier input.
+
+**BBD chorus.** Read by feeding a slow ramp, so the output gives the delay sample by sample.
+- Mode I, Depth 100 %: the delay sweeps from 80.0 to 257.6 samples. Predicted: ±1.85 ms (88.8
+  samples) around 3.5 ms (168), plus the two lowpasses' group delay at DC, √2 / (2 tan(π fc / fs)) =
+  0.41 samples each after the bilinear transform: 79.2 + 0.8 to 256.8 + 0.8. Measured centre 168.8.
+- The sweep's period is sr / Rate to 0.5 %. At Width 100 % the two sides' delays sum to a constant
+  (within one sample); at Width 0 they are identical; at Depth 0 the delay holds within 0.05 samples.
+- Mode II sweeps 1.6 times deeper than mode I, to 1 %.
+- Tone at 3 kHz against 16 kHz takes a 12 kHz tone down by 55.2 dB (four poles over two octaves).
+- Hiss at Noise 100 %: 0.00013 RMS with no input, 0.00080 with a 0.5 input: the compander's 6:1.
+
+**Tape delay.**
+- The first echo's peak lands on the exact sample at 20, 250 and 1000 ms (960, 12000, 48000).
+- Sync: 1/4 at 120 bpm is 0.5 s, 1/8 dotted at 100 bpm is 0.45 s, 1/8 triplet at 120 bpm is 1/6 s.
+- Each repeat is Feedback times the last, within 3 %, at 30, 50 and 80 %.
+- At 110 % feedback the loop sustains (last second above 0.1 RMS) and never exceeds full scale.
+- Time changed from 300 to 600 ms mid-tone: the largest step is 2.2 times the input's own, the
+  repeats bending in pitch, against the 3 times the test allows; a jump would be many times that.
+- Spread 100 % puts the right echo 30 ms after the left, to the sample within 2.
+
+**Plate.**
+- T30 (the time to fall 30 dB, in 50 ms windows) on an impulse: 0.65 s at Decay 20 %, 1.95 s at
+  70 %, 2.85 s at 70 % and Size 100 %.
+- Damping at 1.5 kHz against 18 kHz takes the 6–12 kHz band of the tail down by 23.4 dB relative to
+  200 Hz–1 kHz (+3.9 dB to −19.5 dB).
+- The two outputs' correlation over the tail is 0.004 at Width 100 %; at Width 0 they are identical.
+- The onset is at sample 428 with no pre-delay (predicted 429: the first output tap, 266 paper
+  samples into the first tank delay at Size 50 %) and 5228 with 100 ms (4800 + 428).

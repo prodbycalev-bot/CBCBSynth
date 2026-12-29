@@ -14,6 +14,7 @@ relic_add_module(relic_dsp
     HEADERS
         AgeModel.h
         AnalogDrift.h
+        DelayLine.h
         DiodeLadderFilter.h
         DriftSource.h
         DspMath.h

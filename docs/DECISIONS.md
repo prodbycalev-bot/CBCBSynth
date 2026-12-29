@@ -935,3 +935,65 @@ knobs, so the three can never disagree. Decisions taken with it:
   (RELIC-034).
 - *An edit that would make a loop is refused in the editor* as well as disabled by the compiler, so
   the menu can show it greyed rather than let the user make a slot that does nothing.
+
+---
+
+## ADR-027 — The FX rack: slots that own the dry path, bypassed by default, effects as slot state
+
+**Date** 2026-12-29 · **Status** Accepted
+
+**Context.** Phase 6 needs the rack's host parameters, a saved form for which effect sits in which
+slot, a click-free way to bypass, mix and swap effects, and a way for the editor's knobs to show an
+effect's own units when the host sees only generic slot parameters (ADR-007). The parameter ids and
+the saved form are permanent once projects exist.
+
+**Decision.**
+
+- *Host parameters.* For slots 1 to 8, in order: `fx.slot<N>.bypass` (bool), `fx.slot<N>.mix`
+  (0 to 100 %) and `fx.slot<N>.p01` to `.p16` (each linear 0 to 100 %), appended after the
+  modulation block, last. Every one but bypass is a global modulation destination. An effect maps
+  its parameters onto `p01..` in descriptor order through its own ranges; the slot parameter's
+  normalised value *is* the effect parameter's normalised value. Numbering from 1 follows
+  ARCHITECTURE.md's own example (`fx.slot3.p05`).
+- *Defaults.* Every slot starts bypassed, so a fresh plugin and every state from before the rack
+  sound exactly as the engine alone. The default layout is BBD chorus, tape delay, plate, then five
+  empty slots: the effects the editor's panels show. A slot's mix and `pNN` defaults are those of
+  the effect it starts with (slots 4 to 8: 100 % and 50 %).
+- *Effect types are state, not parameters.* Saved state gains an `fx` section listing the eight
+  slots' effect ids, written only when the layout differs from the default, so an untouched state
+  keeps the bytes it had before the rack. A state without the section loads the default layout; an
+  id this build does not have leaves its slot empty.
+- *The slot owns the dry path.* An effect processes a copy of the block and returns 100 % wet; the
+  slot blends `dry + w (wet - dry)`, with `w` = mix x (not bypassed) x swap gain, each ramped per
+  sample over 10 ms. Bypass is a mix of zero, not a separate switch, so turning it on and off never
+  steps the output. A bypassed slot that has finished ramping out does no work, and its effect is
+  reset before it is next heard, so it never replays a stale tail.
+- *Changing an effect* is the §8 swap protocol: the message thread builds and prepares the new
+  effect and hands it over by atomic pointer exchange; the audio thread adopts it at a block start,
+  fades the old effect out and the new one in, and retires the old one and the hand-over box through
+  a `ReleasePool`. It adopts only when the pool has room for every retirement the swap will cause,
+  so a retirement can never fail after the exchange. A swap in a silent slot completes at once.
+- *Placement.* The rack runs at the host rate after the engine's downsampler and before the master
+  gain, so the gain scales the effects' tails. A mono output runs the rack on the output and a copy,
+  then folds back.
+- *The editor presents an effect parameter, not a slot parameter.* A control's catalogue entry may
+  name an effect and one of its parameters; its binding then formats, parses, steps and lists
+  choices with that parameter's range, unit and choices. Its "on" LED binds to bypass with an
+  `inverted` flag. The GUI kit links `relic_fx` for the descriptors only.
+
+**Consequences.** One host parameter list serves every effect, at the price of generic names in the
+host's automation list and in the matrix's destination menu ("FX 1 Param 3"): making those
+effect-aware needs the slot layout at the processor's parameter objects and is logged as RELIC-037,
+with the editor's type menus, the delay's sync control and the bottom-dock rack view. While a swap
+fades the old effect out, the slot's parameters may already hold the new effect's values, read
+through the old effect's ranges, for up to 10 ms. The editor's panels assume slots 1 to 3 hold
+their default effects until the type menus exist. Reordering, the parallel split and FX-exported
+modulation sources are RELIC-039; the remaining units and the tape delay's multi-head mode are
+RELIC-038.
+
+**Rejected.** *Per-effect host parameters* (each effect's own named parameters): the list would grow
+with every unit and every slot, and a project's automation would point at parameters that disappear
+when a slot changes type; ADR-007 already rejected it. *Bypass as a hard switch with a fade in the
+effect*: every effect would carry its own copy of the same ramp, and a slot with no effect would
+have nothing to fade. *Constructing the new effect on the audio thread at adoption*: allocates and
+runs constructors on the audio thread, which the rules forbid.

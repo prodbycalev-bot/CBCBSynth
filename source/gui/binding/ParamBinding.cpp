@@ -1,5 +1,6 @@
 #include "ParamBinding.h"
 
+#include "core/fx/EffectFactory.h"
 #include "core/params/ParamFormat.h"
 
 #include <algorithm>
@@ -34,6 +35,39 @@ void ParamBinding::connect(ParameterAccess* access) noexcept
     // ID and never get here.
     jassert(def.paramId.empty() || access == nullptr || handle != nullptr);
 
+    // An FX slot parameter presents as the effect parameter it carries. The host parameter is
+    // linear 0 to 100 %, so its normalised value is the effect parameter's normalised value, and
+    // the effect's own range, type, unit and choices apply to it unchanged.
+    display.reset();
+
+    if (handle != nullptr && !def.effectId.empty())
+    {
+        registerAllEffects();
+
+        if (const auto* effect = EffectFactory::find(def.effectId); effect != nullptr)
+        {
+            for (const auto& p : effect->params)
+            {
+                if (p.name != def.effectParam)
+                    continue;
+
+                auto spec = handle->spec();
+                spec.name = p.name;
+                spec.range = p.range;
+                spec.defaultPlain = p.defaultPlain;
+                spec.type = p.type;
+                spec.unit = p.unit;
+                spec.choices = p.choices;
+                spec.format = nullptr;
+                spec.parse = nullptr;
+                display = spec;
+            }
+        }
+
+        // An effect or parameter name that does not exist is a catalogue error.
+        jassert(display.has_value());
+    }
+
     lastPolled = -1.0f;
 }
 
@@ -44,12 +78,12 @@ const ParamSpec* ParamBinding::spec() const noexcept
 
 float ParamBinding::value() const noexcept
 {
-    return handle != nullptr ? handle->normalised() : def.designValue;
+    return handle != nullptr ? toControl(handle->normalised()) : def.designValue;
 }
 
 float ParamBinding::defaultValue() const noexcept
 {
-    return handle != nullptr ? handle->spec().defaultNormalised() : def.designValue;
+    return handle != nullptr ? toControl(handle->spec().defaultNormalised()) : def.designValue;
 }
 
 int ParamBinding::numSteps() const noexcept
@@ -57,7 +91,7 @@ int ParamBinding::numSteps() const noexcept
     if (handle == nullptr)
         return def.designSteps;
 
-    const auto& s = handle->spec();
+    const auto& s = presented();
 
     if (s.type == ParamType::Bool)
         return 2;
@@ -97,7 +131,7 @@ float ParamBinding::snap(float normalised) const noexcept
 
     // Snap in the plain domain, where the interval is defined, so a stepped parameter can only
     // ever be written one of its real values.
-    const auto& range = handle->spec().range;
+    const auto& range = presented().range;
     return range.toNormalised(range.snap(range.fromNormalised(normalised)));
 }
 
@@ -117,7 +151,7 @@ void ParamBinding::set(float normalised)
 
     jassert(gestureOpen); // every write belongs to a gesture
 
-    const auto snapped = snap(normalised);
+    const auto snapped = toControl(snap(normalised));
 
     // Moving the mouse inside one step of a stepped parameter must not spam the host with writes
     // of the value it already has.
@@ -146,9 +180,13 @@ juce::String ParamBinding::text(float normalised) const
     if (handle == nullptr)
         return juce::String::fromUTF8("\xe2\x80\x94"); // em dash: no parameter, no value
 
-    const auto& s = handle->spec();
+    const auto& s = presented();
     std::array<char, kTextCapacity> buffer{};
-    formatValue(s, s.range.fromNormalised(std::clamp(normalised, 0.0f, 1.0f)), buffer.data(), kTextCapacity);
+    // The text describes the parameter, so an inverted control's value is turned back first.
+    formatValue(s,
+                s.range.fromNormalised(toControl(std::clamp(normalised, 0.0f, 1.0f))),
+                buffer.data(),
+                kTextCapacity);
     return juce::String::fromUTF8(buffer.data());
 }
 
@@ -157,18 +195,18 @@ std::optional<float> ParamBinding::parse(const juce::String& typed) const
     if (handle == nullptr)
         return std::nullopt;
 
-    const auto& s = handle->spec();
+    const auto& s = presented();
     float plain = 0.0f;
 
     if (!parseValue(s, typed.toRawUTF8(), plain))
         return std::nullopt;
 
-    return s.range.toNormalised(s.range.snap(plain));
+    return toControl(s.range.toNormalised(s.range.snap(plain)));
 }
 
 juce::String ParamBinding::name() const
 {
-    const auto text = handle != nullptr ? handle->spec().name : def.caption;
+    const auto text = handle != nullptr ? presented().name : def.caption;
     return juce::String::fromUTF8(text.data(), static_cast<int>(text.size()));
 }
 
@@ -179,7 +217,7 @@ juce::StringArray ParamBinding::choiceNames() const
     if (handle == nullptr)
         return names;
 
-    for (const auto choice : handle->spec().choices)
+    for (const auto choice : presented().choices)
         names.add(juce::String::fromUTF8(choice.data(), static_cast<int>(choice.size())));
 
     return names;

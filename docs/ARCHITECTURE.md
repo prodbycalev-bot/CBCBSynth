@@ -324,6 +324,10 @@ drops frames rather than blocking the audio thread.
   parameters onto the 16 generic slot params and declares any mod sources it exports (`gr`, `env`).
 - Reorder and type change go through the §8 swap protocol with a short per-slot crossfade.
 - The rack runs at host rate; individual effects oversample internally where their nonlinearities need it.
+- It sits after the engine's downsampler and before the master gain. Each slot owns its dry path and
+  blends the effect's 100 %-wet output by mix, with bypass as a mix of zero; mix, bypass and type
+  changes all ramp per sample over 10 ms. Every slot starts bypassed, and which effect a slot holds
+  is saved state (an `fx` section), not a parameter (ADR-027).
 
 ---
 

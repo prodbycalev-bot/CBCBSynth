@@ -1,0 +1,100 @@
+# Effects — DSP notes
+
+Internal engineering notes on the effect units: what each models, how, and what is approximated.
+References to original hardware are for engineering clarity only and never appear in the product
+(ADR-001). Measured behaviour, with the commands that reproduce it, is in
+`docs/DSP_MEASUREMENTS.md` under "Effects".
+
+## BBD chorus (`bbdChorus`)
+
+**Inspired by:** the bucket-brigade choruses of late-1970s and early-1980s polysynths and string
+machines: the two-mode chorus built into Roland's Juno series (modes I, II and both), the Solina
+String Ensemble's three-phase ensemble, and the Yamaha CS-80's chorus.
+
+**Topology modelled.** A bucket-brigade line (MN3009/MN3101 class) is a sampled analog delay: an
+anti-aliasing lowpass before it, a reconstruction lowpass after it, a clock whose rate sets the
+delay, and a compander around it to keep its hiss down. Each side here is a fractional delay line
+read with 4-point Hermite interpolation between two 2-pole lowpasses at Tone (24 dB/oct in all).
+
+| Mode | Lines per side | Sweep | From |
+|---|---|---|---|
+| I | 1 | triangle, centre 3.5 ms, ±1.85 ms | The classic two-mode chorus's mode I (published range about 1.66 to 5.35 ms) |
+| II | 1 | sine, centre 3.5 ms, ±2.96 ms | Its mode II: the same line, 1.6 times deeper |
+| I + II | 2 | both at once, the second 1.68 times faster | Both buttons pressed together |
+| Ensemble | 3 | sines 120° apart, centre 5 ms, ±1.5 ms, plus a 6.5 Hz, 0.25 ms vibrato on each | The string ensemble's three-phase chorus and its fast second LFO |
+| Dual | 2 | sines at 1 : 1.41, centres 4 and 6 ms | A dual-line chorus of the CS-80 kind |
+
+Width moves the right side's sweep from in step with the left (mono) to half a cycle away (the
+classic wide image: one side's delay rises as the other's falls). Input is the mono sum, as on the
+hardware.
+
+**Approximated.** The clock is not modelled as a clock: the line is ideal and band-limited by the
+two filters, so there is no clock-frequency aliasing or clock whine as the delay sweeps. Noise is
+white hiss scaled by a 5 ms / 80 ms envelope of the input, which is what the compander does to the
+line's hiss (it rises and falls with the signal), without modelling the compander's own transient
+pumping. The figures for Ensemble and Dual are chosen by ear for their topology, not taken from a
+schematic.
+
+**Listening checklist.**
+- [ ] Mode I at default rate on a sustained pad: the gentle, slightly seasick widening, no audible
+      pitch wobble on a single sustained note at Depth 50 %.
+- [ ] Mode II: clearly deeper, still musical; I + II: the faster, denser shimmer.
+- [ ] Ensemble on a sawtooth string patch: the thick, animated string-machine sound.
+- [ ] Width 0 collapses to mono with no comb filtering beyond the chorus's own.
+- [ ] Noise 100 % is audible as hiss that follows the playing and almost vanishes between notes.
+
+## Tape delay (`tapeDelay`)
+
+**Inspired by:** tape echo units such as the Roland Space Echo and the Echoplex: a loop of tape,
+a record head, a playback head, and the record path fed back from playback.
+
+**Topology modelled.** One playback head per side over a delay line. Each repeat passes through the
+tape's bandwidth (a 12 dB/oct low cut and high cut), a head bump (a resonant boost of up to 4 dB at
+90 Hz: the playback head's response where the recorded wavelength matches the head's gap and pole
+pieces), and tape saturation (a tanh with drive 1 to 4, scaled back by the drive so small signals
+pass at unity). The saturation sits inside the loop, so above 100 % feedback the repeats build until
+the tanh holds them, the runaway self-oscillation these units are played for.
+
+Wow (0.6 Hz, up to 2.5 ms) and flutter (7 Hz, up to 0.2 ms) sweep the read position, and the
+right side's run 7 % faster so the two sides drift against each other. A change of Time glides
+with a 150 ms time constant, so turning the knob bends the pitch of the repeats as a tape speed
+change does, rather than jumping. Sync replaces Time with a note value at the host tempo; Spread
+delays the right side by up to 30 ms more.
+
+**Approximated.** One head, not the multi-head patterns of the hardware (TODO RELIC-038). Wow and
+flutter are sines, not the irregular motion of a worn transport. No tape hiss, no dropouts, no
+erase-head bias effects. The saturation is memoryless: no hysteresis.
+
+**Listening checklist.**
+- [ ] 375 ms, 40 %: clean, slightly dark repeats that soften as they go.
+- [ ] Feedback past 100 %: the loop swells and holds, dirty but bounded, and dies back when lowered.
+- [ ] Turning Time while repeats sound: the pitch swoops, no clicks.
+- [ ] Wow and Flutter at 100 %: seasick but not broken; at 15 % / 10 %: just alive.
+
+## Plate reverb (`plateReverb`)
+
+**Inspired by:** the EMT 140 steel plate, by way of Jon Dattorro's published plate algorithm
+("Effect Design, Part 1: Reverberator and Other Filters", JAES 45(9), 1997), which is the topology
+and the delay lengths used here.
+
+**Topology modelled.** Exactly the paper's figure 1: pre-delay, a one-pole bandwidth lowpass, four
+input diffusers (allpasses 142, 107, 379 and 277 samples at the paper's 29761 Hz, gains 0.75 and
+0.625), then a figure-of-eight tank of two halves, each a modulated allpass (672 / 908, gain −0.7,
+16-sample excursion), a delay (4453 / 4217), a damping lowpass, the decay gain, a second allpass
+(1800 / 2656, gain 0.5), a delay (3720 / 3163) and the decay gain again, each feeding the other.
+The outputs are the paper's seven taps per side (table 2), scaled by 0.6.
+
+Lengths scale with the sample rate and with Size (0.5 to 1.5 times the paper's plate), and Size
+glides, read fractionally, so turning it bends the tail rather than clicking. Decay sets the tank
+gain from 0.2 to 0.97. Width blends the outputs from mono to the taps' full stereo; Low Cut is a
+12 dB/oct high-pass on the wet signal.
+
+**Approximated.** A plate's own dispersion and its distinctive bright, metallic early density come
+from the tank's structure here, not from a physical model of a vibrating plate. The modulation is
+one sine LFO in quadrature across the two halves, as in the paper.
+
+**Listening checklist.**
+- [ ] Snare or a short pluck at Decay 55 %: dense from the start, no flutter echo, bright tail.
+- [ ] Decay 100 %: a long, even wash with no ringing modes; Damping down: the tail darkens with time.
+- [ ] Width 0 is mono and Width 100 % is wide with no phasey centre hole.
+- [ ] Size moved during a tail: a smooth pitch bend, no clicks.

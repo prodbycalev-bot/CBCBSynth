@@ -24,6 +24,7 @@ constexpr const char* kKeySchemaVersion = "schemaVersion";
 constexpr const char* kKeyPluginVersion = "pluginVersion";
 constexpr const char* kKeyParameters = "parameters";
 constexpr const char* kKeyModulation = "modulation";
+constexpr const char* kKeyFx = "fx";
 
 /** Fixed 6-decimal formatting, matching the parameter manifest, so a state file is stable and
     diffable rather than varying with locale or default precision.
@@ -95,7 +96,7 @@ juce::String stableValueText(const ParamRange& range, float plain)
 
 } // namespace
 
-juce::String StateStore::save(const ParameterRegistry& registry, StateSaveOptions options)
+juce::String StateStore::save(const ParameterRegistry& registry, const StateSaveOptions& options)
 {
     jassert(registry.isFinalised());
 
@@ -150,6 +151,17 @@ juce::String StateStore::save(const ParameterRegistry& registry, StateSaveOption
             json << lines.joinIntoString("," + newline) << newline;
             json << indent1 << "]";
         }
+    }
+
+    if (!options.fxSlots.isEmpty())
+    {
+        juce::Array<juce::var> slots;
+
+        for (const auto& type : options.fxSlots)
+            slots.add(type);
+
+        json << "," << newline;
+        json << indent1 << "\"" << kKeyFx << "\":" << space << juce::JSON::toString(juce::var{ slots }, true);
     }
 
     json << newline << "}" << newline;
@@ -231,6 +243,12 @@ StateLoadResult StateStore::load(ParameterRegistry& registry, const juce::String
     }
 
     modrouting::fromVar(parsed[kKeyModulation], result.modRouting, result.unknownModSources);
+
+    if (const auto* slots = parsed[kKeyFx].getArray(); slots != nullptr)
+    {
+        for (const auto& slot : *slots)
+            result.fxSlots.add(slot.isString() ? slot.toString() : juce::String{});
+    }
 
     result.ok = true;
     return result;

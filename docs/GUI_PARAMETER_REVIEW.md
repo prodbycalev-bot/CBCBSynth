@@ -72,6 +72,28 @@ rather than included from engine code, so the GUI stays independent of the engin
 | `env2.decay` | DECAY | `engine.dream80.fenv.decay` | |
 | `env2.sustain` | SUSTAIN | `engine.dream80.fenv.sustain` | |
 | `env2.release` | RELEASE | `engine.dream80.fenv.release` | |
+| `fx.chorus.on` | CHORUS | `fx.slot1.bypass` | The LED shows the slot on: the bypass parameter, upside down. Every slot starts bypassed, so a default patch sounds as the engine alone. |
+| `fx.chorus.type` | CHORUS TYPE | `fx.slot1.p01` | The chorus's Mode: I, II, I + II, Ensemble, Dual. Choices, steps and text come from the effect's own parameter (ADR-027). |
+| `fx.chorus.rate` | RATE | `fx.slot1.p02` | 0.05 to 10 Hz. |
+| `fx.chorus.depth` | DEPTH | `fx.slot1.p03` | |
+| `fx.chorus.mix` | MIX | `fx.slot1.mix` | The slot's dry/wet mix, ramped by the rack. |
+| `fx.delay.on` | DELAY | `fx.slot2.bypass` | As `fx.chorus.on`. |
+| `fx.delay.time` | TIME | `fx.slot2.p01` | 10 to 2000 ms. The reference's scale reads 1/32 to 1/1; the knob is the free time, and tempo sync waits for the SYNC control (RELIC-037). |
+| `fx.delay.feedback` | FEEDBACK | `fx.slot2.p03` | 0 to 110 %; above 100 % the tape saturates and holds. |
+| `fx.delay.mix` | MIX | `fx.slot2.mix` | |
+| `fx.delay.hpf` | HPF | `fx.slot2.p04` | The repeats' low cut. |
+| `fx.delay.lpf` | LPF | `fx.slot2.p05` | The repeats' high cut. |
+| `fx.reverb.on` | REVERB | `fx.slot3.bypass` | As `fx.chorus.on`. |
+| `fx.reverb.size` | SIZE | `fx.slot3.p02` | |
+| `fx.reverb.decay` | DECAY | `fx.slot3.p03` | A percentage, not seconds: the reference's 0.5 s to 30 s scale assumed a time control. The tail runs from about 0.6 s to tens of seconds. |
+| `fx.reverb.damp` | DAMP | `fx.slot3.p04` | The tank's high-frequency damping, 1 to 18 kHz. |
+| `fx.reverb.mix` | MIX | `fx.slot3.mix` | |
+
+The three effect panels show FX slots 1 to 3, which start as the BBD chorus, the tape delay and the
+plate (ADR-027). Each effect has parameters the panels do not show (the chorus's Tone, Noise and
+Width; the delay's Wow, Flutter, Saturation, Head Bump and Spread; the plate's Pre-Delay, Bandwidth,
+Modulation, Width and Low Cut). They are the slots' other `fx.slot<N>.p<NN>` parameters, automatable
+and modulatable; the bottom dock's FX rack view will show them (Phase 6, RELIC-037).
 
 Dream80 also has parameters with no control in the design: pulse width, the series high-pass, filter
 envelope amount, pressure to cutoff, velocity to level and mod-wheel vibrato depth. They appear in
@@ -99,16 +121,9 @@ Phase is when the project's roadmap builds the system that owns the parameter.
 
 | Control key | Caption | Needs | Namespace | Phase |
 |---|---|---|---|---|
-| `fx.chorus.on` | CHORUS | Slot bypass | `fx.slot<N>.bypass` | 6 |
-| `fx.chorus.type` | CHORUS TYPE | Chorus voicing | `fx.slot<N>.p<NN>` | 6 |
-| `fx.chorus.rate`, `fx.chorus.depth`, `fx.chorus.mix` | RATE, DEPTH, MIX | Chorus parameters | `fx.slot<N>.p<NN>`, `fx.slot<N>.mix` | 6 |
-| `fx.delay.on` | DELAY | Slot bypass | `fx.slot<N>.bypass` | 6 |
-| `fx.delay.type` | DELAY TYPE | Delay voicing | `fx.slot<N>.p<NN>` | 6 |
-| `fx.delay.sync` | SYNC | Tempo sync | `fx.slot<N>.p<NN>` | 6 |
-| `fx.delay.time`, `fx.delay.feedback`, `fx.delay.mix`, `fx.delay.hpf`, `fx.delay.lpf` | TIME, FEEDBACK, MIX, HPF, LPF | Delay parameters | `fx.slot<N>.p<NN>`, `fx.slot<N>.mix` | 6 |
-| `fx.reverb.on` | REVERB | Slot bypass | `fx.slot<N>.bypass` | 6 |
-| `fx.reverb.type` | REVERB TYPE | Reverb voicing | `fx.slot<N>.p<NN>` | 6 |
-| `fx.reverb.size`, `fx.reverb.decay`, `fx.reverb.damp`, `fx.reverb.mix` | SIZE, DECAY, DAMP, MIX | Reverb parameters | `fx.slot<N>.p<NN>`, `fx.slot<N>.mix` | 6 |
+| `fx.delay.type` | DELAY TYPE | The slot's effect type, a menu of the delay units; one exists so far (RELIC-037). | slot state | 6 |
+| `fx.delay.sync` | SYNC | The tape delay's Sync is a ten-step note value (`fx.slot2.p02`), which an on/off LED cannot show; it needs a note-value control (RELIC-037). | `fx.slot<N>.p<NN>` | 6 |
+| `fx.reverb.type` | REVERB TYPE | The slot's effect type, a menu of the reverb units; one exists so far (RELIC-037). | slot state | 6 |
 
 The effect screens (chorus sweep, delay taps, reverb decay) draw from these controls' values, so
 they fade with them.

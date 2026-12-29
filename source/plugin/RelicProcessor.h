@@ -2,6 +2,7 @@
 
 #include "OutputTap.h"
 #include "core/dsp/Oversampler.h"
+#include "core/fx/FxRack.h"
 #include "core/modulation/ModMatrix.h"
 #include "core/modulation/ModPlan.h"
 #include "core/modulation/ModRouting.h"
@@ -16,9 +17,12 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace relic
@@ -108,6 +112,19 @@ public:
         editor can tell that it must redraw. */
     [[nodiscard]] std::uint64_t modRoutingVersion() const noexcept { return routingVersion; }
 
+    // ---------------------------------------------------------------------------- FX rack
+
+    /** The effect type in an FX slot (0-based), "" for an empty one. Message thread. */
+    [[nodiscard]] std::string_view fxSlotType(int slot) const noexcept;
+
+    /** Puts a new effect of type @p effectId ("" to empty the slot) in @p slot. Built and prepared
+        here, then handed to the audio thread, which fades over to it (ARCHITECTURE.md §8). An id
+        that is not registered is ignored. Allocates; message thread only. */
+    void setFxSlotType(int slot, std::string_view effectId);
+
+    /** Changes whenever a slot's effect type changes, so an open editor can tell. */
+    [[nodiscard]] std::uint64_t fxLayoutVersion() const noexcept { return fxVersion; }
+
 private:
     void buildParameters();
 
@@ -170,6 +187,20 @@ private:
     std::atomic<ModPlan*> pendingPlan{ nullptr };
     std::unique_ptr<ModPlan> livePlan;
     ModMatrix modMatrix;
+
+    // The FX rack (ARCHITECTURE.md §10). `fxTypes` is the message thread's record of each slot's
+    // effect; the rack owns the effects themselves and swaps them as setFxSlotType() hands them
+    // over. Effects are built for the current sample rate once prepareToPlay has run.
+    FxRack fxRack;
+    std::array<std::string, kNumFxSlots> fxTypes;
+    std::uint64_t fxVersion = 0;
+    bool fxPrepared = false;
+
+    /** The rack is stereo; with a mono output it runs on the output and this copy of it. */
+    std::vector<float> fxMonoRight;
+
+    [[nodiscard]] std::unique_ptr<Effect> makeEffect(std::string_view effectId) const;
+    [[nodiscard]] juce::StringArray fxStateSection() const;
 
     double currentSampleRate = 44100.0;
     int currentBlockSize = 512;

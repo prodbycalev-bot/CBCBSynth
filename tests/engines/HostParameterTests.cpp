@@ -4,6 +4,7 @@
 #include "engines/EngineBase/EngineFactory.h"
 #include "engines/EngineBase/HostParameters.h"
 
+#include "core/fx/FxParams.h"
 #include "core/modulation/ModParams.h"
 #include "core/params/GlobalParams.h"
 #include "core/params/ParamFormat.h"
@@ -45,7 +46,7 @@ std::size_t expectedCount()
     for (const auto& entry : relic::EngineFactory::entries())
         count += entry.describe().params.size();
 
-    return count + relic::modulationParams().size();
+    return count + relic::modulationParams().size() + relic::fxParams().size();
 }
 
 } // namespace
@@ -148,16 +149,25 @@ TEST_CASE("Modulation parameters follow every engine's, in slot order", "[engine
     relic::addHostParameters(registry);
     REQUIRE(registry.finalise().empty());
 
-    // Append-only (ADR-002, ADR-026): the modulation block starts after the last engine parameter
-    // and keeps its own order, so a future engine's parameters can never land in the middle of it.
+    // Append-only (ADR-002, ADR-026, ADR-007): the modulation block starts after the last engine
+    // parameter and keeps its own order, and the FX rack's block follows it, last.
     const auto mod = relic::modulationParams();
+    const auto fx = relic::fxParams();
     const auto first = registry.indexOf(mod.front().id);
-    REQUIRE(first == registry.size() - static_cast<int>(mod.size()));
+    REQUIRE(first == registry.size() - static_cast<int>(mod.size() + fx.size()));
 
     for (std::size_t i = 0; i < mod.size(); ++i)
         CHECK(registry.spec(first + static_cast<int>(i)).id == mod[i].id);
 
     CHECK(registry.indexOf("mod.slot01.amount") == first);
     CHECK(registry.indexOf("mod.slot32.bypass") == first + 63);
-    CHECK(registry.indexOf("macro.8") == registry.size() - 1);
+    CHECK(registry.indexOf("macro.8") == first + static_cast<int>(mod.size()) - 1);
+
+    const auto firstFx = registry.indexOf(fx.front().id);
+    CHECK(firstFx == first + static_cast<int>(mod.size()));
+
+    for (std::size_t i = 0; i < fx.size(); ++i)
+        CHECK(registry.spec(firstFx + static_cast<int>(i)).id == fx[i].id);
+
+    CHECK(registry.indexOf("fx.slot8.p16") == registry.size() - 1);
 }

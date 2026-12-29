@@ -83,6 +83,22 @@ TEST_CASE("Exactly the controls with a registered parameter are bound", "[gui][b
         { "env2.release", std::string{ "engine.dream80.fenv.release" } },
         { "env2.sustain", std::string{ "engine.dream80.fenv.sustain" } },
         { "filter.cutoff", std::string{ "engine.dream80.filter.cutoff" } },
+        { "fx.chorus.depth", std::string{ "fx.slot1.p03" } },
+        { "fx.chorus.mix", std::string{ "fx.slot1.mix" } },
+        { "fx.chorus.on", std::string{ "fx.slot1.bypass" } },
+        { "fx.chorus.rate", std::string{ "fx.slot1.p02" } },
+        { "fx.chorus.type", std::string{ "fx.slot1.p01" } },
+        { "fx.delay.feedback", std::string{ "fx.slot2.p03" } },
+        { "fx.delay.hpf", std::string{ "fx.slot2.p04" } },
+        { "fx.delay.lpf", std::string{ "fx.slot2.p05" } },
+        { "fx.delay.mix", std::string{ "fx.slot2.mix" } },
+        { "fx.delay.on", std::string{ "fx.slot2.bypass" } },
+        { "fx.delay.time", std::string{ "fx.slot2.p01" } },
+        { "fx.reverb.damp", std::string{ "fx.slot3.p04" } },
+        { "fx.reverb.decay", std::string{ "fx.slot3.p03" } },
+        { "fx.reverb.mix", std::string{ "fx.slot3.mix" } },
+        { "fx.reverb.on", std::string{ "fx.slot3.bypass" } },
+        { "fx.reverb.size", std::string{ "fx.slot3.p02" } },
         { "filter.drive", std::string{ "engine.dream80.filter.drive" } },
         { "filter.keytrack", std::string{ "engine.dream80.filter.keyTrack" } },
         { "filter.resonance", std::string{ "engine.dream80.filter.resonance" } },
@@ -406,4 +422,51 @@ TEST_CASE("A bound knob's scale labels are its parameter's range, not the design
     // An unbound knob keeps the design's labels.
     const auto chorus = labels("fx.chorus.rate");
     CHECK_FALSE(chorus.first.empty());
+}
+
+TEST_CASE("Effect panel controls present the effect's own parameters", "[gui][binding][fx]")
+{
+    EditorFixture f;
+
+    SECTION("the chorus type menu lists the chorus's modes and writes its slot parameter")
+    {
+        auto* menu = dynamic_cast<gui::ChoiceBox*>(f.view->control("fx.chorus.type"));
+        REQUIRE(menu != nullptr);
+        auto& box = menu->comboBox();
+        REQUIRE(box.getNumItems() == 5);
+        CHECK(box.getItemText(0) == "I");
+        CHECK(box.getItemText(3) == "Ensemble");
+
+        box.setSelectedItemIndex(3, juce::sendNotificationSync);
+        // Five steps over a 0 to 100 % slot parameter: step 3 is 75 %.
+        CHECK(f.registry.plain(f.registry.indexOf("fx.slot1.p01")) == Catch::Approx(75.0f));
+    }
+
+    SECTION("knobs show the effect's units, not the slot's percentage")
+    {
+        const auto& time = f.view->control("fx.delay.time")->binding();
+        CHECK(time.text(0.0f).contains("10"));
+        CHECK(time.text(0.0f).contains("ms"));
+        CHECK(time.name() == "Time");
+
+        const auto& rate = f.view->control("fx.chorus.rate")->binding();
+        CHECK(rate.text(1.0f).contains("Hz"));
+
+        // Typed values parse in the effect's units: 2000 ms is the top of the range.
+        CHECK(time.parse("2000 ms").value_or(-1.0f) == Catch::Approx(1.0f));
+    }
+
+    SECTION("the on LED is the slot's bypass, upside down")
+    {
+        auto* led = f.view->control("fx.reverb.on");
+        auto& binding = led->binding();
+        const auto bypass = f.registry.indexOf("fx.slot3.bypass");
+
+        CHECK(f.registry.plain(bypass) == 1.0f); // bypassed by default
+        CHECK(binding.value() == 0.0f);          // so the LED is off
+
+        binding.setAsGesture(1.0f); // switch the LED on
+        CHECK(f.registry.plain(bypass) == 0.0f);
+        CHECK(binding.value() == 1.0f);
+    }
 }
