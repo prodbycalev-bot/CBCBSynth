@@ -467,3 +467,26 @@ sample at 48 kHz, 2x.
 - Before ADR-032 the "two layers + ring" row set parameters that did not exist yet, so it played the
   three-oscillator patch; its "Before" is left out.
 
+**Instruction counts.** Since timings on this machine move by more than the change, the same rows
+were also counted with callgrind (instructions over the whole benchmark run, which is
+deterministic), for the engine before ADR-031, after it, and after ADR-032:
+
+| Case | Before ADR-031 | After ADR-031 | After ADR-032 |
+|---|---:|---:|---:|
+| 8 voices, default patch | 5.947 G | — | 6.108 G (+2.7 %) |
+| 8 voices, 3 oscillators + noise | 9.195 G | 9.398 G (+2.2 %) | 9.785 G (+6.4 %) |
+| 8 voices, 8 mod slots | 9.423 G | — | 9.675 G (+2.7 %) |
+
+- ADR-031's share is the per-voice control work for its parameters (about 125 M instructions in
+  the voice update) whether they are used or not.
+- In the three-oscillator row, most of ADR-032's share is not its own code: with layer 2's
+  oscillator added, GCC stopped inlining `Oscillator::nextSample` into the voice's source, which
+  costs about 260 M instructions there. Forcing it back (`[[gnu::flatten]]` on the source) won
+  those back in that row but cost about 75 M in the other two, so it was not kept: the net was
+  within 1 %, and a hint tuned for one compiler and one patch is not worth carrying. The rest is
+  two checks per voice sample for whether layer 2 and the ring are in use (about 75 M).
+- On the macOS runner (clang), run 52824007053 measured the default patch at 1036 ns, three
+  oscillators at 1382 ns and 8 mod slots at 1525 ns, against 1007, 1241 and 1295 ns before ADR-031
+  (run 52753233033) and 1123, 1433 and 1600 ns after it (run 52813077573): on that runner too, the
+  differences between runs are as large as the change.
+
