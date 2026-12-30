@@ -255,6 +255,44 @@ const std::array<ParamSpec, kNumParams>& table()
                 ParamRange::linear(0.0f, 2.0f),
                 0.5f,
                 ParamUnit::Semitones),
+
+        // RELIC-029. The original's high-pass has its own resonance; its filter envelope starts
+        // from an initial level and rises to an attack level before decaying; its touch response
+        // sends pressure to level and pitch as well as brightness; its portamento can step in
+        // semitones (glissando); its ribbon bends pitch.
+        continuous("engine.dream80.hpf.resonance",
+                   "HPF Resonance",
+                   ParamRange::linear(0.0f, 100.0f),
+                   0.0f,
+                   ParamUnit::Percent),
+        control("engine.dream80.fenv.initial",
+                "Filter Initial Level",
+                ParamRange::linear(0.0f, 100.0f),
+                0.0f,
+                ParamUnit::Percent),
+        control("engine.dream80.fenv.attackLevel",
+                "Filter Attack Level",
+                ParamRange::linear(0.0f, 100.0f),
+                100.0f,
+                ParamUnit::Percent),
+        control("engine.dream80.pressure.level",
+                "Pressure to Level",
+                ParamRange::linear(0.0f, 100.0f),
+                0.0f,
+                ParamUnit::Percent),
+        control("engine.dream80.pressure.pitch",
+                "Pressure to Pitch",
+                ParamRange::linear(-2.0f, 2.0f),
+                0.0f,
+                ParamUnit::Semitones),
+        toggle("engine.dream80.glissando", "Glissando", false),
+        continuous(
+            "engine.dream80.ribbon", "Ribbon", ParamRange::linear(-100.0f, 100.0f), 0.0f, ParamUnit::Percent),
+        control("engine.dream80.ribbon.range",
+                "Ribbon Range",
+                ParamRange::linear(0.0f, 12.0f),
+                2.0f,
+                ParamUnit::Semitones),
     };
 
     return t;

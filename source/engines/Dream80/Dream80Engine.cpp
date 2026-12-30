@@ -51,6 +51,21 @@ constexpr std::array<float, 4> kFilterTrimDb{ 5.5f, -2.6f, 0.0f, 5.5f };
 /** Below this the high-pass is out of the signal path (its minimum is 20 Hz). */
 constexpr float kHighPassBypassHz = 21.0f;
 
+/** High-pass resonance 0..100 % maps exponentially onto Q 0.7071 (Butterworth, the fixed Q
+    before RELIC-029) .. 8. The original's HPF resonance peaks without self-oscillating; Q 8 is a
+    24 dB peak, a strong but stable whistle. A design choice, not a measurement: no circuit
+    values for the original's high-pass Q range are to hand. */
+constexpr float kHighPassMinQ = 0.7071f;
+constexpr float kHighPassMaxQ = 8.0f;
+
+/** Pressure to level at 100 % doubles the voice's level at full pressure (+6 dB): a swell
+    above the played level, so a note without pressure is never quieter than before. */
+constexpr float kPressureLevelGain = 1.0f;
+
+/** Pressure-to-level smoothing time constant: fast enough to follow a swell, slow enough that
+    a 7-bit aftertouch step or a sudden press does not click. */
+constexpr float kPressureSmoothingSeconds = 0.005f;
+
 /** Highest cutoff a voice is set to, as a fraction of the engine's own rate. */
 constexpr float kMaxCutoffFraction = 0.45f;
 constexpr float kMinCutoffHz = 16.0f;
@@ -312,6 +327,11 @@ void Dream80Engine::beginBlock(const ParameterRegistry& registry,
     pressureOctaves = param(Param::PressureToCutoff) * 0.01f * kPressureOctaves;
     velocityAmount = param(Param::VelocityToAmp) * 0.01f;
     wheelVibrato = param(Param::WheelVibrato);
+    pressureLevel = param(Param::PressureToLevel) * 0.01f * kPressureLevelGain;
+    pressurePitch = param(Param::PressureToPitch);
+    pressureGainStep = 1.0f - std::exp(-tickSeconds / kPressureSmoothingSeconds);
+    ribbonRange = param(Param::RibbonRange);
+    glissando = paramOn(Param::Glissando);
     killStep = static_cast<float>(1.0 / (kKillSeconds * sampleRate));
     filterModel = static_cast<dream80::FilterModel>(std::clamp(paramChoice(Param::FilterType), 0, 3));
     filterTrim = kVoiceGain * std::pow(10.0f, kFilterTrimDb[static_cast<std::size_t>(filterModel)] / 20.0f);
@@ -369,6 +389,11 @@ void Dream80Engine::configureVoiceEnvelopes(int v, Voice& voice) noexcept
     filter.decay = value(Param::FilterDecay) * timeRatio;
     filter.sustain = value(Param::FilterSustain) * 0.01f;
     filter.release = value(Param::FilterRelease) * timeRatio;
+    // The original's filter envelope starts from an initial level and rises to an attack level
+    // before decaying to the sustain. A voice at rest sits at the initial level (Envelope idles
+    // at startLevel); the release still ends at zero.
+    filter.startLevel = value(Param::FilterInitialLevel) * 0.01f;
+    filter.peakLevel = value(Param::FilterAttackLevel) * 0.01f;
     voice.filterEnv.setParams(filter);
 }
 
@@ -416,6 +441,8 @@ Dream80Engine::Tick Dream80Engine::advanceControl() noexcept
     t.noiseLevel = advance(Param::NoiseLevel) * 0.01f;
     t.pulseWidth = advance(Param::PulseWidth) * 0.01f;
     t.highPassHz = advance(Param::HighPass);
+    t.highPassResonance = advance(Param::HighPassResonance) * 0.01f;
+    t.ribbonSemitones = advance(Param::Ribbon) * 0.01f;
     t.cutoffHz = advance(Param::Cutoff);
     t.resonance = advance(Param::Resonance) * 0.01f;
     t.drive = kMinDriveFactor * std::exp2(advance(Param::Drive) * 0.01f * kDriveOctaves);
@@ -469,7 +496,17 @@ void Dream80Engine::updateVoiceControl(int v, Voice& voice, const Tick& tick) no
     { return modulated(p) ? voiceParam(v, p) * scale : shared; };
 
     const auto wheel = perVoice(Param::WheelVibrato, wheelVibrato, 1.0f);
-    const auto basePitch = voice.pitch + voice.bend + wheel * context.modWheel * lfo;
+    const auto pressure = std::max(voice.pressure, context.channelPressure);
+
+    // Glissando: the glide moves in semitone steps, counted from the note it is heading for.
+    const auto gliding = glissando ? voice.note + std::round(voice.pitch - voice.note) : voice.pitch;
+
+    // Ribbon and pressure to pitch, both off (exactly zero) at their defaults.
+    const auto ribbon = perVoice(Param::Ribbon, tick.ribbonSemitones, 0.01f) *
+                        perVoice(Param::RibbonRange, ribbonRange, 1.0f);
+    const auto touchPitch = perVoice(Param::PressureToPitch, pressurePitch, 1.0f) * pressure;
+    // Adding an exact zero leaves the pitch bit for bit as it was.
+    const auto basePitch = gliding + voice.bend + wheel * context.modWheel * lfo + ribbon + touchPitch;
     const auto pulseWidth = perVoice(Param::PulseWidth, tick.pulseWidth, 0.01f);
 
     for (int o = 0; o < dream80::kNumOscillators; ++o)
@@ -498,7 +535,9 @@ void Dream80Engine::updateVoiceControl(int v, Voice& voice, const Tick& tick) no
     if (envelopesModulated)
         configureVoiceEnvelopes(v, voice);
 
-    const auto pressure = std::max(voice.pressure, context.channelPressure);
+    const auto levelAmount = perVoice(Param::PressureToLevel, pressureLevel, 0.01f * kPressureLevelGain);
+    voice.pressureGain += (1.0f + levelAmount * pressure - voice.pressureGain) * pressureGainStep;
+
     const auto octaves =
         perVoice(Param::FilterEnvAmount, envAmountOctaves, 0.01f * kEnvAmountOctaves) * voice.filterEnvValue +
         perVoice(Param::KeyTrack, keyTrack, 0.01f) * (voice.note - 60.0f) / 12.0f +
@@ -539,7 +578,19 @@ void Dream80Engine::updateVoiceControl(int v, Voice& voice, const Tick& tick) no
     }
 
     if (voice.highPassHz > kHighPassBypassHz)
+    {
+        const auto resonanceHp =
+            std::clamp(perVoice(Param::HighPassResonance, tick.highPassResonance, 0.01f), 0.0f, 1.0f);
+        const auto q = kHighPassMinQ * std::pow(kHighPassMaxQ / kHighPassMinQ, resonanceHp);
+
+        if (q < voice.highPassQ || q > voice.highPassQ) // changed: set only then
+        {
+            voice.highPassQ = q;
+            voice.highPass.setQ(q);
+        }
+
         voice.highPass.setCutoff(std::min(voice.highPassHz, maxCutoff));
+    }
 }
 
 // ---------------------------------------------------------------------------------------- render
@@ -576,7 +627,10 @@ float Dream80Engine::voiceOutput(Voice& voice, float filtered) const noexcept
         voice.killGain = std::min(1.0f, voice.killGain + killStep);
 
     const auto velocityGain = 1.0f - voice.velocityAmount * (1.0f - voice.velocity);
-    return filtered * amp * velocityGain * voice.killGain * filterTrim;
+    const auto out = filtered * amp * velocityGain * voice.killGain * filterTrim;
+
+    // Pressure to level: exactly 1 when unused, so the default patch's output is unchanged.
+    return out * voice.pressureGain;
 }
 
 float Dream80Engine::renderVoiceSample(Voice& voice) noexcept
@@ -795,7 +849,14 @@ void Dream80Engine::startVoice(int slot, const VoiceStart& start) noexcept
     voice.killing = false;
 
     if (!wasSounding)
+    {
         voice.killGain = 1.0f;
+
+        // A voice at rest starts its filter envelope from the current initial level, and its
+        // pressure-to-level gain from the note's own pressure rather than the last note's.
+        voice.filterEnv.reset();
+        voice.pressureGain = 1.0f + pressureLevel * std::max(voice.pressure, context.channelPressure);
+    }
 
     if (!(start.legato && wasSounding))
     {

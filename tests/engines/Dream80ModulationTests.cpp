@@ -331,8 +331,9 @@ TEST_CASE("Every Dream80 parameter offered as a destination responds to modulati
     // matrix offers a target that does nothing. A patch in which every such control is audible:
     // three oscillators (one a pulse, for the width), noise, a high-pass, an LFO on pitch that
     // restarts with each note (for its phase), the wheel up (for wheel vibrato) and per-note
-    // pressure (for pressure to cutoff). Each destination in turn gets a constant +/-50 % from
-    // Macro 1, and the note must sound different from the same patch unrouted.
+    // pressure (for pressure to cutoff, level and pitch), high-pass resonance and the ribbon held off centre.
+    // Each destination in turn gets a constant +/-50 % from Macro 1, and the note must sound different from
+    // the same patch unrouted.
     const auto configure = [](Rig& rig)
     {
         rig.set(Param::Osc1Wave, 1.0f);
@@ -347,6 +348,8 @@ TEST_CASE("Every Dream80 parameter offered as a destination responds to modulati
         rig.set(Param::LfoRetrigger, 1.0f);
         rig.set(Param::FilterEnvAmount, 30.0f);
         rig.set(Param::PressureToCutoff, 30.0f);
+        rig.set(Param::HighPassResonance, 30.0f);
+        rig.set(Param::Ribbon, 30.0f); // so the ribbon's range has something to scale
         rig.set(macroId(0), 100.0f);
         rig.settle();
     };
@@ -408,5 +411,5 @@ TEST_CASE("Every Dream80 parameter offered as a destination responds to modulati
         ++checked;
     }
 
-    CHECK(checked == 28);
+    CHECK(checked == 35); // 28 + the seven continuous controls of RELIC-029 stage A
 }

@@ -145,6 +145,20 @@ Phase is when the project's roadmap builds the system that owns the parameter.
 The scope's TIME and AMP selectors are display settings of the same kind. They are plain menus
 rather than catalogue controls, so they are not listed by key.
 
+### Engine parameters with no control in this layout
+
+The reference layout has no place for these Dream80 parameters. Each one works: it is in the
+host's parameter list (automation), saved in presets and projects, and every continuous one is a
+mod-matrix destination, so a macro or the mod wheel can play it. Giving them editor controls is
+RELIC-045.
+
+- `engine.dream80.pulseWidth`, `engine.dream80.hpf.cutoff`, `engine.dream80.hpf.resonance`
+- `engine.dream80.amp.velocity`, `engine.dream80.filter.pressure`, `engine.dream80.lfo.wheelVibrato`
+- `engine.dream80.fenv.initial`, `engine.dream80.fenv.attackLevel` (the filter envelope's initial
+  and attack levels)
+- `engine.dream80.pressure.level`, `engine.dream80.pressure.pitch`
+- `engine.dream80.glissando`, `engine.dream80.ribbon`, `engine.dream80.ribbon.range`
+
 ## Not bound yet: action buttons
 
 These start actions rather than set values. The systems they act on do not exist yet, so they are

@@ -105,8 +105,12 @@ private:
         std::array<float, dream80::kNumOscillators> oscLevel{};
         float noiseLevel = 0.0f;
         float highPassHz = 20.0f;
+        float highPassQ = 0.7071f;
         float drive = 1.0f;
         float velocityAmount = 0.0f;
+
+        /** Pressure to level, smoothed per control tick so a jump in pressure does not click. */
+        float pressureGain = 1.0f;
     };
 
     /** Values for one control tick, shared by every voice. */
@@ -117,6 +121,8 @@ private:
         float noiseLevel = 0.0f;
         float pulseWidth = 0.5f;
         float highPassHz = 20.0f;
+        float highPassResonance = 0.0f;
+        float ribbonSemitones = 0.0f;
         float cutoffHz = 1000.0f;
         float resonance = 0.0f;
         float drive = 1.0f;
@@ -206,6 +212,11 @@ private:
     float pressureOctaves = 0.0f;
     float velocityAmount = 0.0f;
     float wheelVibrato = 0.0f;
+    float pressureLevel = 0.0f;    ///< pressure to level, 0..1 (+6 dB at full)
+    float pressurePitch = 0.0f;    ///< pressure to pitch, semitones at full pressure
+    float pressureGainStep = 1.0f; ///< one-pole coefficient per control tick
+    float ribbonRange = 2.0f;      ///< semitones at full ribbon travel
+    bool glissando = false;
     float killStep = 0.01f;
     float filterTrim = kVoiceGain; // kVoiceGain times the active filter model's output trim
     dream80::FilterModel filterModel = dream80::FilterModel::Ladder24;

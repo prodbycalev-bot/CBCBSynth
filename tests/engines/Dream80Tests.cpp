@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <numbers>
 #include <string_view>
 #include <vector>
 
@@ -476,4 +477,254 @@ TEST_CASE("Dream80 filter models play at comparable levels", "[engine][dream80]"
 
     const auto [lo, hi] = std::minmax_element(std::begin(levels), std::end(levels));
     CHECK(*hi - *lo < 1.5f);
+}
+
+// ------------------------------------------------------------------------------------------------
+// RELIC-029, stage A: high-pass resonance, the filter envelope's initial and attack levels,
+// pressure to level and pitch, glissando and the ribbon.
+
+namespace
+{
+
+/** Per-cycle pitch, in semitones relative to MIDI note 0, from upward zero crossings
+    interpolated between samples. A sine through an open filter gives one value per cycle. */
+std::vector<double> cyclePitches(std::span<const float> signal)
+{
+    std::vector<double> crossings;
+
+    for (std::size_t i = 1; i < signal.size(); ++i)
+    {
+        if (signal[i - 1] < 0.0f && signal[i] >= 0.0f)
+        {
+            const auto fraction = signal[i - 1] / (signal[i - 1] - signal[i]);
+            crossings.push_back(static_cast<double>(i - 1) + static_cast<double>(fraction));
+        }
+    }
+
+    std::vector<double> pitches;
+
+    for (std::size_t c = 1; c < crossings.size(); ++c)
+    {
+        const auto hz = kRate / (crossings[c] - crossings[c - 1]);
+        pitches.push_back(69.0 + 12.0 * std::log2(hz / 440.0));
+    }
+
+    return pitches;
+}
+
+/** Share of energy above @p hz in @p signal. */
+double shareAbove(std::span<const float> signal, double hz, int fftOrder = 13)
+{
+    const auto spectrum = relic::test::analyse(signal, kRate, fftOrder);
+    double high = 0.0;
+    double total = 0.0;
+
+    for (int bin = 1; bin < static_cast<int>(spectrum.magnitudeDb.size()); ++bin)
+    {
+        const auto power = std::pow(10.0, spectrum.magnitudeDb[static_cast<std::size_t>(bin)] / 10.0);
+        total += power;
+        if (spectrum.hzFor(bin) > hz)
+            high += power;
+    }
+
+    return high / total;
+}
+
+/** Level in dB of the strongest bin within +-3 Hz of @p hz. */
+double levelNear(const relic::test::Spectrum& spectrum, double hz)
+{
+    double best = -400.0;
+
+    for (int bin = 1; bin < static_cast<int>(spectrum.magnitudeDb.size()); ++bin)
+    {
+        if (std::abs(spectrum.hzFor(bin) - hz) <= 3.0)
+            best = std::max(best, static_cast<double>(spectrum.magnitudeDb[static_cast<std::size_t>(bin)]));
+    }
+
+    return best;
+}
+
+} // namespace
+
+TEST_CASE("Dream80 high-pass resonance peaks at the cutoff by the predicted amount", "[engine][dream80]")
+{
+    // A 50 Hz saw through a 1 kHz high-pass, the low-pass open. The 20th harmonic sits on the
+    // cutoff, the 80th two octaves above. A 12 dB state-variable high-pass has gain Q at its
+    // cutoff and w^2 / sqrt((1 - w^2)^2 + (w / Q)^2) at w = f / fc, so raising Q from 0.7071 to 8
+    // lifts the cutoff harmonic by 20 log10(8 / 0.7071) = 21.07 dB and the 4 kHz one by 0.57 dB.
+    const auto spectrumAt = [](float resonancePercent)
+    {
+        Rig rig;
+        rig.set(Param::FilterType, 2.0f);
+        rig.set(Param::Cutoff, 20000.0f);
+        rig.set(Param::Resonance, 0.0f);
+        rig.set(Param::FilterEnvAmount, 0.0f);
+        rig.set(Param::KeyTrack, 0.0f);
+        rig.set(Param::HighPass, 1000.0f);
+        rig.set(Param::HighPassResonance, resonancePercent);
+        rig.settle();
+        // MIDI note for 50 Hz: 69 + 12 log2(50 / 440) = 31.35; the fine tune makes up the rest.
+        const auto note = 31;
+        rig.set(Param::Osc1Fine, 100.0f * static_cast<float>(12.0 * std::log2(50.0 / 440.0) + 69.0 - note));
+        rig.settle();
+        rig.noteOn(1, note);
+        const auto out = rig.render(1 << 17);
+        return relic::test::analyse(std::span{ out }.subspan(out.size() / 2), kRate, 16);
+    };
+
+    const auto flat = spectrumAt(0.0f);
+    const auto peaked = spectrumAt(100.0f);
+    const auto atCutoff = levelNear(peaked, 1000.0) - levelNear(flat, 1000.0);
+    const auto above = levelNear(peaked, 4000.0) - levelNear(flat, 4000.0);
+    WARN("high-pass resonance 0 -> 100 %: " << atCutoff << " dB at the cutoff (predicted 21.07), " << above
+                                            << " dB two octaves up (predicted 0.57)");
+    CHECK(atCutoff == Approx(21.07).margin(0.3));
+    CHECK(above == Approx(0.57).margin(0.3));
+}
+
+TEST_CASE("Dream80 filter envelope starts at its initial level and rises to its attack level",
+          "[engine][dream80]")
+{
+    // Envelope fully onto the cutoff (6 octaves above 100 Hz). With a 2 s attack the first 85 ms
+    // show where the envelope starts (it moves less than a tenth of the way); after a 2 ms attack
+    // into a 20 s decay, the next 85 ms show the attack level. 8192-sample windows: shorter ones
+    // of a 110 Hz saw read the brightness unreliably.
+    const auto brightness = [](float initial, float attackLevel, float attackSeconds, int from, int to)
+    {
+        Rig rig;
+        rig.set(Param::Cutoff, 100.0f);
+        rig.set(Param::Resonance, 0.0f);
+        rig.set(Param::KeyTrack, 0.0f);
+        rig.set(Param::FilterEnvAmount, 100.0f);
+        rig.set(Param::FilterAttack, attackSeconds);
+        rig.set(Param::FilterDecay, 20.0f);
+        rig.set(Param::FilterSustain, 0.0f);
+        rig.set(Param::FilterInitialLevel, initial);
+        rig.set(Param::FilterAttackLevel, attackLevel);
+        rig.settle();
+        (void)rig.render(256); // as in a host: a block has run, so the envelopes hold the settings
+        rig.noteOn(1, 45);
+        const auto out = rig.render(to);
+        return shareAbove(std::span{ out }.subspan(static_cast<std::size_t>(from)), 1500.0, 13);
+    };
+
+    // Initial level: 0 starts closed, 100 % starts open.
+    const auto closedStart = brightness(0.0f, 100.0f, 2.0f, 0, 8192);
+    const auto openStart = brightness(100.0f, 100.0f, 2.0f, 0, 8192);
+    WARN("energy above 1.5 kHz in the first 85 ms: initial 0 %: " << closedStart
+                                                                  << ", initial 100 %: " << openStart);
+    CHECK(openStart > closedStart * 100.0);
+
+    // Attack level: 100 % opens fully, 25 % only a quarter of the way (1.5 octaves above 100 Hz).
+    const auto fullAttack = brightness(0.0f, 100.0f, 0.002f, 960, 960 + 8192);
+    const auto quarterAttack = brightness(0.0f, 25.0f, 0.002f, 960, 960 + 8192);
+    WARN("energy above 1.5 kHz from 10 to 95 ms: attack level 100 %: " << fullAttack
+                                                                       << ", 25 %: " << quarterAttack);
+    CHECK(fullAttack > quarterAttack * 100.0);
+}
+
+TEST_CASE("Dream80 pressure raises the level by the set amount, without a click", "[engine][dream80]")
+{
+    const auto levelAt = [](float amountPercent, float pressure)
+    {
+        Rig rig;
+        makeSine(rig);
+        rig.set(Param::PressureToCutoff, 0.0f);
+        rig.set(Param::PressureToLevel, amountPercent);
+        rig.settle();
+        rig.noteOn(1, 57);
+        relic::NoteExpression e;
+        e.pressure = pressure;
+        rig.allocator.noteExpression(1, e);
+        const auto out = rig.render(1 << 16);
+        return relic::test::rms(std::span{ out }.subspan(out.size() / 2));
+    };
+
+    const auto plain = levelAt(0.0f, 1.0f);
+    CHECK(levelAt(100.0f, 0.0f) == Approx(plain).epsilon(1.0e-6)); // no pressure, no change
+    CHECK(levelAt(100.0f, 1.0f) / plain == Approx(2.0).epsilon(1.0e-4));
+    CHECK(levelAt(50.0f, 0.5f) / plain == Approx(1.25).epsilon(1.0e-4));
+
+    // A sudden full press, mid-note: the smoothing spreads it, so the largest step in the output
+    // is close to the sine's own largest step at the swelled level, not a jump.
+    Rig rig;
+    makeSine(rig);
+    rig.set(Param::PressureToCutoff, 0.0f);
+    rig.set(Param::PressureToLevel, 100.0f);
+    rig.settle();
+    rig.noteOn(1, 57);
+    const auto before = rig.render(1 << 14);
+    relic::NoteExpression e;
+    e.pressure = 1.0f;
+    rig.allocator.noteExpression(1, e);
+    // Measured across the block boundary: the press acts at the next control tick, which here is
+    // the first sample of the next block.
+    auto swell = rig.render(1 << 14);
+    swell.insert(swell.begin(), before.back());
+    const auto peak = *std::max_element(swell.begin(), swell.end());
+    const auto sineStep = static_cast<float>(2.0 * std::numbers::pi * 220.0 / kRate) * peak;
+    const auto step = relic::test::largestSampleStep(swell);
+    WARN("largest step at a sudden press: " << step << ", a sine's own at the peak level: " << sineStep);
+    CHECK(step < 1.1f * sineStep);
+}
+
+TEST_CASE("Dream80 pressure and the ribbon move the pitch by their set ranges", "[engine][dream80]")
+{
+    const auto pitchWith = [](float pressureSemis, float pressure, float ribbonPercent, float ribbonRange)
+    {
+        Rig rig;
+        makeSine(rig);
+        rig.set(Param::PressureToCutoff, 0.0f);
+        rig.set(Param::PressureToPitch, pressureSemis);
+        rig.set(Param::Ribbon, ribbonPercent);
+        rig.set(Param::RibbonRange, ribbonRange);
+        rig.settle();
+        rig.noteOn(1, 69);
+        relic::NoteExpression e;
+        e.pressure = pressure;
+        rig.allocator.noteExpression(1, e);
+        return pitchOf(rig.render(1 << 17));
+    };
+
+    CHECK(std::abs(cents(pitchWith(1.0f, 1.0f, 0.0f, 2.0f), 440.0 * std::exp2(1.0 / 12.0))) < 1.0f);
+    CHECK(std::abs(cents(pitchWith(-2.0f, 0.5f, 0.0f, 2.0f), 440.0 * std::exp2(-1.0 / 12.0))) < 1.0f);
+    CHECK(std::abs(cents(pitchWith(0.0f, 1.0f, 50.0f, 4.0f), 440.0 * std::exp2(2.0 / 12.0))) < 1.0f);
+    CHECK(std::abs(cents(pitchWith(0.0f, 0.0f, -100.0f, 12.0f), 220.0)) < 1.0f);
+}
+
+TEST_CASE("Dream80 glissando glides in semitone steps", "[engine][dream80]")
+{
+    // A legato octave glide, 60 to 72, over 0.3 s. Continuous, the pitch passes through every
+    // value; in glissando it holds each semitone.
+    const auto nearSemitones = [](bool glissando)
+    {
+        Rig rig{ 8, 1, VoiceModeSetting::Legato };
+        makeSine(rig);
+        rig.set(relic::ids::kGlide, 0.3f);
+        rig.set(Param::Glissando, glissando ? 1.0f : 0.0f);
+        rig.settle();
+        rig.noteOn(1, 60);
+        (void)rig.render(9600);
+        rig.noteOn(2, 72);
+        const auto glide = rig.render(24000); // 0.25 s, the glide's moving part
+        const auto pitches = cyclePitches(glide);
+
+        int near = 0;
+        double highest = 0.0;
+        for (const auto p : pitches)
+        {
+            near += std::abs(p - std::round(p)) < 0.1 ? 1 : 0;
+            highest = std::max(highest, p);
+        }
+
+        CHECK(highest < 72.1);
+        return static_cast<double>(near) / static_cast<double>(pitches.size());
+    };
+
+    const auto continuous = nearSemitones(false);
+    const auto stepped = nearSemitones(true);
+    WARN("cycles within 10 cents of a semitone while gliding: continuous " << continuous << ", glissando "
+                                                                           << stepped);
+    CHECK(stepped > 0.9);
+    CHECK(continuous < 0.5);
 }

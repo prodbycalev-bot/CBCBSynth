@@ -1131,3 +1131,38 @@ from elsewhere. The plain host automation names stay generic (RELIC-037). Effect
 categories in slots 2 and 3 show their parameters 1, 3, 4 and 5 (and 2 on the reverb) on the
 panel's knobs, under the panel's captions.
 
+## ADR-031 — Dream80's touch, high-pass resonance, envelope levels, glissando and ribbon
+
+**Status:** accepted (Phase 4, RELIC-029 first part)
+
+**Context.** The first playable Dream80 (ADR-025) left out several of the original's
+performance and voicing controls. Eight parameters add them. Existing projects and the factory
+bank must sound exactly as before, and every new id is permanent once released.
+
+**Decision.**
+- Eight parameters appended to `dream80::params()`, after `lfo.wheelVibrato`:
+  `hpf.resonance`, `fenv.initial`, `fenv.attackLevel`, `pressure.level`, `pressure.pitch`,
+  `glissando`, `ribbon`, `ribbon.range`. Every default leaves the sound as it was (resonance 0,
+  initial level 0, attack level 100 %, no pressure to level or pitch, glissando off, ribbon
+  centred), and the engine adds exact zeros and multiplies by exact ones at those defaults.
+  Verified: the default patch and all 25 factory presets render to the same bits as before.
+  Presets store only values that differ from the defaults, so no factory file changes.
+- **High-pass resonance** maps 0 to 100 % exponentially onto Q 0.7071 (the previous fixed
+  Butterworth Q) to 8, a peak that never self-oscillates. A design choice, not a measurement.
+- **Initial and attack levels** are the filter envelope's `startLevel` and `peakLevel`
+  (ADR-021). A voice at rest sits at the initial level and starts its attack from there; the
+  release ends at zero. A voice still sounding is retriggered from its current level, as before.
+- **Pressure to level** is a swell, gain 1 + amount x pressure (at most +6 dB), smoothed by a
+  one-pole of 5 ms per control tick. The alternative, a level that pressure restores from a cut,
+  would make a patch silent until pressed; rejected as a surprise in a default-off control.
+- **Pressure to pitch** is +-2 semitones at full pressure; the **ribbon** is a smoothed parameter,
+  -100 to +100 % of a range of 0 to 12 semitones, applied to every voice. As a parameter it is
+  automatable, MIDI-learnable when that exists, and a mod destination.
+- **Glissando** rounds the gliding pitch to whole semitones counted from the target note, so a
+  detuned unison voice steps around its own detuned target.
+
+**Consequences.** The engine interface and core are unchanged. The ribbon is not yet a
+mod-matrix source: engine-supplied sources are three fixed slots, and engine-named native sources
+are a core extension deferred to Matrix VC, which needs them too (RELIC-046). The editor has no
+place for these parameters in the reference layout (RELIC-045).
+

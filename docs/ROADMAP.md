@@ -193,12 +193,11 @@ manual dispatch; Windows needs RELIC-020 first.
       processor tests (the plugin's own `processBlock`, closing RELIC-009)
 - [x] `docs/DSP_NOTES/Dream80.md`: CS-80 topology, what is modelled, what is approximated
 - [ ] Dual-layer voice architecture, per-layer tuning (RELIC-029)
-- [~] HPF → LPF in series: done for one layer; HPF resonance and per-layer brilliance are RELIC-029
-- [x] Polyphonic aftertouch → filter (per-note pressure, MPE or poly aftertouch); to level is RELIC-029
+- [~] HPF → LPF in series, with HPF resonance (ADR-031); per-layer brilliance is RELIC-029
+- [x] Polyphonic aftertouch → filter, level and pitch (per-note pressure, MPE or poly aftertouch; ADR-031)
 - [ ] Ring modulator, sub-oscillator detune (the chorus-like thickening) (RELIC-029)
-- [ ] Ribbon controller as an engine-native mod source (RELIC-029, needs Phase 3)
-- [ ] CS-80-style envelopes (initial level / attack level quirks): in `dsp::Envelope`, not yet
-      parameters (RELIC-029)
+- [~] Ribbon controller: a pitch parameter with a range (ADR-031); as a mod-matrix source, RELIC-046
+- [x] CS-80-style envelopes: the filter envelope's initial and attack levels (ADR-031); glissando
 - [~] 8 native voices, Extended to 32; SIMD lanes of 4 where topology allows (RELIC-030)
 - [~] Benchmark: ≤ 8 % of one core (M1, 48 kHz, 128 samples, 2× OS, 8 mod slots, 4 FX) — see ADR-013 on
       where that number can actually be measured. Whole-engine rows exist (RELIC-022 closed); the
@@ -362,7 +361,7 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | clang-tidy explanations written inside a folded YAML `Checks: >` block are read as check globs, not comments | Checks silently not applied; a gate that reports clean while doing less than it says | Both `.clang-tidy` files carry a warning above the key, and the config is asserted to contain no entry with whitespace or `#` |
 | RELIC-027 | ~~Engines take an `EngineBlockContext`, not a `ModulationContext`~~ **Closed:** `ModulationContext` carries the matrix; Dream80 ticks it, feeds it Env 1, Env 2 and LFO 1, and applies its offsets per voice (ADR-026). The mod wheel and channel pressure are still read at the block start, so a change lands one block late at most | Phase 3 | — |
 | RELIC-028 | One engine, created in `prepareToPlay`; no engine selector, no engine swap, no `global.oversampling` parameter | Phase 8 (second engine) | With one engine there is nothing to switch. The swap (build off-thread, atomic pointer, `ReleasePool`, ARCHITECTURE.md §8) and the oversampling setting (with RELIC-021's crossfade) arrive with Matrix VC. MODEL names the engine and stays unbound |
-| RELIC-029 | Dream80 is one layer: no second layer, ring modulator, ribbon, envelope initial/attack levels, HPF resonance, per-layer brilliance, pressure to level and pitch, glissando | Phase 4 | The first playable scope (ADR-025). docs/DSP_NOTES/Dream80.md lists each; none changes the engine interface |
+| RELIC-029 | Dream80 is one layer: no second layer, ring modulator or per-layer brilliance | Phase 4 | The first playable scope (ADR-025); HPF resonance, the filter envelope's initial and attack levels, pressure to level and pitch, glissando and the ribbon came with ADR-031. docs/DSP_NOTES/Dream80.md lists what is left; none changes the engine interface |
 | RELIC-030 | ~~Dream80 runs its voices through the scalar ladder~~ **Closed for the transistor ladder:** voices are grouped four to a register, 2.5 to 3.1 times cheaper, 48 to 59 % of the budget on the local tier (PERFORMANCE.md). The OTA cascade patch is still 143 to 181 % until RELIC-024 | Phase 4 (OTA, with RELIC-024) | Bit-identical per voice to the scalar ladder; the one behaviour change, a silent voice's filter decaying instead of freezing, is measured in PERFORMANCE.md |
 | RELIC-031 | Mod sources not yet built: Env 3, voice LFO 2, global LFOs ×2, MIDI CC learn, transport ramps, sidechain follower, Lorenz, MSEG ×2, step sequencer | Phase 3 (rest of) | ADR-026: a source exists only once something computes it. Each adds an entry to `ModSource` and a string id; saved routing is unaffected |
 | RELIC-032 | The matrix evaluates at the engine's control rate only; no audio-rate path for `ModRate::Audio` destinations | Phase 3 (rest of) | Dream80 has no audio-rate destination yet. When one arrives, the evaluator fills a per-sample buffer for it instead of an offset per tick |
@@ -378,3 +377,5 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | RELIC-042 | Randomize (per section, with a temperature) | Phase 9 | Brief §9 |
 | RELIC-043 | No external sidechain input: the compressor can only key from the signal in its own slot, and the ducker from MIDI note-ons (ADR-029) but not from audio. Needs a sidechain bus from the host through the processor to the rack | Phase 6 | Brief §7. `Effect::process` takes stereo in place; a sidechain needs a second, read-only span and a host bus layout change (pluginval re-run on every format) |
 | RELIC-044 | Drive runs at the host rate with first-order ADAA only; the Fold mode at high drive on high notes still aliases audibly (the saturator measurements: the folder at ×16 on a 4 kHz note stays at −15 dB with first order even at 2x) | Phase 9 | `docs/DSP_MEASUREMENTS.md`, saturator section. Oversample the unit (the `Oversampler`'s Effect use) when profiling allows |
+| RELIC-045 | Dream80 parameters with no editor control: pulse width, high-pass cutoff and resonance, velocity, pressure to cutoff, level and pitch, wheel vibrato, the filter envelope's initial and attack levels, glissando, the ribbon and its range | Phase 5 | The reference layout has no place for them (GUI_PARAMETER_REVIEW.md). Each works through host automation, presets and the mod matrix meanwhile |
+| RELIC-046 | The ribbon is not a mod-matrix source | Phase 8 | Engine-supplied sources are three fixed slots (Env 1, Env 2, LFO 1). Engine-named native sources (the ribbon, Matrix VC's joystick) need a generic core extension, an ADR, and the picker to show the engine's names; Matrix VC needs it too, so it is built with that engine |

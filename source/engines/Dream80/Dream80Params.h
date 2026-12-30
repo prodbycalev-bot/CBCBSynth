@@ -53,6 +53,15 @@ enum class Param : int
     LfoRetrigger,
     LfoPhase,
     WheelVibrato,
+    // Appended after the first playable scope (RELIC-029). Every default leaves the sound as it was.
+    HighPassResonance,
+    FilterInitialLevel,
+    FilterAttackLevel,
+    PressureToLevel,
+    PressureToPitch,
+    Glissando,
+    Ribbon,
+    RibbonRange,
     Count
 };
 
