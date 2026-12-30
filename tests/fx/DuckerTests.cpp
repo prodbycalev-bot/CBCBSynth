@@ -82,10 +82,15 @@ TEST_CASE("Ducker: attack, hold and release land on their samples", "[fx][ducker
     CHECK(std::abs(at(kNote + kAttack / 2 - 1) - gainForLevel(kDepth, 0.5)) < 1.0e-5f);
     CHECK(std::abs(at(kNote + kAttack - 1) - gainForLevel(kDepth, 1.0)) < 1.0e-6f);
 
-    // Held for exactly Hold samples, then the release begins.
+    // Held for exactly Hold samples, then the release begins. The held value is compared with
+    // itself exactly (one code path) and with the prediction to a tolerance: the effect and the
+    // test compute the same gain by separate expressions, which a fused multiply-add (Apple arm64)
+    // can leave one bit apart.
+    const auto held = at(kNote + kAttack);
+    CHECK(std::abs(held - gainForLevel(kDepth, 1.0)) < 1.0e-6f);
     for (int i = kNote + kAttack; i < kNote + kAttack + kHold; ++i)
-        REQUIRE(at(i) == gainForLevel(kDepth, 1.0));
-    CHECK(at(kNote + kAttack + kHold) > gainForLevel(kDepth, 1.0));
+        REQUIRE(at(i) == held);
+    CHECK(at(kNote + kAttack + kHold) > held);
 
     // One release time constant later the envelope is 1/e.
     CHECK(std::abs(at(kNote + kAttack + kHold + kRelease - 1) - gainForLevel(kDepth, std::exp(-1.0))) <
