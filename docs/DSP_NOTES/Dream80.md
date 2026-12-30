@@ -23,7 +23,9 @@ the two layers), portamento and glissando, and the panel's "touch response" sect
 
 | Part | Dream80 | Source |
 |---|---|---|
-| Oscillators | Three per voice (not two layers): saw, pulse with shared pulse width (5 to 50 %), sine; 32' to 1'; fine tune ±100 cents; on/off and level each | `dsp::Oscillator` (PolyBLEP/BLAMP) |
+| Oscillators | Three per voice in layer 1: saw, pulse with shared pulse width (5 to 50 %), sine; 32' to 1'; fine tune ±100 cents; on/off and level each | `dsp::Oscillator` (PolyBLEP/BLAMP) |
+| Layer 2 | One oscillator (saw, pulse, sine; its own range and fine tune) through its own 12 dB low-pass, whose cutoff is layer 1's (with envelope, key track, pressure and LFO) offset by its brilliance, ±4 octaves, with its own resonance; its own ADSR; drifts as the voice's fourth oscillator. Off by default (ADR-032) | `dsp::Oscillator`, `dsp::StateVariableFilter`, `dsp::Envelope` |
+| Ring modulator | Per voice, after both layers: the voice times (1 − depth) + depth · sin, at a speed of 1 Hz to 2 kHz, swept by up to ±4 octaves by an attack-decay envelope that ignores the end of the note. Off by default | engine, `dsp::Envelope` (trapezoid mode) |
 | Noise | White, per voice, its own seeded stream | `relic::Rng` |
 | High-pass | Series, before the low-pass, 12 dB, 20 Hz (bypassed) to 4 kHz; resonance 0 to 100 % is Q 0.7071 to 8 (ADR-031) | `dsp::StateVariableFilter` |
 | Low-pass | One of four measured models: transistor ladder 24 dB, Sallen-Key 12 dB ("Snarl"), state-variable 12 dB ("Morph"), OTA cascade 24 dB | `dsp::LadderFilter`, `SallenKeyFilter`, `StateVariableFilter`, `OtaCascadeFilter` |
@@ -56,8 +58,16 @@ any block size (tested to the bit).
 
 ## What is approximated
 
-- **One layer, three oscillators**, not two layers of one oscillator each. The two-layer detune
-  thickening is approximated by detuning oscillator 2 (+7 cents by default) or by unison.
+- **Layer 2 is simpler than layer 1.** It has one oscillator and no high-pass or noise of its own,
+  and it shares layer 1's filter envelope, key tracking, pressure and LFO; it has its own low-pass
+  (brilliance and resonance), level, tuning and amplitude envelope. The original's two layers are
+  identical channels. The cost of a full second channel (three oscillators, a second ladder) would
+  have roughly doubled the voice, and what distinguishes the layers in the original's patches is
+  mostly their tuning, brightness and envelopes, which layer 2 has (ADR-032).
+- **Layer 1's brilliance is the cutoff**; layer 2's is an offset from it. The original's global
+  brilliance and per-layer cutoffs collapse into those two.
+- **The ring modulator's envelope sweeps its speed.** Its law (attack, decay, sweep in semitones) is
+  a design choice; the depth is a fixed mix.
 - **High-pass resonance range.** Q 0.7071 to 8 is a design choice (a strong peak that never
   self-oscillates); no circuit values for the original's range were to hand.
 - **The filter envelope's release ends at zero**, not at the initial level; a voice at rest then
@@ -72,9 +82,8 @@ any block size (tested to the bit).
 
 ## Not modelled yet (RELIC-029)
 
-Second layer and layer mix; ring modulator with its envelope; per-layer brilliance (RELIC-029).
-The ribbon as a mod-matrix source needs engine-named sources in core (RELIC-046). None of the
-RELIC-029 items needs a change to the engine interface.
+RELIC-029 is closed by ADR-031 and ADR-032. Left: the ribbon as a mod-matrix source needs
+engine-named sources in core (RELIC-046); editor controls for the new parameters (RELIC-045).
 
 ## Measured
 
@@ -103,6 +112,20 @@ RELIC-029 items needs a change to the engine interface.
     stage by more than 100 times between their extremes.
   - The default patch and all 25 factory presets render bit-identically to the build before these
     controls (a chord with polyphonic aftertouch, 400 blocks each, hashed).
+- RELIC-029, second part (ADR-032), in `tests/engines/Dream80Tests.cpp`:
+  - Layer 2 at 4' and -30 cents plays within 1 cent of its pitch.
+  - A sine through layer 2 plays at layer 1's level to 0.1 %, and switching layer 1's filter model
+    leaves layer 2's level unchanged to 1e-6.
+  - Layer 2's own envelope sustains after layer 1 has ended (RMS 0.080 against 0); brilliance -24
+    semitones cuts the energy above 1.5 kHz about 50 times.
+  - Ring modulation of A4 by 100 Hz at full depth: sidebands at 340 and 540 Hz equal to 0.0001 dB,
+    the carrier 97 dB below them; at half depth the carrier is 6.021 dB above a sideband (predicted
+    20 log10 2 = 6.021).
+  - A +12 semitone sweep: the upper sideband near 609 Hz in the first 43 ms, back at 540.0 Hz after
+    3 s.
+  - A voice whose layer 2 is still releasing keeps sounding, and finishes even if layer 2 is
+    switched off mid-note.
+  - The default patch and all 25 factory presets render bit-identically to the build before.
 - Filters run between notes. A silent voice's ladder keeps processing while others in its group
   of four play, so a reused voice starts from a decayed ring rather than one frozen when its last
   note ended, as an always-running analogue filter would.
@@ -118,9 +141,12 @@ samples at the engine's rate (`kControlInterval`):
 - The shared sources (velocity, key track, per-note pressure, slide and bend, note random, unison
   position, macros, mod wheel, pitch bend, channel pressure) come from the voice and the matrix.
 
-All 28 of its continuous controls are destinations: oscillator levels and fine tune, pulse width,
-noise, high-pass, cutoff, resonance, drive, key track, filter envelope amount, pressure to cutoff,
-all eight envelope times and levels, velocity to amp, LFO rate, amount, phase and wheel vibrato. A
+All 48 of its continuous controls are destinations: oscillator levels and fine tune, pulse width,
+noise, high-pass and its resonance, cutoff, resonance, drive, key track, filter envelope amount and
+its initial and attack levels, pressure to cutoff, level and pitch, all eight envelope times and
+levels, velocity to amp, LFO rate, amount, phase and wheel vibrato, the ribbon and its range, layer
+2's fine tune, level, brilliance, resonance and four envelope controls, and the ring modulator's
+depth, speed, sweep, attack and decay. A
 test routes a constant into each in turn, up and down, and checks the note changes.
 
 Some act at the note, not continuously, because the original's controls do: **LFO phase** is read
@@ -151,6 +177,11 @@ To be done by ear on real hardware. None of this can be checked by the test suit
 7b. **Touch.** Pressure to level 50 %: pressing into a held chord swells it without clicks.
    Pressure to pitch +0.5: a gentle rise under the finger. Filter initial level 60 %, attack level
    100 %, a slow filter attack: notes start half-open and bloom (the original's brass).
+7c. **Two layers.** Layer 2 on, a saw at 16' with brilliance -12 and a slow attack under a bright
+   layer 1: the original's layered brass-over-strings. Layer 2 fine at +5 to +10 cents against
+   layer 1: the slow two-layer beating.
+7d. **Ring modulator.** Depth 30 to 60 % at 200 Hz to 1 kHz: bells and clangs; with a sweep of
+   +24 and a 0.3 s decay, a falling metallic "zap" at each note.
 8. **Unison 8 at detune 20 to 50 cents:** wide and smooth; no beating pattern that repeats.
 9. **High notes.** C7 saw through an open filter: no audible aliasing whistle.
 10. **Comparison.** Against recordings of the original: brass (slow filter attack, pressure to

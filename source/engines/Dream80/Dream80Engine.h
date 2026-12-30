@@ -111,6 +111,18 @@ private:
 
         /** Pressure to level, smoothed per control tick so a jump in pressure does not click. */
         float pressureGain = 1.0f;
+
+        // The second layer and the ring modulator (ADR-032).
+        dsp::Oscillator layer2Osc;
+        dsp::StateVariableFilter layer2Filter;
+        dsp::Envelope layer2Env;
+        float layer2Level = 0.0f;
+
+        dsp::Envelope ringEnv;
+        float ringEnvValue = 0.0f;
+        float ringPhase = 0.0f;
+        float ringIncrement = 0.0f;
+        float ringDepth = 0.0f;
     };
 
     /** Values for one control tick, shared by every voice. */
@@ -123,6 +135,12 @@ private:
         float highPassHz = 20.0f;
         float highPassResonance = 0.0f;
         float ribbonSemitones = 0.0f;
+        float layer2Level = 0.0f;
+        float layer2FineCents = 0.0f;
+        float layer2Brilliance = 0.0f;
+        float layer2Resonance = 0.0f;
+        float ringDepth = 0.0f;
+        float ringSpeedHz = 100.0f;
         float cutoffHz = 1000.0f;
         float resonance = 0.0f;
         float drive = 1.0f;
@@ -217,6 +235,12 @@ private:
     float pressureGainStep = 1.0f; ///< one-pole coefficient per control tick
     float ribbonRange = 2.0f;      ///< semitones at full ribbon travel
     bool glissando = false;
+    bool layer2On = false;
+    int layer2Octave = 0;
+    dsp::Oscillator::Shape layer2Shape = dsp::Oscillator::Shape::Saw;
+    float layer2Trim = 1.0f; ///< undoes layer 1's filter-model trim for layer 2 (one SVF)
+    bool ringActive = false; ///< depth above zero, or modulated
+    float ringSweepSemitones = 0.0f;
     float killStep = 0.01f;
     float filterTrim = kVoiceGain; // kVoiceGain times the active filter model's output trim
     dream80::FilterModel filterModel = dream80::FilterModel::Ladder24;

@@ -62,6 +62,23 @@ enum class Param : int
     Glissando,
     Ribbon,
     RibbonRange,
+    // The second layer and the ring modulator (RELIC-029, ADR-032). Off by default.
+    Layer2On,
+    Layer2Range,
+    Layer2Wave,
+    Layer2Fine,
+    Layer2Level,
+    Layer2Brilliance,
+    Layer2Resonance,
+    Layer2Attack,
+    Layer2Decay,
+    Layer2Sustain,
+    Layer2Release,
+    RingDepth,
+    RingSpeed,
+    RingSweep,
+    RingAttack,
+    RingDecay,
     Count
 };
 

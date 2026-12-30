@@ -1166,3 +1166,40 @@ mod-matrix source: engine-supplied sources are three fixed slots, and engine-nam
 are a core extension deferred to Matrix VC, which needs them too (RELIC-046). The editor has no
 place for these parameters in the reference layout (RELIC-045).
 
+## ADR-032 — Dream80's second layer is a lighter channel; the ring modulator's envelope sweeps its speed
+
+**Status:** accepted (Phase 4, closes RELIC-029)
+
+**Context.** The original voice is two identical channels mixed at the output. Dream80's layer 1
+is three oscillators, noise, a high-pass, one of four low-pass models and two envelopes. A second
+copy of all of it would roughly double the voice's cost, which the brief's budget case cannot
+absorb (PERFORMANCE.md). The ring modulator is the original's other missing voice element.
+
+**Decision.**
+- **Layer 2** is one oscillator (its own range, wave and fine tune; the shared pulse width) through
+  its own 12 dB state-variable low-pass and its own ADSR, mixed with layer 1 before the velocity,
+  kill and output gain. Its cutoff is layer 1's final cutoff (envelope, key tracking, pressure, LFO
+  and Age included) offset by its **brilliance**, ±48 semitones; it has its own resonance. It
+  drifts as the voice's fourth oscillator. Its level is independent of layer 1's filter model: it
+  is scaled by kVoiceGain over layer 1's trimmed gain, so a sine plays at the same level through
+  either layer.
+- Layer 2's envelope is gated only when the layer is on at the note; a voice ends when both
+  layers' envelopes have ended. So with layer 2 off a voice ends exactly when it did before, and a
+  voice whose layer 2 is switched off mid-note still finishes.
+- Its starting phase comes from a stream of its own (`dream80.layer2`), so the noise and layer 1
+  streams, and every existing render, are unchanged.
+- The **ring modulator** multiplies the voice by (1 − depth) + depth · sin(2π f t), after both
+  layers. f is 1 Hz to 2 kHz, swept by an attack-decay envelope (the trapezoid mode with no hold
+  and no loop, so it ignores the note's end) by ±48 semitones. Depth is a continuous mix; with
+  depth 0 and unmodulated the stage is skipped entirely.
+- Sixteen parameters, appended after `ribbon.range`; all off or neutral by default.
+
+**Rejected.** A full second channel (twice the CPU for a layer most patches leave off), and a
+ring modulator between the two layers (the original's modulates the voice by its own oscillator).
+
+**Consequences.** Dream80 now covers every element of the original's voice listed in its DSP
+notes, with the approximations stated there. Verified: the default patch and all 25 factory
+presets render bit-identically; with both new parts on, eight voices cost about 170 ns per host
+sample more than three oscillators (PERFORMANCE.md). The editor has no controls for them yet
+(RELIC-045).
+

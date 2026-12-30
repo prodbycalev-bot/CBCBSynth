@@ -158,6 +158,9 @@ RELIC-045.
   and attack levels)
 - `engine.dream80.pressure.level`, `engine.dream80.pressure.pitch`
 - `engine.dream80.glissando`, `engine.dream80.ribbon`, `engine.dream80.ribbon.range`
+- Layer 2: `engine.dream80.layer2.on`, `.range`, `.wave`, `.fine`, `.level`, `.brilliance`,
+  `.resonance`, `.attack`, `.decay`, `.sustain`, `.release`
+- The ring modulator: `engine.dream80.ring.depth`, `.speed`, `.sweep`, `.attack`, `.decay`
 
 ## Not bound yet: action buttons
 

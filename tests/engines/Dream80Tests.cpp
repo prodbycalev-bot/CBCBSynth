@@ -728,3 +728,222 @@ TEST_CASE("Dream80 glissando glides in semitone steps", "[engine][dream80]")
     CHECK(stepped > 0.9);
     CHECK(continuous < 0.5);
 }
+
+// ------------------------------------------------------------------------------------------------
+// RELIC-029, stage B (ADR-032): the second layer and the ring modulator.
+
+namespace
+{
+
+/** Amplitude in dB of the component at exactly @p hz: a Hann-windowed correlation, so unlike an
+    FFT bin it has no scalloping loss that depends on where @p hz falls between bins. */
+double toneLevelDb(std::span<const float> signal, double hz)
+{
+    double re = 0.0;
+    double im = 0.0;
+    double windowSum = 0.0;
+    const auto n = static_cast<double>(signal.size());
+
+    for (std::size_t i = 0; i < signal.size(); ++i)
+    {
+        const auto t = static_cast<double>(i);
+        const auto w = 0.5 - 0.5 * std::cos(2.0 * std::numbers::pi * t / n);
+        const auto phase = 2.0 * std::numbers::pi * hz * t / kRate;
+        re += w * signal[i] * std::cos(phase);
+        im += w * signal[i] * std::sin(phase);
+        windowSum += w;
+    }
+
+    return 20.0 * std::log10(2.0 * std::hypot(re, im) / windowSum + 1.0e-30);
+}
+
+/** Layer 1 silent, layer 2 a sine through its open filter. */
+void makeLayer2Sine(Rig& rig)
+{
+    makeSine(rig);
+    rig.set(Param::Osc1On, 0.0f);
+    rig.set(Param::Layer2On, 1.0f);
+    rig.set(Param::Layer2Wave, 2.0f);
+    rig.settle();
+}
+
+} // namespace
+
+TEST_CASE("Dream80 layer 2 plays at its own range and fine tune", "[engine][dream80]")
+{
+    Rig rig;
+    makeLayer2Sine(rig);
+    rig.set(Param::Layer2Range, 3.0f); // 4'
+    rig.set(Param::Layer2Fine, -30.0f);
+    rig.settle();
+    (void)rig.render(256);
+    rig.noteOn(1, 57);
+    const auto measured = pitchOf(rig.render(1 << 17));
+    CHECK(std::abs(cents(measured, 440.0 * std::exp2(-30.0 / 1200.0))) < 1.0f);
+}
+
+TEST_CASE("Dream80 layer 2 has its own envelope, level and brilliance", "[engine][dream80]")
+{
+    // Layer 1 a short blip (no sustain), layer 2 a slow swell: early on layer 1 dominates, late
+    // only layer 2 sounds.
+    const auto run = [](bool layer2)
+    {
+        Rig rig;
+        makeSine(rig);
+        rig.set(Param::AmpDecay, 0.05f);
+        rig.set(Param::AmpSustain, 0.0f);
+        rig.set(Param::Layer2On, layer2 ? 1.0f : 0.0f);
+        rig.set(Param::Layer2Wave, 2.0f);
+        rig.set(Param::Layer2Attack, 0.5f);
+        rig.set(Param::Layer2Sustain, 100.0f);
+        rig.settle();
+        (void)rig.render(256);
+        rig.noteOn(1, 57);
+        return rig.render(96000);
+    };
+
+    const auto single = run(false);
+    const auto both = run(true);
+    const auto early = [](const std::vector<float>& s)
+    { return relic::test::rms(std::span{ s }.subspan(0, 960)); };
+    const auto late = [](const std::vector<float>& s)
+    { return relic::test::rms(std::span{ s }.subspan(86400, 9600)); };
+    WARN("layer 1 alone: " << early(single) << " early, " << late(single)
+                           << " late; with layer 2: " << early(both) << ", " << late(both));
+    CHECK(late(single) < 1.0e-6f);
+    CHECK(late(both) > 0.05f);
+    CHECK(early(both) < 1.2f * early(single)); // the swell has barely started
+
+    // Brilliance: a saw an octave below the main cutoff is darker.
+    const auto brightness = [](float brilliance)
+    {
+        Rig rig;
+        rig.set(Param::Osc1On, 0.0f);
+        rig.set(Param::Layer2On, 1.0f);
+        rig.set(Param::Cutoff, 2000.0f);
+        rig.set(Param::FilterEnvAmount, 0.0f);
+        rig.set(Param::KeyTrack, 0.0f);
+        rig.set(Param::Layer2Brilliance, brilliance);
+        rig.settle();
+        (void)rig.render(256);
+        rig.noteOn(1, 45);
+        const auto out = rig.render(1 << 15);
+        return shareAbove(std::span{ out }.subspan(out.size() / 2), 1500.0);
+    };
+
+    const auto open = brightness(0.0f);
+    const auto darker = brightness(-24.0f);
+    WARN("layer 2 energy above 1.5 kHz: brilliance 0: " << open << ", -24 semitones: " << darker);
+    CHECK(open > 20.0 * darker);
+}
+
+TEST_CASE("Dream80 ring modulator makes the predicted sidebands", "[engine][dream80]")
+{
+    // A 440 Hz sine times (1 - m) + m sin(2 pi 100 t): the carrier at 1 - m, sidebands at 340
+    // and 540 Hz at m / 2 each.
+    const auto steady = [](float depthPercent)
+    {
+        Rig rig;
+        makeSine(rig);
+        rig.set(Param::RingDepth, depthPercent);
+        rig.set(Param::RingSpeed, 100.0f);
+        rig.settle();
+        (void)rig.render(256);
+        rig.noteOn(1, 69);
+        const auto out = rig.render(1 << 17);
+        return std::vector<float>(out.begin() + static_cast<std::ptrdiff_t>(out.size() / 2), out.end());
+    };
+
+    // The note's own pitch: A4 through the engine plays 0.02 cents sharp (DSP notes, "Measured").
+    const auto a4 = 440.0 * std::exp2(0.02 / 1200.0);
+    const auto full = steady(100.0f);
+    const auto carrierFull = toneLevelDb(full, a4);
+    const auto lower = toneLevelDb(full, a4 - 100.0);
+    const auto upper = toneLevelDb(full, a4 + 100.0);
+    WARN("depth 100 %: carrier " << carrierFull << " dB, sidebands " << lower << " and " << upper << " dB");
+    CHECK(lower - carrierFull > 60.0);
+    CHECK(upper == Approx(lower).margin(0.05));
+
+    const auto half = steady(50.0f);
+    const auto difference = toneLevelDb(half, a4) - toneLevelDb(half, a4 + 100.0);
+    WARN("depth 50 %: carrier to sideband " << difference << " dB (predicted 6.02)");
+    CHECK(difference == Approx(6.02).margin(0.05));
+}
+
+TEST_CASE("Dream80 ring modulator's envelope sweeps its speed", "[engine][dream80]")
+{
+    // Sweep +12 semitones with a fast attack and a 0.5 s decay: the sidebands start near 200 Hz
+    // from the carrier and settle back to 100 Hz once the envelope has decayed.
+    Rig rig;
+    makeSine(rig);
+    rig.set(Param::RingDepth, 100.0f);
+    rig.set(Param::RingSpeed, 100.0f);
+    rig.set(Param::RingSweep, 12.0f);
+    rig.set(Param::RingAttack, 0.001f);
+    rig.set(Param::RingDecay, 0.5f);
+    rig.settle();
+    (void)rig.render(256);
+    rig.noteOn(1, 69);
+    const auto out = rig.render(3 * 96000);
+    const auto early = relic::test::analyse(std::span{ out }.subspan(0, 4096), kRate, 12);
+    const auto late = relic::test::analyse(std::span{ out }.subspan(out.size() - 65536), kRate, 16);
+    const auto earlyPeak = relic::test::peakFrequencyHz(early, 500.0);
+    const auto latePeak = relic::test::peakFrequencyHz(late, 500.0);
+    WARN("upper sideband: " << earlyPeak << " Hz in the first 43 ms, " << latePeak << " Hz after 3 s");
+    CHECK(earlyPeak > 600.0);
+    CHECK(latePeak == Approx(540.0).margin(1.0));
+}
+
+TEST_CASE("Dream80 voices with layer 2 finish, even when it is switched off mid-note", "[engine][dream80]")
+{
+    Rig rig;
+    rig.set(Param::Layer2On, 1.0f);
+    rig.set(Param::AmpRelease, 0.05f);
+    rig.set(Param::Layer2Release, 0.5f);
+    rig.settle();
+    (void)rig.render(256);
+    rig.noteOn(1, 60);
+    (void)rig.render(9600);
+    rig.noteOff(1, 60);
+    (void)rig.render(9600); // 0.1 s: layer 1 has ended, layer 2 still releasing
+    CHECK(rig.engine->soundingVoiceCount() == 1);
+    (void)rig.render(96000);
+    CHECK(rig.engine->soundingVoiceCount() == 0);
+
+    rig.noteOn(2, 62);
+    (void)rig.render(9600);
+    rig.set(Param::Layer2On, 0.0f);
+    rig.noteOff(2, 62);
+    (void)rig.render(96000);
+    CHECK(rig.engine->soundingVoiceCount() == 0);
+}
+
+TEST_CASE("Dream80 layer 2 plays at layer 1's level whichever filter model layer 1 uses", "[engine][dream80]")
+{
+    // The same sine at the same level through layer 1's state-variable model and through layer 2's
+    // own state-variable filter: the same loudness. Layer 2 alone, with layer 1's model switched:
+    // unchanged, since layer 1's model trim must not reach layer 2.
+    const auto level = [](bool viaLayer2, float layer1Model)
+    {
+        Rig rig;
+        makeSine(rig);
+        rig.set(Param::FilterType, layer1Model);
+        rig.set(Param::Osc1On, viaLayer2 ? 0.0f : 1.0f);
+        rig.set(Param::Layer2On, viaLayer2 ? 1.0f : 0.0f);
+        rig.set(Param::Layer2Wave, 2.0f);
+        rig.set(Param::Layer2Level, 80.0f);
+        rig.settle();
+        (void)rig.render(256);
+        rig.noteOn(1, 57);
+        const auto out = rig.render(1 << 16);
+        return relic::test::rms(std::span{ out }.subspan(out.size() / 2));
+    };
+
+    const auto layer1 = level(false, 2.0f);
+    const auto layer2 = level(true, 2.0f);
+    const auto layer2UnderLadder = level(true, 0.0f);
+    WARN("sine RMS: layer 1 " << layer1 << ", layer 2 " << layer2 << ", layer 2 with layer 1 on the ladder "
+                              << layer2UnderLadder);
+    CHECK(layer2 == Approx(layer1).epsilon(1.0e-3));
+    CHECK(layer2UnderLadder == Approx(layer2).epsilon(1.0e-6));
+}

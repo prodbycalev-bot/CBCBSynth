@@ -441,3 +441,29 @@ runner: just over, so RELIC-033 still has to bring it down, by less than it look
 oversampling; the rack runs at the host rate, so the shares here are its own.)
 
 Not an M1 number (ADR-013); macOS CI runs the same rows on each push.
+
+## Dream80's second layer and ring modulator (ADR-031, ADR-032)
+
+Local Linux container, `Intel(R) Xeon(R) Processor @ 2.10GHz`, 4 cores, 2026-12-30, `ci-release`.
+This container was a fresh machine, slower and noisier than the one the rows above were measured on
+(the default patch reads about 1227 ns here against 1074 there), so these rows are compared only
+with each other: the same benchmark built from the engine before ADR-031 (`2b9d083`) and from the
+engine after ADR-032, run alternately three times each. The fastest of the three runs; ns per host
+sample at 48 kHz, 2x.
+
+| Case | Before | After |
+|---|---:|---:|
+| Dream80, 8 voices, default patch | 1227 | 1228 |
+| Dream80, 8 voices, 3 oscillators + noise | 1528 | 1553 |
+| Dream80, 8 voices, 3 oscillators, OTA | 3656 | 3640 |
+| Dream80, 8 voices, 8 mod slots | 1621 | 1709 |
+| Dream80, 8 voices, two layers + ring | — | 1723 |
+
+- With layer 2 and the ring modulator off, the engine costs what it did, within this machine's
+  noise (single runs of the same binary varied by up to 50 %).
+- **Layer 2 plus the ring modulator** (one oscillator, one state-variable filter, one envelope and
+  a sine per voice) adds about 170 ns over three oscillators, about 10 % of the brief's budget
+  (1667 ns per host sample). It is paid only by patches that switch them on.
+- Before ADR-032 the "two layers + ring" row set parameters that did not exist yet, so it played the
+  three-oscillator patch; its "Before" is left out.
+

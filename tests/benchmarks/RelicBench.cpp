@@ -687,6 +687,18 @@ std::vector<Result> runAll(const Options& options)
                            set("engine.dream80.filter.type", 3.0f);
                            set("engine.dream80.lfo.amount", 30.0f);
                        });
+            engineCase("Dream80, 8 voices, two layers + ring",
+                       "3 oscillators, transistor ladder; layer 2 and the ring modulator on, 2x live",
+                       8,
+                       [&]
+                       {
+                           set("engine.dream80.osc2.on", 1.0f);
+                           set("engine.dream80.osc3.on", 1.0f);
+                           set("engine.dream80.layer2.on", 1.0f);
+                           set("engine.dream80.layer2.fine", 7.0f);
+                           set("engine.dream80.ring.depth", 30.0f);
+                           set("engine.dream80.ring.sweep", 12.0f);
+                       });
 
             // The brief's budget case (§5): 8 mod slots active. Per-voice sources onto per-voice
             // destinations, so every voice evaluates every slot at every tick, two of them on

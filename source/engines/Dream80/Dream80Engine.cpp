@@ -48,6 +48,9 @@ constexpr float kDriveOctaves = 5.0f;
     resonance rises and the Sallen-Key still gains, as the originals do. */
 constexpr std::array<float, 4> kFilterTrimDb{ 5.5f, -2.6f, 0.0f, 5.5f };
 
+/** Layer 2's oscillator drifts as the fourth oscillator of its voice (AgeModel allows four). */
+constexpr int kLayer2DriftSlot = 3;
+
 /** Below this the high-pass is out of the signal path (its minimum is 20 Hz). */
 constexpr float kHighPassBypassHz = 21.0f;
 
@@ -148,6 +151,14 @@ void Dream80Engine::prepare(const EnginePrepare& spec, ParameterRegistry& regist
         voice.ota.setSlope(OtaCascadeFilter::Slope::FourPole);
         voice.ampEnv.prepare(sampleRate);
         voice.filterEnv.prepare(sampleRate);
+
+        // Layer 2 draws its starting phase from a stream of its own, so the noise and layer 1
+        // streams are the same whether or not it exists.
+        voice.layer2Osc.prepare(sampleRate);
+        voice.layer2Osc.reset(Rng{ dsp::unitStreamSeed("dream80.layer2", unitSeed, v, 0) }.nextUnipolar());
+        voice.layer2Filter.prepare(sampleRate);
+        voice.layer2Env.prepare(sampleRate);
+        voice.ringEnv.prepare(sampleRate);
     }
 
     ladderGroups.assign(static_cast<std::size_t>((maxVoices + dsp::LadderFilterLanes::kNumLanes - 1) /
@@ -207,6 +218,11 @@ void Dream80Engine::reset() noexcept
         voice.ota.reset();
         voice.ampEnv.reset();
         voice.filterEnv.reset();
+        voice.layer2Filter.reset();
+        voice.layer2Env.reset();
+        voice.ringEnv.reset();
+        voice.ringEnvValue = 0.0f;
+        voice.ringPhase = 0.0f;
         voice.sounding = false;
         voice.gate = false;
         voice.hasPitch = false;
@@ -332,9 +348,28 @@ void Dream80Engine::beginBlock(const ParameterRegistry& registry,
     pressureGainStep = 1.0f - std::exp(-tickSeconds / kPressureSmoothingSeconds);
     ribbonRange = param(Param::RibbonRange);
     glissando = paramOn(Param::Glissando);
+
+    layer2On = paramOn(Param::Layer2On);
+    layer2Octave = dream80::rangeOctaves(paramChoice(Param::Layer2Range));
+
+    switch (static_cast<dream80::OscWave>(paramChoice(Param::Layer2Wave)))
+    {
+    case dream80::OscWave::Pulse: layer2Shape = Oscillator::Shape::Pulse; break;
+    case dream80::OscWave::Sine: layer2Shape = Oscillator::Shape::Sine; break;
+    case dream80::OscWave::Saw:
+    default: layer2Shape = Oscillator::Shape::Saw; break;
+    }
+
+    ringActive = param(Param::RingDepth) > 0.0f || modulated(Param::RingDepth);
+    ringSweepSemitones = param(Param::RingSweep);
     killStep = static_cast<float>(1.0 / (kKillSeconds * sampleRate));
     filterModel = static_cast<dream80::FilterModel>(std::clamp(paramChoice(Param::FilterType), 0, 3));
     filterTrim = kVoiceGain * std::pow(10.0f, kFilterTrimDb[static_cast<std::size_t>(filterModel)] / 20.0f);
+
+    // Layer 2's own filter is a state-variable, the model trimmed by 0 dB, so its level is
+    // kVoiceGain whichever model layer 1 uses: it is scaled by kVoiceGain / filterTrim before
+    // the shared gain is applied.
+    layer2Trim = kVoiceGain / filterTrim;
 
     for (int o = 0; o < dream80::kNumOscillators; ++o)
     {
@@ -395,6 +430,22 @@ void Dream80Engine::configureVoiceEnvelopes(int v, Voice& voice) noexcept
     filter.startLevel = value(Param::FilterInitialLevel) * 0.01f;
     filter.peakLevel = value(Param::FilterAttackLevel) * 0.01f;
     voice.filterEnv.setParams(filter);
+
+    EnvelopeParams layer2;
+    layer2.attack = value(Param::Layer2Attack) * timeRatio;
+    layer2.decay = value(Param::Layer2Decay) * timeRatio;
+    layer2.sustain = value(Param::Layer2Sustain) * 0.01f;
+    layer2.release = value(Param::Layer2Release) * timeRatio;
+    voice.layer2Env.setParams(layer2);
+
+    // The ring modulator's sweep: an attack-decay that ignores the end of the gate, as the
+    // trapezoid mode does with no hold and no loop.
+    EnvelopeParams ring;
+    ring.trapezoid = true;
+    ring.attack = value(Param::RingAttack) * timeRatio;
+    ring.hold = 0.0f;
+    ring.decay = value(Param::RingDecay) * timeRatio;
+    voice.ringEnv.setParams(ring);
 }
 
 // --------------------------------------------------------------------------------------- control
@@ -443,6 +494,12 @@ Dream80Engine::Tick Dream80Engine::advanceControl() noexcept
     t.highPassHz = advance(Param::HighPass);
     t.highPassResonance = advance(Param::HighPassResonance) * 0.01f;
     t.ribbonSemitones = advance(Param::Ribbon) * 0.01f;
+    t.layer2Level = advance(Param::Layer2Level) * 0.01f;
+    t.layer2FineCents = advance(Param::Layer2Fine);
+    t.layer2Brilliance = advance(Param::Layer2Brilliance);
+    t.layer2Resonance = advance(Param::Layer2Resonance) * 0.01f;
+    t.ringDepth = advance(Param::RingDepth) * 0.01f;
+    t.ringSpeedHz = advance(Param::RingSpeed);
     t.cutoffHz = advance(Param::Cutoff);
     t.resonance = advance(Param::Resonance) * 0.01f;
     t.drive = kMinDriveFactor * std::exp2(advance(Param::Drive) * 0.01f * kDriveOctaves);
@@ -550,6 +607,35 @@ void Dream80Engine::updateVoiceControl(int v, Voice& voice, const Tick& tick) no
     const auto resonance = std::clamp(
         perVoice(Param::Resonance, tick.resonance, 0.01f) * age.filterResonanceRatio(v), 0.0f, 1.0f);
 
+    if (layer2On)
+    {
+        voice.layer2Level = perVoice(Param::Layer2Level, tick.layer2Level, 0.01f);
+        const auto fine = perVoice(Param::Layer2Fine, tick.layer2FineCents, 1.0f);
+        const auto cents = fine + drift.pitchOffsetCents(age, v, kLayer2DriftSlot);
+        voice.layer2Osc.setFrequency(
+            midiToHz(basePitch + 12.0f * static_cast<float>(layer2Octave) + 0.01f * cents));
+        voice.layer2Osc.setShape(layer2Shape);
+        voice.layer2Osc.setPulseWidth(pulseWidth);
+
+        const auto brilliance = perVoice(Param::Layer2Brilliance, tick.layer2Brilliance, 1.0f);
+        voice.layer2Filter.setCutoff(
+            std::clamp(cutoff * std::exp2(brilliance / 12.0f), kMinCutoffHz, maxCutoff));
+        voice.layer2Filter.setResonance(std::clamp(
+            perVoice(Param::Layer2Resonance, tick.layer2Resonance, 0.01f) * age.filterResonanceRatio(v),
+            0.0f,
+            1.0f));
+    }
+
+    if (ringActive)
+    {
+        voice.ringDepth = std::clamp(perVoice(Param::RingDepth, tick.ringDepth, 0.01f), 0.0f, 1.0f);
+        const auto speed =
+            perVoice(Param::RingSpeed, tick.ringSpeedHz, 1.0f) *
+            std::exp2(perVoice(Param::RingSweep, ringSweepSemitones, 1.0f) / 12.0f * voice.ringEnvValue);
+        voice.ringIncrement = std::min(speed, kMaxCutoffFraction * static_cast<float>(sampleRate)) /
+                              static_cast<float>(sampleRate);
+    }
+
     switch (filterModel)
     {
     case dream80::FilterModel::Ladder24:
@@ -627,7 +713,32 @@ float Dream80Engine::voiceOutput(Voice& voice, float filtered) const noexcept
         voice.killGain = std::min(1.0f, voice.killGain + killStep);
 
     const auto velocityGain = 1.0f - voice.velocityAmount * (1.0f - voice.velocity);
-    const auto out = filtered * amp * velocityGain * voice.killGain * filterTrim;
+    auto layers = filtered * amp;
+
+    // Layer 2 runs while its envelope does, so a voice whose layer 2 was switched off mid-note
+    // still finishes; it is heard only while switched on.
+    if (voice.layer2Env.active())
+    {
+        const auto amp2 = voice.layer2Env.nextSample();
+
+        if (layer2On)
+        {
+            const auto source = voice.layer2Level * voice.layer2Osc.nextSample();
+            layers += voice.layer2Filter.processSample(source).lowpass * amp2 * layer2Trim;
+        }
+    }
+
+    // The ring modulator: unity when off, so the output is unchanged bit for bit.
+    if (ringActive)
+    {
+        voice.ringEnvValue = voice.ringEnv.nextSample();
+        voice.ringPhase += voice.ringIncrement;
+        voice.ringPhase -= std::floor(voice.ringPhase);
+        const auto carrier = std::sin(kTwoPi * voice.ringPhase);
+        layers *= (1.0f - voice.ringDepth) + voice.ringDepth * carrier;
+    }
+
+    const auto out = layers * velocityGain * voice.killGain * filterTrim;
 
     // Pressure to level: exactly 1 when unused, so the default patch's output is unchanged.
     return out * voice.pressureGain;
@@ -652,12 +763,15 @@ float Dream80Engine::renderVoiceSample(Voice& voice) noexcept
 void Dream80Engine::finishVoiceIfDone(Voice& voice) noexcept
 {
     // Finished: the release has ended, or a kill has faded out.
-    if (!voice.ampEnv.active() || (voice.killing && voice.killGain <= 0.0f))
+    if ((!voice.ampEnv.active() && !voice.layer2Env.active()) || (voice.killing && voice.killGain <= 0.0f))
     {
         voice.sounding = false;
         voice.gate = false;
         voice.ampEnv.reset();
         voice.filterEnv.reset();
+        voice.layer2Env.reset();
+        voice.ringEnv.reset();
+        voice.ringEnvValue = 0.0f;
         voice.killGain = 1.0f;
         voice.killing = false;
     }
@@ -865,6 +979,14 @@ void Dream80Engine::startVoice(int slot, const VoiceStart& start) noexcept
         voice.ampEnv.gateOn();
         voice.filterEnv.gateOn();
 
+        // Layer 2's envelope runs only when the layer is on at the note, so with it off a voice
+        // ends exactly when it did before the layer existed.
+        if (layer2On)
+            voice.layer2Env.gateOn();
+
+        if (ringActive)
+            voice.ringEnv.gateOn();
+
         if (paramOn(Param::LfoRetrigger))
         {
             // The start phase is read once, at the note: evaluate this voice's slots first, so a
@@ -892,6 +1014,7 @@ void Dream80Engine::releaseVoice(int slot, float) noexcept
     voice.gate = false;
     voice.ampEnv.gateOff();
     voice.filterEnv.gateOff();
+    voice.layer2Env.gateOff();
 }
 
 void Dream80Engine::killVoice(int slot) noexcept

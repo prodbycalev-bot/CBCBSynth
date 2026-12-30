@@ -331,9 +331,9 @@ TEST_CASE("Every Dream80 parameter offered as a destination responds to modulati
     // matrix offers a target that does nothing. A patch in which every such control is audible:
     // three oscillators (one a pulse, for the width), noise, a high-pass, an LFO on pitch that
     // restarts with each note (for its phase), the wheel up (for wheel vibrato) and per-note
-    // pressure (for pressure to cutoff, level and pitch), high-pass resonance and the ribbon held off centre.
-    // Each destination in turn gets a constant +/-50 % from Macro 1, and the note must sound different from
-    // the same patch unrouted.
+    // pressure (for pressure to cutoff, level and pitch), high-pass resonance, the ribbon held off centre,
+    // layer 2 and the ring modulator on. Each destination in turn gets a constant +/-50 % from Macro 1, and
+    // the note must sound different from the same patch unrouted.
     const auto configure = [](Rig& rig)
     {
         rig.set(Param::Osc1Wave, 1.0f);
@@ -350,6 +350,10 @@ TEST_CASE("Every Dream80 parameter offered as a destination responds to modulati
         rig.set(Param::PressureToCutoff, 30.0f);
         rig.set(Param::HighPassResonance, 30.0f);
         rig.set(Param::Ribbon, 30.0f); // so the ribbon's range has something to scale
+        rig.set(Param::Layer2On, 1.0f);
+        rig.set(Param::Layer2Resonance, 30.0f);
+        rig.set(Param::RingDepth, 30.0f);
+        rig.set(Param::RingSweep, 12.0f); // so the ring's attack and decay move something
         rig.set(macroId(0), 100.0f);
         rig.settle();
     };
@@ -411,5 +415,5 @@ TEST_CASE("Every Dream80 parameter offered as a destination responds to modulati
         ++checked;
     }
 
-    CHECK(checked == 35); // 28 + the seven continuous controls of RELIC-029 stage A
+    CHECK(checked == 48); // 28, + 7 for ADR-031, + 13 for layer 2 and the ring modulator (ADR-032)
 }
