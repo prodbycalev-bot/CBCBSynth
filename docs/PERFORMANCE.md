@@ -406,6 +406,20 @@ matrix's per-voice slot evaluation (about 40 % of the extra), the per-voice `fro
 15 %). Each is per voice per tick at the 8-sample control rate; raising `global.modDivisor` to 16
 would halve all three, at the cost of modulation resolution.
 
+**On the macOS runner** (tier 2, a virtual machine, not real M1 hardware), run 52669160081 on this
+commit (`e4d5a5c`), 2026-12-30, median ns per host sample:
+
+| Case | Before (run 52524357495, `d0a6d7a`) | After | Share of budget |
+|---|---:|---:|---:|
+| Dream80, 8 voices, 8 mod slots (2x) | 1444 | 1310 | 78.6 % |
+| Rack, 4 slots on | 240 | 224 | 13.4 % |
+| **Budget case** (8 slots + rack) | **about 1684 (101 %)** | **about 1534 (92.0 %)** | |
+
+The budget case is under the brief's 8 % on both measured tiers, with about 8 % headroom on each.
+That headroom is for the rest of the brief: the 12 effect units still to build are not in it, nor
+the second Dream80 layer (RELIC-029). RELIC-033 is closed; the OTA filter type is still over budget
+on its own (RELIC-024).
+
 ### On the macOS runner (tier 2)
 
 The same rows on GitHub's macOS arm64 runner (a virtual machine, not real M1 hardware), run
