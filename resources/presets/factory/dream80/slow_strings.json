@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "preset": {
+    "name": "Slow Strings",
+    "author": "Relic Factory",
+    "engine": "dream80",
+    "category": "Strings",
+    "character": ["dark", "lush"],
+    "genre": ["ambient", "film"],
+    "description": "Dark, slow strings with a long release and a large plate."
+  },
+  "parameters": [
+    {"id": "engine.dream80.osc2.on", "value": 1.000000},
+    {"id": "engine.dream80.osc2.fine", "value": -6.000000},
+    {"id": "engine.dream80.osc3.on", "value": 1.000000},
+    {"id": "engine.dream80.osc3.wave", "value": 0.000000},
+    {"id": "engine.dream80.osc3.level", "value": 30.000002},
+    {"id": "engine.dream80.filter.cutoff", "value": 2200.000000},
+    {"id": "engine.dream80.filter.resonance", "value": 8.000000},
+    {"id": "engine.dream80.filter.envAmount", "value": 20.000008},
+    {"id": "engine.dream80.amp.attack", "value": 1.400000},
+    {"id": "engine.dream80.amp.sustain", "value": 95.000000},
+    {"id": "engine.dream80.amp.release", "value": 2.800000},
+    {"id": "engine.dream80.fenv.attack", "value": 1.500000},
+    {"id": "engine.dream80.fenv.sustain", "value": 60.000004},
+    {"id": "mod.slot01.amount", "value": 3.000000},
+    {"id": "fx.slot1.bypass", "value": 0.000000},
+    {"id": "fx.slot1.mix", "value": 55.000000},
+    {"id": "fx.slot1.p01", "value": 50.000000},
+    {"id": "fx.slot3.bypass", "value": 0.000000},
+    {"id": "fx.slot3.mix", "value": 40.000000},
+    {"id": "fx.slot3.p01", "value": 40.000000},
+    {"id": "fx.slot3.p02", "value": 85.000000},
+    {"id": "fx.slot3.p03", "value": 80.000000}
+  ],
+  "modulation": [
+    {"slot": 1, "source": "lfo.v1", "via": "", "dest": "engine.dream80.osc2.fine", "curve": "linear", "steps": 8, "polarity": "source", "lagMs": 0.0, "min": -1.0, "max": 1.0}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""]
+}

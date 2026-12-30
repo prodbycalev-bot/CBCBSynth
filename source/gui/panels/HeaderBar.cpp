@@ -17,7 +17,7 @@ namespace
 constexpr int kPresetArrowWidth = 24;
 } // namespace
 
-HeaderBar::HeaderBar(ControlSet& set, bool dim, const juce::String& engineName)
+HeaderBar::HeaderBar(ControlSet& set, bool dim, const juce::String& engineName, const PresetActions& actions)
     : Panel(H::kBar, {}, 0, false)
 {
     logo.setBounds(H::kLogo.in(box()));
@@ -33,30 +33,75 @@ HeaderBar::HeaderBar(ControlSet& set, bool dim, const juce::String& engineName)
                              : "Active engine: " + engineName +
                                    ". It is the only engine so far, so there is nothing to choose.");
 
-    // PRESET: previous arrow, the name, and the browser dropdown.
-    auto& previous =
-        action<IconButton>(set,
-                           "header.preset.previous",
-                           layout::Box{ H::kPreset.x, H::kPreset.y, kPresetArrowWidth, H::kPreset.h },
-                           juce::String("Previous preset"),
-                           Icon::ChevronLeft);
-    auto& browser = action<PlateButton>(
-        set,
-        "header.preset.browser",
-        layout::Box{
-            H::kPreset.x + kPresetArrowWidth, H::kPreset.y, H::kPreset.w - kPresetArrowWidth, H::kPreset.h },
-        juce::String("Default state"),
-        TextStyle::HeaderValue,
-        PlateButton::Look::Menu);
+    // PRESET: previous arrow, the name (which opens the browser) and the next arrow. The
+    // reference shows only the previous arrow; the brief asks for both, so next takes the
+    // field's right end (docs/GUI_PARAMETER_REVIEW.md).
+    presetsLive = static_cast<bool>(actions.browse);
+    const auto live = [&](const std::function<void()>& f) { return presetsLive && static_cast<bool>(f); };
 
-    auto& fav = action<IconButton>(
-        set, "header.preset.favourite", H::kFavourite, juce::String("Favourite"), Icon::Star);
-    auto& save =
-        action<IconButton>(set, "header.preset.save", H::kSave, juce::String("Save preset"), Icon::Save);
-    auto& copy =
-        action<IconButton>(set, "header.preset.copy", H::kCopy, juce::String("Copy preset"), Icon::Copy);
-    auto& remove = action<IconButton>(
-        set, "header.preset.delete", H::kRemove, juce::String("Delete preset"), Icon::Trash);
+    const layout::Box previousBox{ H::kPreset.x, H::kPreset.y, kPresetArrowWidth, H::kPreset.h };
+    const layout::Box nextBox{
+        H::kPreset.x + H::kPreset.w - kPresetArrowWidth, H::kPreset.y, kPresetArrowWidth, H::kPreset.h
+    };
+    const layout::Box nameBox{
+        H::kPreset.x + kPresetArrowWidth, H::kPreset.y, H::kPreset.w - 2 * kPresetArrowWidth, H::kPreset.h
+    };
+
+    auto& previous = liveAction<IconButton>(set,
+                                            "header.preset.previous",
+                                            previousBox,
+                                            live(actions.previous),
+                                            actions.previous,
+                                            juce::String("Previous preset"),
+                                            Icon::ChevronLeft);
+    auto& next = liveAction<IconButton>(set,
+                                        "header.preset.next",
+                                        nextBox,
+                                        live(actions.next),
+                                        actions.next,
+                                        juce::String("Next preset"),
+                                        Icon::ChevronRight);
+    auto& name = liveAction<PlateButton>(set,
+                                         "header.preset.browser",
+                                         nameBox,
+                                         live(actions.browse),
+                                         actions.browse,
+                                         juce::String("Init"),
+                                         TextStyle::HeaderValue,
+                                         PlateButton::Look::Menu);
+    browser = &name;
+    browser->setTitle("Preset browser");
+
+    auto& fav = liveAction<IconButton>(set,
+                                       "header.preset.favourite",
+                                       H::kFavourite,
+                                       live(actions.favourite),
+                                       actions.favourite,
+                                       juce::String("Favourite"),
+                                       Icon::Star);
+    favourite = &fav;
+    auto& save = liveAction<IconButton>(set,
+                                        "header.preset.save",
+                                        H::kSave,
+                                        live(actions.save),
+                                        actions.save,
+                                        juce::String("Save preset"),
+                                        Icon::Save);
+    auto& copy = liveAction<IconButton>(set,
+                                        "header.preset.copy",
+                                        H::kCopy,
+                                        live(actions.copy),
+                                        actions.copy,
+                                        juce::String("Save a copy"),
+                                        Icon::Copy);
+    auto& del = liveAction<IconButton>(set,
+                                       "header.preset.delete",
+                                       H::kRemove,
+                                       live(actions.remove),
+                                       actions.remove,
+                                       juce::String("Delete preset"),
+                                       Icon::Trash);
+    remove = &del;
 
     auto& a =
         action<PlateButton>(set, "header.compare.a", H::kCompareA, juce::String("A"), TextStyle::HeaderValue);
@@ -70,8 +115,26 @@ HeaderBar::HeaderBar(ControlSet& set, bool dim, const juce::String& engineName)
 
     if (!dim)
         for (juce::Component* c : std::initializer_list<juce::Component*>{
-                 &previous, &browser, &fav, &save, &copy, &remove, &a, &b, &swap, &power })
+                 &previous, &next, &name, &fav, &save, &copy, &del, &a, &b, &swap, &power })
             c->setAlpha(1.0f);
+}
+
+void HeaderBar::showPreset(const juce::String& name, bool isFavourite, bool inLibrary, bool userPreset)
+{
+    browser->setButtonText(name);
+    browser->setTooltip("Preset: " + name + ". Click to browse.");
+    favourite->setToggleState(isFavourite, juce::dontSendNotification);
+
+    if (presetsLive)
+    {
+        favourite->setEnabled(inLibrary);
+        remove->setEnabled(userPreset);
+    }
+}
+
+juce::String HeaderBar::presetText() const
+{
+    return browser->getButtonText();
 }
 
 void HeaderBar::paintDecorations(juce::Graphics& g)

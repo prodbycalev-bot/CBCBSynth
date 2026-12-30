@@ -41,10 +41,13 @@ target_sources(Relic
         HostParameter.cpp
         RelicEditor.cpp
         RelicProcessor.cpp
+        presets/FactoryPresets.cpp
         # Header-only, listed for IDEs.
         HostModulationAccess.h
         HostParameterAccess.h
-        OutputTap.h)
+        HostPresetAccess.h
+        OutputTap.h
+        presets/FactoryPresets.h)
 
 target_include_directories(Relic PRIVATE "${RELIC_SOURCE_ROOT}")
 
@@ -70,6 +73,8 @@ target_link_libraries(Relic
         relic_dsp
         # The editor's interface. Only RelicEditor.cpp includes it; the processor does not (ADR-018).
         relic_gui_kit
+        # The embedded factory preset bank (resources/presets/factory).
+        relic_factory_bank
         juce::juce_audio_processors
         # Headless parameter support, split out of juce_audio_processors in JUCE 8.0.11.
         # clap-juce-extensions includes its headers directly, so it must be linked here.

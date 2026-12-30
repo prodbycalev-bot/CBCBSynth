@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "preset": {
+    "name": "Round Bass",
+    "author": "Relic Factory",
+    "engine": "dream80",
+    "category": "Bass",
+    "character": ["warm", "deep"],
+    "genre": ["funk", "house"],
+    "description": "A round mono bass: saw and sub-octave sine, the ladder plucked by its envelope."
+  },
+  "parameters": [
+    {"id": "global.voiceMode", "value": 1.000000},
+    {"id": "engine.dream80.osc1.range", "value": 1.000000},
+    {"id": "engine.dream80.osc3.on", "value": 1.000000},
+    {"id": "engine.dream80.osc3.range", "value": 0.000000},
+    {"id": "engine.dream80.osc3.wave", "value": 2.000000},
+    {"id": "engine.dream80.osc3.level", "value": 70.000000},
+    {"id": "engine.dream80.filter.cutoff", "value": 349.999939},
+    {"id": "engine.dream80.filter.resonance", "value": 25.000000},
+    {"id": "engine.dream80.filter.keyTrack", "value": 70.000000},
+    {"id": "engine.dream80.filter.envAmount", "value": 50.000000},
+    {"id": "engine.dream80.amp.decay", "value": 0.800000},
+    {"id": "engine.dream80.amp.release", "value": 0.120000},
+    {"id": "engine.dream80.fenv.decay", "value": 0.350000},
+    {"id": "engine.dream80.fenv.sustain", "value": 20.000000}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""]
+}

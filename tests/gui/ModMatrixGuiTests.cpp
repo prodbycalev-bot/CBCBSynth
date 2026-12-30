@@ -355,8 +355,11 @@ TEST_CASE("The matrix buttons are enabled and act on the routing", "[gui][modmat
     test::EditorFixture f;
     auto& m = f.view->matrix();
 
+    // The matrix's own buttons; the header's preset buttons are tested in PresetGuiTests.cpp.
     for (const auto& [key, button] : f.view->controls().liveActions)
     {
+        if (!key.startsWith("mod."))
+            continue;
         CAPTURE(key.toStdString());
         CHECK(button->isEnabled());
     }

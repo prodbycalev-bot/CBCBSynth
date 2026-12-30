@@ -145,12 +145,6 @@ disabled. Each needs a system, not a parameter.
 
 | Key | What it does | Needs | Phase |
 |---|---|---|---|
-| `header.preset.previous` | Previous preset | Preset system | 7 |
-| `header.preset.browser` | Preset name and browser. Shows "Default state", the plugin's actual state, not an invented preset name. | Preset browser | 7 |
-| `header.preset.favourite` | Mark favourite | Preset metadata | 7 |
-| `header.preset.save` | Save preset | Preset system | 7 |
-| `header.preset.copy` | Copy preset | Preset system | 7 |
-| `header.preset.delete` | Delete preset | Preset system | 7 |
 | `header.compare.a`, `header.compare.b` | A/B compare | A/B state (brief §8.4) | 7 |
 | `header.compare.swap` | Swap A and B | A/B state | 7 |
 | `header.power` | Bypass | Open question 5 | — |
@@ -158,6 +152,29 @@ disabled. Each needs a system, not a parameter.
 | `fx.chain.chorus`, `fx.chain.delay`, `fx.chain.reverb` | Chain order (CH → DLY → REV), drag to reorder | FX rack ordering | 6 |
 
 ## Working action buttons
+
+### Presets
+
+These act on the preset library (ADR-028) through `gui::PresetAccess`. They are disabled in an
+editor built without one (the tests' and the snapshot tool's).
+
+| Key | What it does |
+|---|---|
+| `header.preset.previous` | Loads the previous preset in browser order, wrapping; from Init, the last |
+| `header.preset.next` | Loads the next preset, wrapping; from Init, the first |
+| `header.preset.browser` | The current preset's name ("Init" when the sound is none). Opens and closes the browser |
+| `header.preset.favourite` | Stars or unstars the current preset; lit when it is a favourite. Disabled when the sound is not a preset in the library |
+| `header.preset.save` | Saves the sound as a user preset, asking for a name and category, and asking before replacing one |
+| `header.preset.copy` | As save, suggesting "<name> copy" |
+| `header.preset.delete` | Deletes the current user preset after a confirmation. Disabled for factory presets |
+
+The browser drops down over the centre of the editor: a search field (every word must match the
+name, author, description or a tag), ALL / FACTORY / USER / FAV, a tag menu, INIT and CLOSE, then the
+list and the selected preset's description and tags. Selecting a row loads it, so the arrow keys
+audition; Enter or a double-click keeps it, and Escape or CLOSE puts back the sound from when the
+browser opened.
+
+### Mod matrix
 
 These act on the mod matrix's routing (ADR-026), which is state rather than a parameter, through
 `gui::ModMatrixModel`. Every edit they make is one step on the editor's undo history (Cmd/Ctrl+Z).
@@ -187,7 +204,8 @@ like the reference's, for comparing against the image only.
 | Voice knob label | ANALOG | AGE | It is `global.age`, the brief's Age control. The project's name wins (handoff: "Project decisions win"). |
 | Effects chain chip | DLV | DLY | The handoff's own text says "CH → DLY → REV"; DLV reads as a typo in the image. |
 | MODEL | "Relic L-70 · 1970 Ladder Mono" | "Dream80" | The active engine. The reference's name is not an engine the project has. |
-| PRESET | A preset name | "Default state" | No preset system yet. |
+| PRESET | A preset name and a previous arrow | The current preset's name, with previous and next arrows | The brief asks for prev/next (§8.2); the next arrow takes the field's right end. |
+| Preset browser | — | A panel over the centre of the editor | The reference does not show what the preset field opens. |
 | Voice mode menu | Poly / Mono / Legato | Poly / Mono / Legato / Unison | The menu lists the parameter's choices. |
 | Knob scale labels | The design's numbers (e.g. RANGE 64' to 2', FINE -12 to +12); some garbled ("0,3", "0 5" around RATE) | A bound knob's minimum and maximum, from its parameter (RANGE 32' to 1', FINE -100 to +100); an unbound knob keeps the design's legible labels | A scale has to describe the parameter it controls. Tested in `BindingTests.cpp` |
 | Right-click on a knob | — | "Modulate with" menu, and a dotted modulation ring | Brief §6.3. Dragging a source onto a knob, and the ring showing the live modulated value, are still to come (RELIC-014, RELIC-034). |

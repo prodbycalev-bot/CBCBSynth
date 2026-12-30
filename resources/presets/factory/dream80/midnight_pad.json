@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "preset": {
+    "name": "Midnight Pad",
+    "author": "Relic Factory",
+    "engine": "dream80",
+    "category": "Pad",
+    "character": ["dark", "warm"],
+    "genre": ["ambient", "synthwave"],
+    "description": "A warm, dark pad: detuned saws, a closed ladder and a long plate."
+  },
+  "parameters": [
+    {"id": "engine.dream80.osc2.on", "value": 1.000000},
+    {"id": "engine.dream80.osc2.fine", "value": 12.000000},
+    {"id": "engine.dream80.filter.cutoff", "value": 799.999817},
+    {"id": "engine.dream80.filter.resonance", "value": 22.000000},
+    {"id": "engine.dream80.filter.envAmount", "value": 30.000000},
+    {"id": "engine.dream80.amp.attack", "value": 0.900000},
+    {"id": "engine.dream80.amp.sustain", "value": 90.000000},
+    {"id": "engine.dream80.amp.release", "value": 2.500001},
+    {"id": "engine.dream80.fenv.attack", "value": 1.200000},
+    {"id": "engine.dream80.fenv.decay", "value": 3.000000},
+    {"id": "engine.dream80.fenv.sustain", "value": 40.000000},
+    {"id": "fx.slot1.bypass", "value": 0.000000},
+    {"id": "fx.slot1.mix", "value": 45.000000},
+    {"id": "fx.slot1.p01", "value": 25.000000},
+    {"id": "fx.slot3.bypass", "value": 0.000000},
+    {"id": "fx.slot3.mix", "value": 40.000000},
+    {"id": "fx.slot3.p02", "value": 80.000000},
+    {"id": "fx.slot3.p03", "value": 75.000000}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""]
+}

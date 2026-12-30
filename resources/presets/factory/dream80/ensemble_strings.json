@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "preset": {
+    "name": "Ensemble Strings",
+    "author": "Relic Factory",
+    "engine": "dream80",
+    "category": "Strings",
+    "character": ["lush", "wide"],
+    "genre": ["disco", "film"],
+    "description": "Bright saws with a slow attack into the ensemble chorus: the string-machine sound."
+  },
+  "parameters": [
+    {"id": "engine.dream80.osc2.on", "value": 1.000000},
+    {"id": "engine.dream80.osc2.range", "value": 3.000000},
+    {"id": "engine.dream80.osc2.fine", "value": 4.000000},
+    {"id": "engine.dream80.osc2.level", "value": 45.000000},
+    {"id": "engine.dream80.hpf.cutoff", "value": 139.999985},
+    {"id": "engine.dream80.filter.cutoff", "value": 5200.000000},
+    {"id": "engine.dream80.filter.resonance", "value": 5.000000},
+    {"id": "engine.dream80.filter.envAmount", "value": 10.000000},
+    {"id": "engine.dream80.amp.attack", "value": 0.450000},
+    {"id": "engine.dream80.amp.decay", "value": 1.000000},
+    {"id": "engine.dream80.amp.sustain", "value": 90.000000},
+    {"id": "engine.dream80.amp.release", "value": 1.100000},
+    {"id": "fx.slot1.bypass", "value": 0.000000},
+    {"id": "fx.slot1.mix", "value": 70.000000},
+    {"id": "fx.slot1.p01", "value": 75.000000},
+    {"id": "fx.slot1.p03", "value": 70.000000},
+    {"id": "fx.slot3.bypass", "value": 0.000000},
+    {"id": "fx.slot3.mix", "value": 30.000002},
+    {"id": "fx.slot3.p03", "value": 65.000000}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""]
+}

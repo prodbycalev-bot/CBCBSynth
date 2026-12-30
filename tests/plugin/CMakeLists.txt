@@ -2,6 +2,7 @@
 # processor the format wrappers construct.
 relic_add_test(relic_plugin_tests
     SOURCES
+        PresetProcessorTests.cpp
         ProcessorTests.cpp
     DEPS
         Relic

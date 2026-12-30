@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "preset": {
+    "name": "Brass Section",
+    "author": "Relic Factory",
+    "engine": "dream80",
+    "category": "Brass",
+    "character": ["warm", "punchy"],
+    "genre": ["film", "synthwave"],
+    "description": "Two detuned saws through the ladder with a slow filter attack, the classic polyphonic brass. Press harder to open it further."
+  },
+  "parameters": [
+    {"id": "engine.dream80.osc2.on", "value": 1.000000},
+    {"id": "engine.dream80.osc2.fine", "value": 9.000000},
+    {"id": "engine.dream80.filter.cutoff", "value": 899.999939},
+    {"id": "engine.dream80.filter.resonance", "value": 10.000000},
+    {"id": "engine.dream80.filter.envAmount", "value": 55.000000},
+    {"id": "engine.dream80.filter.pressure", "value": 70.000000},
+    {"id": "engine.dream80.amp.attack", "value": 0.030000},
+    {"id": "engine.dream80.amp.decay", "value": 0.600000},
+    {"id": "engine.dream80.amp.sustain", "value": 85.000000},
+    {"id": "engine.dream80.amp.release", "value": 0.350000},
+    {"id": "engine.dream80.fenv.attack", "value": 0.120000},
+    {"id": "engine.dream80.fenv.decay", "value": 0.900000},
+    {"id": "engine.dream80.fenv.sustain", "value": 45.000000},
+    {"id": "engine.dream80.fenv.release", "value": 0.350000},
+    {"id": "fx.slot1.bypass", "value": 0.000000},
+    {"id": "fx.slot1.mix", "value": 35.000000},
+    {"id": "fx.slot3.bypass", "value": 0.000000},
+    {"id": "fx.slot3.mix", "value": 18.000000},
+    {"id": "fx.slot3.p03", "value": 45.000000}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""]
+}

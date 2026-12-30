@@ -2,6 +2,7 @@
 
 #include "HostModulationAccess.h"
 #include "HostParameterAccess.h"
+#include "HostPresetAccess.h"
 #include "RelicProcessor.h"
 
 #include "MainView.h"
@@ -69,7 +70,9 @@ RelicEditor::RelicEditor(RelicProcessor& processorToUse)
     gui::MainView::Options options;
     options.engineName = processor.engineDisplayName();
     modulation = std::make_unique<HostModulationAccess>(processor);
-    view = std::make_unique<gui::MainView>(access.get(), tapAdapter.get(), options, modulation.get());
+    presets = std::make_unique<HostPresetAccess>(processor);
+    view = std::make_unique<gui::MainView>(
+        access.get(), tapAdapter.get(), options, modulation.get(), presets.get());
     addAndMakeVisible(*view);
 
     constrainer.setFixedAspectRatio(static_cast<double>(kBaseWidth) / static_cast<double>(kBaseHeight));

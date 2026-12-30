@@ -4,6 +4,7 @@
 #include "panels/CentrePanels.h"
 #include "panels/EffectPanels.h"
 #include "panels/HeaderBar.h"
+#include "panels/PresetBrowser.h"
 #include "panels/SynthPanels.h"
 #include "theme/Layout.h"
 #include "theme/Paint.h"
@@ -27,8 +28,10 @@ constexpr float kNewRouteAmount = 0.25f;
 MainView::MainView(ParameterAccess* parameters,
                    AudioTap* tap,
                    const Options& options,
-                   ModulationAccess* modulation)
+                   ModulationAccess* modulation,
+                   PresetAccess* presets)
     : matrixModel(modulation, parameters)
+    , presetAccess(presets)
 {
     setLookAndFeel(&lookAndFeel);
     setSize(L::kWidth, L::kHeight);
@@ -45,7 +48,24 @@ MainView::MainView(ParameterAccess* parameters,
 
     // Back to front: the centre frame first, so the displays sit on it.
     add(std::make_unique<CentreFrame>());
-    add(std::make_unique<HeaderBar>(controlSet, options.dimUnbound, options.engineName));
+    PresetActions actions;
+    if (presetAccess != nullptr)
+    {
+        actions.previous = [this] { stepPreset(-1); };
+        actions.next = [this] { stepPreset(1); };
+        actions.browse = [this]
+        {
+            if (browser->isVisible())
+                browser->close(true);
+            else
+                browser->open();
+        };
+        actions.favourite = [this] { toggleFavourite(); };
+        actions.save = [this] { openSaveDialog(false); };
+        actions.copy = [this] { openSaveDialog(true); };
+        actions.remove = [this] { deleteCurrentPreset(); };
+    }
+    header = &add(std::make_unique<HeaderBar>(controlSet, options.dimUnbound, options.engineName, actions));
     add(std::make_unique<OscillatorPanel>(controlSet));
     add(std::make_unique<LfoPanel>(controlSet));
     add(std::make_unique<VoicePanel>(controlSet));
@@ -71,12 +91,23 @@ MainView::MainView(ParameterAccess* parameters,
     addChildComponent(popup);
     matrixModel.addChangeListener(this);
 
+    if (presetAccess != nullptr)
+    {
+        browser = std::make_unique<PresetBrowser>(*presetAccess);
+        browser->setBounds(L::browser::kBox.rect());
+        browser->onClosed = [this] { syncPreset(); };
+        addChildComponent(*browser);
+    }
+    syncPreset();
+
     if (options.startTimer)
         startTimerHz(t::motion::kDisplayHz);
 }
 
 MainView::~MainView()
 {
+    dialog.reset();
+    browser.reset();
     matrixModel.removeChangeListener(this);
     stopTimer();
     setLookAndFeel(nullptr);
@@ -102,9 +133,202 @@ void MainView::tick()
         c->pollParameter();
 
     matrixModel.poll();
+    syncPreset();
     filterDisplay->refresh();
     for (auto* fx : effectPanels)
         fx->refresh();
+}
+
+juce::Button* MainView::action(std::string_view key) const noexcept
+{
+    for (const auto& [k, button] : controlSet.liveActions)
+        if (k == juce::String{ std::string{ key } })
+            return button;
+
+    return nullptr;
+}
+
+juce::String MainView::presetFieldText() const
+{
+    return header->presetText();
+}
+
+void MainView::syncPreset()
+{
+    if (presetAccess == nullptr)
+    {
+        header->showPreset("Init", false, false, false);
+        return;
+    }
+
+    const auto version = presetAccess->version();
+    if (version == presetVersionShown)
+        return;
+    presetVersionShown = version;
+
+    const auto key = presetAccess->currentKey();
+    bool favourite = false;
+    bool user = false;
+
+    for (const auto& p : presetAccess->presets())
+        if (p.key == key)
+        {
+            favourite = p.favourite;
+            user = !p.factory;
+            break;
+        }
+
+    header->showPreset(presetAccess->currentName(), favourite, key.isNotEmpty(), user);
+
+    if (browser != nullptr && browser->isVisible())
+        browser->refresh();
+}
+
+void MainView::stepPreset(int direction)
+{
+    if (presetAccess == nullptr)
+        return;
+
+    const auto list = presetAccess->presets();
+    if (list.empty())
+        return;
+
+    // From the current preset, or from either end when the sound is not one in the library.
+    const auto count = static_cast<int>(list.size());
+    const auto key = presetAccess->currentKey();
+    int index = -1;
+    for (int i = 0; i < count; ++i)
+        if (list[static_cast<std::size_t>(i)].key == key)
+            index = i;
+
+    // From Init, forward starts at the first preset and back at the last.
+    const auto fromNone = direction > 0 ? 0 : count - 1;
+    const auto next = index < 0 ? fromNone : (index + direction + count) % count;
+    juce::String error;
+    if (!presetAccess->load(list[static_cast<std::size_t>(next)].key, error))
+        showMessage("Could not load the preset", error);
+
+    syncPreset();
+}
+
+void MainView::toggleFavourite()
+{
+    if (presetAccess == nullptr || presetAccess->currentKey().isEmpty())
+        return;
+
+    const auto key = presetAccess->currentKey();
+    bool favourite = false;
+    for (const auto& p : presetAccess->presets())
+        if (p.key == key)
+            favourite = p.favourite;
+
+    presetAccess->setFavourite(key, !favourite);
+    syncPreset();
+}
+
+void MainView::deleteCurrentPreset()
+{
+    if (presetAccess == nullptr)
+        return;
+
+    const auto key = presetAccess->currentKey();
+    const auto name = presetAccess->currentName();
+
+    auto options =
+        juce::MessageBoxOptions::makeOptionsOkCancel(juce::MessageBoxIconType::WarningIcon,
+                                                     "Delete preset",
+                                                     "Delete \"" + name + "\"? The file is removed.",
+                                                     "Delete",
+                                                     "Cancel",
+                                                     this);
+    juce::AlertWindow::showAsync(options,
+                                 [this, key](int result)
+                                 {
+                                     if (result != 1)
+                                         return;
+                                     juce::String error;
+                                     if (!presetAccess->remove(key, error))
+                                         showMessage("Could not delete the preset", error);
+                                     syncPreset();
+                                 });
+}
+
+bool MainView::savePresetAs(const juce::String& name, const juce::String& category, bool overwrite)
+{
+    if (presetAccess == nullptr || name.trim().isEmpty())
+        return false;
+
+    juce::String error;
+    if (!presetAccess->save(name.trim(), category.trim(), overwrite, error))
+    {
+        showMessage("Could not save the preset", error);
+        return false;
+    }
+
+    syncPreset();
+    return true;
+}
+
+void MainView::openSaveDialog(bool asCopy)
+{
+    if (presetAccess == nullptr)
+        return;
+
+    const auto current = presetAccess->currentName();
+    const auto saveName = current == "Init" ? juce::String{ "New Preset" } : current;
+    const auto suggested = asCopy ? current + " copy" : saveName;
+
+    dialog = std::make_unique<juce::AlertWindow>(asCopy ? "Save a copy" : "Save preset",
+                                                 "Saved to your user presets.",
+                                                 juce::MessageBoxIconType::NoIcon,
+                                                 this);
+    dialog->addTextEditor("name", suggested, "Name");
+    dialog->addTextEditor("category", presetAccess->currentCategory(), "Category");
+    dialog->addButton("Save", 1, juce::KeyPress{ juce::KeyPress::returnKey });
+    dialog->addButton("Cancel", 0, juce::KeyPress{ juce::KeyPress::escapeKey });
+
+    dialog->enterModalState(true,
+                            juce::ModalCallbackFunction::create(
+                                [this](int result)
+                                {
+                                    if (result != 1 || dialog == nullptr)
+                                        return;
+
+                                    const auto name = dialog->getTextEditorContents("name").trim();
+                                    const auto category = dialog->getTextEditorContents("category").trim();
+
+                                    if (name.isEmpty())
+                                        return;
+
+                                    if (!presetAccess->userPresetExists(name))
+                                    {
+                                        (void)savePresetAs(name, category, false);
+                                        return;
+                                    }
+
+                                    auto confirm = juce::MessageBoxOptions::makeOptionsOkCancel(
+                                        juce::MessageBoxIconType::QuestionIcon,
+                                        "Replace preset",
+                                        "A user preset called \"" + name + "\" exists. Replace it?",
+                                        "Replace",
+                                        "Cancel",
+                                        this);
+                                    juce::AlertWindow::showAsync(confirm,
+                                                                 [this, name, category](int answer)
+                                                                 {
+                                                                     if (answer == 1)
+                                                                         (void)savePresetAs(
+                                                                             name, category, true);
+                                                                 });
+                                }),
+                            false);
+}
+
+void MainView::showMessage(const juce::String& title, const juce::String& text)
+{
+    juce::AlertWindow::showAsync(juce::MessageBoxOptions::makeOptionsOk(
+                                     juce::MessageBoxIconType::WarningIcon, title, text, "OK", this),
+                                 nullptr);
 }
 
 void MainView::showValue(juce::Component& source, const juce::String& text)

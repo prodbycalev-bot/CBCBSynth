@@ -16,6 +16,7 @@ relic_add_test(relic_param_tests
 
 relic_add_test(relic_state_tests
     SOURCES
+        PresetTests.cpp
         StateTests.cpp
     DEPS
         relic_presets

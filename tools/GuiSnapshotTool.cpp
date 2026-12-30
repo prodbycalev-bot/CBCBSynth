@@ -1,6 +1,6 @@
 // relic_gui_snapshot — renders the editor to a PNG without a host.
 //
-//   relic_gui_snapshot --out editor.png [--scale 2] [--design]
+//   relic_gui_snapshot --out editor.png [--scale 2] [--design] [--browser]
 //
 // Used to compare the editor against the handoff reference
 // (docs/design/gui_handoff/reference/gui_dark_cbcb_1200x760.png, which is 2x) and to check every
@@ -17,8 +17,13 @@
 #include "binding/RegistryModulationAccess.h"
 #include "binding/RegistryParameterAccess.h"
 #include "core/params/ParameterRegistry.h"
+#include "core/presets/PresetLibrary.h"
+#include "core/presets/StateStore.h"
 #include "engines/EngineBase/EngineFactory.h"
 #include "engines/EngineBase/HostParameters.h"
+#include "panels/PresetBrowser.h"
+
+#include <RelicPresets.h>
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -102,9 +107,82 @@ void routeLikeTheDesign(relic::gui::ModMatrixModel& matrix)
     }
 }
 
+/** --browser: the embedded factory bank, listed but not loaded (the picture shows the browser,
+    not a sound). Selecting a row only changes which name the header shows. */
+class BankListing final : public relic::gui::PresetAccess
+{
+public:
+    BankListing()
+    {
+        std::vector<std::pair<juce::String, juce::String>> documents;
+        for (int i = 0; i < RelicPresets::namedResourceListSize; ++i)
+        {
+            int size = 0;
+            const auto* data = RelicPresets::getNamedResource(RelicPresets::namedResourceList[i], size);
+            if (data != nullptr && size > 0)
+                documents.emplace_back(RelicPresets::originalFilenames[i],
+                                       juce::String::fromUTF8(data, size));
+        }
+        library.setFactory(documents);
+    }
+
+    [[nodiscard]] std::vector<relic::gui::PresetListing> presets() const override
+    {
+        std::vector<relic::gui::PresetListing> out;
+        for (const auto& e : library.entries())
+            out.push_back({ e.key,
+                            e.metadata.name,
+                            e.metadata.category,
+                            e.metadata.author,
+                            e.metadata.description,
+                            e.metadata.allTags(),
+                            e.factory,
+                            e.metadata.category == "Pad" });
+        return out;
+    }
+
+    [[nodiscard]] juce::String currentName() const override
+    {
+        const auto i = library.indexOf(current);
+        return i < 0 ? juce::String{ "Init" } : library.entries()[static_cast<std::size_t>(i)].metadata.name;
+    }
+
+    [[nodiscard]] juce::String currentKey() const override { return current; }
+
+    [[nodiscard]] juce::String currentCategory() const override { return {}; }
+
+    bool load(const juce::String& key, juce::String&) override
+    {
+        current = key;
+        ++changes;
+        return true;
+    }
+
+    void loadInit() override { current = {}; }
+
+    bool save(const juce::String&, const juce::String&, bool, juce::String&) override { return false; }
+
+    [[nodiscard]] bool userPresetExists(const juce::String&) const override { return false; }
+
+    bool remove(const juce::String&, juce::String&) override { return false; }
+
+    void setFavourite(const juce::String&, bool) override {}
+
+    [[nodiscard]] juce::MemoryBlock captureState() override { return {}; }
+
+    void restoreState(const juce::MemoryBlock&) override {}
+
+    [[nodiscard]] std::uint64_t version() const override { return changes; }
+
+    relic::PresetLibrary library;
+    juce::String current;
+    std::uint64_t changes = 0;
+};
+
 void usage()
 {
-    (void)std::fputs("usage: relic_gui_snapshot --out <file.png> [--scale <0.75..2>] [--design]\n", stderr);
+    (void)std::fputs(
+        "usage: relic_gui_snapshot --out <file.png> [--scale <0.75..2>] [--design] [--browser]\n", stderr);
 }
 
 } // namespace
@@ -114,6 +192,7 @@ int main(int argc, char** argv)
     juce::String outPath;
     float scale = 1.0f;
     bool design = false;
+    bool browse = false;
 
     for (int i = 1; i < argc; ++i)
     {
@@ -125,6 +204,8 @@ int main(int argc, char** argv)
             scale = juce::String{ argv[++i] }.getFloatValue();
         else if (arg == "--design")
             design = true;
+        else if (arg == "--browser")
+            browse = true;
         else
         {
             usage();
@@ -160,8 +241,19 @@ int main(int argc, char** argv)
         options.engineName = juce::String{ std::string{ engines.front().describe().displayName } };
 
     relic::gui::RegistryModulationAccess modulation{ registry };
-    relic::gui::MainView view{ &access, design ? &signal : nullptr, options, &modulation };
+    BankListing bank;
+    relic::gui::MainView view{
+        &access, design ? &signal : nullptr, options, &modulation, browse ? &bank : nullptr
+    };
     view.setBounds(0, 0, 1200, 760);
+
+    if (browse && view.presetBrowser() != nullptr && !bank.library.entries().empty())
+    {
+        juce::String error;
+        (void)bank.load(bank.library.entries()[8].key, error);
+        view.presetBrowser()->open();
+        view.presetBrowser()->selectRow(8);
+    }
 
     if (design)
         routeLikeTheDesign(view.matrix());

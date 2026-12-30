@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "preset": {
+    "name": "Warm Haze",
+    "author": "Relic Factory",
+    "engine": "dream80",
+    "category": "Pad",
+    "character": ["soft", "warm"],
+    "genre": ["ambient", "lofi"],
+    "description": "Soft pulse pad with tape wow and a dark echo; Age raised for drift between voices."
+  },
+  "parameters": [
+    {"id": "global.age", "value": 60.000004},
+    {"id": "engine.dream80.osc1.wave", "value": 1.000000},
+    {"id": "engine.dream80.osc2.on", "value": 1.000000},
+    {"id": "engine.dream80.osc2.fine", "value": -9.000000},
+    {"id": "engine.dream80.osc2.level", "value": 55.000000},
+    {"id": "engine.dream80.pulseWidth", "value": 42.000000},
+    {"id": "engine.dream80.filter.type", "value": 2.000000},
+    {"id": "engine.dream80.filter.cutoff", "value": 1400.000122},
+    {"id": "engine.dream80.filter.envAmount", "value": 15.000000},
+    {"id": "engine.dream80.amp.attack", "value": 0.700000},
+    {"id": "engine.dream80.amp.sustain", "value": 85.000000},
+    {"id": "engine.dream80.amp.release", "value": 1.800000},
+    {"id": "fx.slot2.bypass", "value": 0.000000},
+    {"id": "fx.slot2.mix", "value": 25.000000},
+    {"id": "fx.slot2.p01", "value": 57.527534},
+    {"id": "fx.slot2.p03", "value": 31.818182},
+    {"id": "fx.slot2.p05", "value": 44.429821},
+    {"id": "fx.slot2.p06", "value": 55.000000},
+    {"id": "fx.slot3.bypass", "value": 0.000000},
+    {"id": "fx.slot3.mix", "value": 30.000002},
+    {"id": "fx.slot3.p03", "value": 65.000000}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""]
+}

@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "preset": {
+    "name": "Velvet Horns",
+    "author": "Relic Factory",
+    "engine": "dream80",
+    "category": "Brass",
+    "character": ["soft", "warm"],
+    "genre": ["ambient", "film"],
+    "description": "Muted brass on the 12 dB filter, rounder than the ladder, with gentle vibrato from the mod wheel."
+  },
+  "parameters": [
+    {"id": "engine.dream80.osc1.wave", "value": 1.000000},
+    {"id": "engine.dream80.osc2.on", "value": 1.000000},
+    {"id": "engine.dream80.osc2.fine", "value": 5.999992},
+    {"id": "engine.dream80.pulseWidth", "value": 38.000000},
+    {"id": "engine.dream80.filter.type", "value": 2.000000},
+    {"id": "engine.dream80.filter.cutoff", "value": 1100.000122},
+    {"id": "engine.dream80.filter.resonance", "value": 12.000000},
+    {"id": "engine.dream80.filter.envAmount", "value": 35.000000},
+    {"id": "engine.dream80.amp.attack", "value": 0.120000},
+    {"id": "engine.dream80.amp.sustain", "value": 85.000000},
+    {"id": "engine.dream80.amp.release", "value": 0.500000},
+    {"id": "engine.dream80.fenv.attack", "value": 0.250000},
+    {"id": "engine.dream80.fenv.sustain", "value": 50.000000},
+    {"id": "engine.dream80.lfo.rate", "value": 5.199998},
+    {"id": "engine.dream80.lfo.wheelVibrato", "value": 0.300000},
+    {"id": "fx.slot3.bypass", "value": 0.000000}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""]
+}

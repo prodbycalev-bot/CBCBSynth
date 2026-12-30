@@ -1008,3 +1008,56 @@ when a slot changes type; ADR-007 already rejected it. *Bypass as a hard switch 
 effect*: every effect would carry its own copy of the same ramp, and a slot with no effect would
 have nothing to fade. *Constructing the new effect on the audio thread at adoption*: allocates and
 runs constructors on the audio thread, which the rules forbid.
+
+---
+
+## ADR-028 — Presets: one format with host state, an embedded factory bank, favourites beside the user's files
+
+**Date** 2026-12-30 · **Status** Accepted
+
+**Context.** Phase 7 needs a preset file format, somewhere for the user's presets and favourites,
+a factory bank that ships inside the plugin, and a way for the editor to load, save and browse
+without seeing the processor (ADR-018). Preset files, their folder and the favourites file are
+permanent once users have them.
+
+**Decision.**
+
+- *A preset is a saved state with a `preset` block.* The same JSON the host state carries
+  (ARCHITECTURE.md §9, ADR-011): `schemaVersion`, `pluginVersion`, then `preset` (name, author,
+  engine, category, character and genre tags, description), parameters, modulation and the effect
+  layout. Presets are written pretty and always list all eight effect slots, so a preset's file
+  says what it sounds like on its own. A host state carries the block too, so a project reopens
+  with the preset's name; a state from before presets has none and loads as an unnamed sound
+  ("Init" in the field). One serializer, one migration chain.
+- *The factory bank is embedded in the binary* (`relic_factory_bank`, from
+  `resources/presets/factory/<engine>/*.json`), so a plugin bundle cannot lose it and no installer
+  step writes it. Keys are `factory:<engine>/<file>` and never change.
+- *The factory files are generated, not hand-edited.* `tools/relic_factory_presets` builds each
+  patch from `tools/presets/<Engine>Bank.h`, where settings are written in their own units (Hz,
+  seconds, %), through the registry and the serializer the plugin uses. A test loads every factory
+  preset and checks the plugin writes the identical file back, so a file cannot drift from what the
+  plugin would save.
+- *User presets are plain files* in a per-platform folder: `~/Library/Audio/Presets/Relic` on
+  macOS (Apple's convention for audio presets), `Documents/Relic/Presets` on Windows,
+  `~/.config/Relic/Presets` on Linux. Subfolders are scanned; a file that does not parse is
+  skipped and reported, never half-loaded. Keys are `user:<relative path>`.
+- *Favourites are a list of keys* in `favourites.json` in the user folder, so factory files are
+  never written and a favourite survives a reinstall.
+- *Loading a preset is a state load.* It goes through the same path as the host's
+  `setStateInformation`, then tells the host which parameters changed, so automation lanes and the
+  generic editor follow.
+- *The editor reaches presets through `gui::PresetAccess`*, a fourth interface beside parameters,
+  the audio tap and routing. Selecting in the browser loads at once (audition); cancelling restores
+  the full state captured when it opened.
+
+**Consequences.** Every preset change is a full state replacement, so a preset can never leave
+part of the previous sound behind. A preset saved by a newer plugin with a higher `schemaVersion`
+fails to load with a message rather than loading partly. Moving the user folder later needs a
+one-time copy. Undo of a preset load and A/B compare (§8.4) are still to come: both are state
+snapshots, and the capture/restore pair the browser uses is the piece they share (RELIC-040).
+
+**Alternatives rejected.** *JUCE's program list as the preset mechanism*: hosts treat it
+inconsistently, it has no tags or folders, and it would make every preset a host-visible program
+change. *Factory presets as files installed beside the plugin*: one more thing an installer can
+fail to do, and a user can edit or delete them. *Favourites as a flag in each preset file*: would
+write to factory files, which then differ from the shipped bytes.

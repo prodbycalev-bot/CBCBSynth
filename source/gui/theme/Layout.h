@@ -79,6 +79,27 @@ inline constexpr int kDividerTop = 14;
 inline constexpr int kDividerBottom = 56;
 } // namespace header
 
+// ----------------------------------------------------------------------------------- preset browser
+
+/** The preset browser: not in the reference image, which shows the header's preset field but not
+    what it opens. It drops down from the field over the centre of the editor, inside the frame. */
+namespace browser
+{
+inline constexpr Box kBox = corners(250, 58, 1000, 560);
+inline constexpr int kPad = 12;
+inline constexpr int kRowGap = 8;
+inline constexpr int kControlHeight = 26;
+inline constexpr int kSearchWidth = 200;
+inline constexpr int kChipWidth = 56;
+inline constexpr int kTagWidth = 130;
+inline constexpr int kButtonWidth = 62;
+inline constexpr int kRowHeight = 24;
+inline constexpr int kDescriptionHeight = 42;
+inline constexpr int kStarWidth = 22;
+inline constexpr int kCategoryWidth = 90;
+inline constexpr int kSourceWidth = 60;
+} // namespace browser
+
 // ------------------------------------------------------------------------------------ left column
 
 namespace osc

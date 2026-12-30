@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "preset": {
+    "name": "Bell Keys",
+    "author": "Relic Factory",
+    "engine": "dream80",
+    "category": "Keys",
+    "character": ["bright", "clean"],
+    "genre": ["ambient", "pop"],
+    "description": "Sines two and four octaves up over the fundamental, with a long decay: bell-like keys."
+  },
+  "parameters": [
+    {"id": "engine.dream80.osc1.wave", "value": 2.000000},
+    {"id": "engine.dream80.osc2.on", "value": 1.000000},
+    {"id": "engine.dream80.osc2.range", "value": 4.000000},
+    {"id": "engine.dream80.osc2.wave", "value": 2.000000},
+    {"id": "engine.dream80.osc2.fine", "value": 3.000000},
+    {"id": "engine.dream80.osc2.level", "value": 45.000000},
+    {"id": "engine.dream80.osc3.on", "value": 1.000000},
+    {"id": "engine.dream80.osc3.range", "value": 5.000000},
+    {"id": "engine.dream80.osc3.wave", "value": 2.000000},
+    {"id": "engine.dream80.osc3.level", "value": 20.000000},
+    {"id": "engine.dream80.filter.cutoff", "value": 11999.999023},
+    {"id": "engine.dream80.filter.envAmount", "value": 0.000000},
+    {"id": "engine.dream80.amp.decay", "value": 3.000000},
+    {"id": "engine.dream80.amp.sustain", "value": 0.000000},
+    {"id": "engine.dream80.amp.release", "value": 1.500000},
+    {"id": "engine.dream80.amp.velocity", "value": 60.000004},
+    {"id": "fx.slot3.bypass", "value": 0.000000},
+    {"id": "fx.slot3.mix", "value": 30.000002},
+    {"id": "fx.slot3.p03", "value": 70.000000}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""]
+}

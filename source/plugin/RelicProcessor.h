@@ -9,6 +9,8 @@
 #include "core/params/GlobalParams.h"
 #include "core/params/ParamFrame.h"
 #include "core/params/ParameterRegistry.h"
+#include "core/presets/PresetLibrary.h"
+#include "core/presets/StateStore.h"
 #include "core/util/ReleasePool.h"
 #include "core/util/RtGuard.h"
 #include "core/voice/MidiRouter.h"
@@ -91,6 +93,9 @@ public:
         it has been created, so an editor opened before playback shows the right one. */
     [[nodiscard]] juce::String engineDisplayName() const;
 
+    /** The active engine's id (`dream80`), named the same way as engineDisplayName(). */
+    [[nodiscard]] juce::String currentEngineId() const;
+
     /** A lossy copy of the output, for the editor's scope and analyser. The editor attaches to it
         when it opens and detaches when it closes. */
     [[nodiscard]] OutputTap& outputTap() noexcept { return tap; }
@@ -125,7 +130,58 @@ public:
     /** Changes whenever a slot's effect type changes, so an open editor can tell. */
     [[nodiscard]] std::uint64_t fxLayoutVersion() const noexcept { return fxVersion; }
 
+    // ---------------------------------------------------------------------------- presets
+
+    /** The factory bank and the user's preset folder, read on first use. Message thread. */
+    [[nodiscard]] PresetLibrary& presetLibrary();
+
+    /** The preset the current state came from, or empty metadata for none (Init, or a project
+        saved before presets existed). */
+    [[nodiscard]] const PresetMetadata& currentPreset() const noexcept { return presetMetadata; }
+
+    /** The library key of the current preset, or empty when it is not in the library. */
+    [[nodiscard]] const juce::String& currentPresetKey() const noexcept { return presetKey; }
+
+    /** Changes whenever the current preset, the library or a favourite changes, so an open editor
+        can tell. */
+    [[nodiscard]] std::uint64_t presetVersion() const noexcept { return presetChanges; }
+
+    /** Loads the library's preset @p key, exactly as a host state load would: parameters, routing
+        and effect types together, then tells the host its parameters moved. On failure nothing
+        changes and @p error says why. */
+    bool loadPreset(const juce::String& key, juce::String& error);
+
+    /** Every parameter at its default, no routing, the default effects: the Init patch. */
+    void loadInitPreset();
+
+    /** The current state as a preset document carrying @p metadata. */
+    [[nodiscard]] juce::String presetDocument(const PresetMetadata& metadata) const;
+
+    /** Saves the current state as a user preset and makes it the current one. Fails, changing
+        nothing, if a user preset of that name exists and @p overwrite is false. */
+    bool saveUserPreset(const PresetMetadata& metadata, bool overwrite, juce::String& error);
+
+    /** Deletes a user preset. The current state is kept; it just no longer names a file. */
+    bool removeUserPreset(const juce::String& key, juce::String& error);
+
+    void setPresetFavourite(const juce::String& key, bool favourite);
+
+    /** Where user presets live, per platform (see the .cpp). */
+    [[nodiscard]] static juce::File defaultUserPresetFolder();
+
+    /** Replaces the user folder, for tests and the snapshot tool. Rescans. */
+    void setUserPresetFolder(const juce::File& folder);
+
 private:
+    /** Applies a parsed state: routing, effect types, the preset's name, and a snap of the
+        smoothed values. Shared by setStateInformation and preset loads. */
+    void applyLoadedState(const StateLoadResult& result);
+
+    /** Tells the host every parameter that changed since @p before (normalised values). */
+    void notifyHostOfChanges(const std::vector<float>& before);
+
+    [[nodiscard]] std::vector<float> normalisedSnapshot() const;
+
     void buildParameters();
 
     /** Compiles `routing` and hands the plan to the audio thread. Message thread. */
@@ -204,6 +260,11 @@ private:
 
     double currentSampleRate = 44100.0;
     int currentBlockSize = 512;
+
+    std::unique_ptr<PresetLibrary> library;
+    PresetMetadata presetMetadata;
+    juce::String presetKey;
+    std::uint64_t presetChanges = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RelicProcessor)
 };

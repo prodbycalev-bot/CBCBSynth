@@ -6,11 +6,13 @@
 #include "core/presets/StateStore.h"
 #include "engines/EngineBase/EngineFactory.h"
 #include "engines/EngineBase/HostParameters.h"
+#include "presets/FactoryPresets.h"
 
 #include <relic/RelicConfig.h>
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <span>
 #include <string_view>
 
@@ -498,6 +500,15 @@ juce::String RelicProcessor::engineDisplayName() const
                            : juce::String{ std::string{ entries.front().describe().displayName } };
 }
 
+juce::String RelicProcessor::currentEngineId() const
+{
+    if (engine != nullptr)
+        return juce::String{ std::string{ engine->describe().id } };
+
+    const auto entries = EngineFactory::entries();
+    return entries.empty() ? juce::String{} : juce::String{ std::string{ entries.front().describe().id } };
+}
+
 juce::AudioProcessorEditor* RelicProcessor::createEditor()
 {
     return new RelicEditor(*this);
@@ -560,7 +571,7 @@ void RelicProcessor::setCurrentProgram(int index)
 const juce::String RelicProcessor::getProgramName(int index)
 {
     juce::ignoreUnused(index);
-    return "Default";
+    return presetMetadata.empty() ? juce::String{ "Init" } : presetMetadata.name;
 }
 
 void RelicProcessor::changeProgramName(int index, const juce::String& newName)
@@ -574,6 +585,7 @@ void RelicProcessor::getStateInformation(juce::MemoryBlock& destData)
     options.modRouting = &routing;
     options.fxSlots = fxStateSection();
     options.exactValues = true;
+    options.metadata = &presetMetadata; // nothing written until a preset has been loaded
     StateStore::writeToBlock(StateStore::save(registry, options), destData);
 }
 
@@ -592,6 +604,11 @@ void RelicProcessor::setStateInformation(const void* data, int sizeInBytes)
         return;
     }
 
+    applyLoadedState(result);
+}
+
+void RelicProcessor::applyLoadedState(const StateLoadResult& result)
+{
     if (!result.unknownIds.isEmpty())
     {
         // Expected when opening a project saved by a build with more engines in it. Worth a note in
@@ -620,10 +637,217 @@ void RelicProcessor::setStateInformation(const void* data, int sizeInBytes)
         setFxSlotType(s, EffectFactory::find(id) != nullptr ? std::string_view{ id } : std::string_view{});
     }
 
+    // The preset it came from, found again in the library when it is there, so the browser can
+    // show it as current. A state from before presets existed names none.
+    presetMetadata = result.metadata;
+    presetKey = {};
+
+    if (!presetMetadata.empty() && library != nullptr)
+        for (const auto& entry : library->entries())
+            if (entry.metadata == presetMetadata)
+            {
+                presetKey = entry.key;
+                break;
+            }
+
+    ++presetChanges;
+
     // Jump straight to the restored values instead of gliding to them from whatever was loaded
     // before; a preset load is not a parameter move.
     globalFrame.snapAll(registry);
     releasePool.drain();
+}
+
+// ------------------------------------------------------------------------------------- presets
+
+juce::File RelicProcessor::defaultUserPresetFolder()
+{
+    // Each platform's usual place for a plugin's user presets: ~/Library/Audio/Presets/<plugin> on
+    // macOS (where hosts look for AU presets too), Documents on Windows, the XDG config folder on
+    // Linux. Nothing is created until the first save.
+#if JUCE_MAC
+    return juce::File::getSpecialLocation(juce::File::userHomeDirectory)
+        .getChildFile("Library/Audio/Presets/Relic");
+#elif JUCE_WINDOWS
+    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Relic/Presets");
+#else
+    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+        .getChildFile("Relic/Presets");
+#endif
+}
+
+PresetLibrary& RelicProcessor::presetLibrary()
+{
+    if (library == nullptr)
+    {
+        library = std::make_unique<PresetLibrary>();
+        library->setFactory(factoryPresetDocuments());
+        library->setUserFolder(defaultUserPresetFolder());
+
+        // The state may have named a preset before the library existed.
+        if (!presetMetadata.empty())
+            for (const auto& entry : library->entries())
+                if (entry.metadata == presetMetadata)
+                {
+                    presetKey = entry.key;
+                    break;
+                }
+    }
+
+    return *library;
+}
+
+void RelicProcessor::setUserPresetFolder(const juce::File& folder)
+{
+    presetLibrary().setUserFolder(folder);
+    ++presetChanges;
+}
+
+std::vector<float> RelicProcessor::normalisedSnapshot() const
+{
+    std::vector<float> values(static_cast<std::size_t>(registry.size()));
+    for (int i = 0; i < registry.size(); ++i)
+        values[static_cast<std::size_t>(i)] = registry.normalised(i);
+    return values;
+}
+
+void RelicProcessor::notifyHostOfChanges(const std::vector<float>& before)
+{
+    // A preset load from the editor changes parameters behind the host's back; each one that moved
+    // is reported as a value change, as a knob turn would be, so a host's own parameter display
+    // and automation lanes follow. A host state load needs none of this: the host asked for it.
+    const auto& hostParameters = getParameters();
+
+    for (int i = 0; i < registry.size() && i < hostParameters.size(); ++i)
+    {
+        const auto now = registry.normalised(i);
+        if (!std::equal_to<float>{}(now, before[static_cast<std::size_t>(i)]))
+            hostParameters[i]->sendValueChangedMessageToListeners(now);
+    }
+
+    updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+}
+
+bool RelicProcessor::loadPreset(const juce::String& key, juce::String& error)
+{
+    auto& lib = presetLibrary();
+    const auto index = lib.indexOf(key);
+
+    if (index < 0)
+    {
+        error = "That preset is no longer in the library.";
+        return false;
+    }
+
+    const auto document = lib.document(index);
+
+    if (document.isEmpty())
+    {
+        error = "The preset file could not be read.";
+        return false;
+    }
+
+    const auto before = normalisedSnapshot();
+    const auto result = StateStore::load(registry, document);
+
+    if (!result.ok)
+    {
+        error = "The preset could not be loaded: " + result.error;
+        return false;
+    }
+
+    applyLoadedState(result);
+    presetKey = key; // the library's own entry, even if its metadata matches another's
+    notifyHostOfChanges(before);
+    return true;
+}
+
+void RelicProcessor::loadInitPreset()
+{
+    // An empty parameter list is every default; no modulation or fx section is an empty matrix and
+    // the default effects.
+    const auto document =
+        juce::String{ "{\"schemaVersion\":" } + juce::String{ kStateSchemaVersion } + ",\"parameters\":[]}";
+    const auto before = normalisedSnapshot();
+    const auto result = StateStore::load(registry, document);
+    jassert(result.ok);
+
+    if (result.ok)
+    {
+        applyLoadedState(result);
+        notifyHostOfChanges(before);
+    }
+}
+
+juce::String RelicProcessor::presetDocument(const PresetMetadata& metadata) const
+{
+    StateSaveOptions options;
+    options.pretty = true;
+    options.modRouting = &routing;
+    options.metadata = &metadata;
+
+    // Presets always say which effect is in each slot, default layout or not, so a preset sounds
+    // the same if a later release changes the defaults.
+    for (const auto& type : fxTypes)
+        options.fxSlots.add(juce::String{ type });
+
+    return StateStore::save(registry, options);
+}
+
+bool RelicProcessor::saveUserPreset(const PresetMetadata& metadata, bool overwrite, juce::String& error)
+{
+    if (metadata.name.trim().isEmpty())
+    {
+        error = "A preset needs a name.";
+        return false;
+    }
+
+    auto named = metadata;
+    named.name = metadata.name.trim();
+
+    juce::String key;
+    const auto saved = presetLibrary().saveUser(named.name, presetDocument(named), overwrite, key);
+
+    if (saved.failed())
+    {
+        error = saved.getErrorMessage();
+        return false;
+    }
+
+    presetMetadata = named;
+    presetKey = key;
+    ++presetChanges;
+    updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+    return true;
+}
+
+bool RelicProcessor::removeUserPreset(const juce::String& key, juce::String& error)
+{
+    const auto removed = presetLibrary().removeUser(key);
+
+    if (removed.failed())
+    {
+        error = removed.getErrorMessage();
+        return false;
+    }
+
+    if (presetKey == key)
+        presetKey = {};
+
+    ++presetChanges;
+    return true;
+}
+
+void RelicProcessor::setPresetFavourite(const juce::String& key, bool favourite)
+{
+    // The favourite still shows for this session; it is just not remembered. DBG compiles to
+    // nothing in release, hence the braces.
+    if (presetLibrary().setFavourite(key, favourite).failed())
+    {
+        DBG("Relic: could not write the favourites file");
+    }
+
+    ++presetChanges;
 }
 
 } // namespace relic

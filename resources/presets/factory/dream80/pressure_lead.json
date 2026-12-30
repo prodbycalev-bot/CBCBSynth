@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "preset": {
+    "name": "Pressure Lead",
+    "author": "Relic Factory",
+    "engine": "dream80",
+    "category": "Lead",
+    "character": ["expressive", "soft"],
+    "genre": ["ambient", "jazz"],
+    "description": "Made for MPE and aftertouch: pressure opens the filter and, through a second slot, adds vibrato depth."
+  },
+  "parameters": [
+    {"id": "engine.dream80.osc1.wave", "value": 1.000000},
+    {"id": "engine.dream80.pulseWidth", "value": 35.000000},
+    {"id": "engine.dream80.filter.type", "value": 1.000000},
+    {"id": "engine.dream80.filter.cutoff", "value": 899.999939},
+    {"id": "engine.dream80.filter.resonance", "value": 30.000002},
+    {"id": "engine.dream80.filter.envAmount", "value": 15.000000},
+    {"id": "engine.dream80.filter.pressure", "value": 100.000000},
+    {"id": "engine.dream80.amp.attack", "value": 0.050000},
+    {"id": "engine.dream80.amp.sustain", "value": 90.000000},
+    {"id": "engine.dream80.amp.release", "value": 0.500000},
+    {"id": "engine.dream80.lfo.rate", "value": 4.999999},
+    {"id": "engine.dream80.lfo.wheelVibrato", "value": 0.000000},
+    {"id": "mod.slot01.amount", "value": 25.000000},
+    {"id": "mod.slot02.amount", "value": 15.000000},
+    {"id": "fx.slot3.bypass", "value": 0.000000},
+    {"id": "fx.slot3.p03", "value": 60.000004}
+  ],
+  "modulation": [
+    {"slot": 1, "source": "mpe.pressure", "via": "", "dest": "engine.dream80.lfo.wheelVibrato", "curve": "linear", "steps": 8, "polarity": "source", "lagMs": 0.0, "min": -1.0, "max": 1.0},
+    {"slot": 2, "source": "mpe.slide", "via": "", "dest": "engine.dream80.filter.cutoff", "curve": "linear", "steps": 8, "polarity": "source", "lagMs": 0.0, "min": -1.0, "max": 1.0}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""]
+}

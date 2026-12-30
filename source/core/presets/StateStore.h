@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PresetMetadata.h"
 #include "core/modulation/ModRouting.h"
 #include "core/params/ParameterRegistry.h"
 
@@ -42,6 +43,10 @@ struct StateSaveOptions
         state-reproducibility tests). A load of a state at the current schema version restores `n`
         exactly; an older state, which a migration may have rewritten, uses `value`. */
     bool exactValues = false;
+
+    /** Written as a `preset` section ahead of the parameters when not null and not empty: preset
+        files always, host state once a preset has been loaded. */
+    const PresetMetadata* metadata = nullptr;
 };
 
 /** Outcome of StateStore::load. */
@@ -69,6 +74,9 @@ struct StateLoadResult
     /** The `fx` section's slot types, as saved; empty when the state has none, which means the
         default layout. */
     juce::StringArray fxSlots;
+
+    /** The `preset` section; empty when the state has none. */
+    PresetMetadata metadata;
 };
 
 /** Serialises and restores plugin state.
@@ -105,6 +113,14 @@ public:
         On failure the registry is left untouched.
     */
     [[nodiscard]] static StateLoadResult load(ParameterRegistry& registry, const juce::String& json);
+
+    /** The `preset` section of a document, without parsing or applying anything else: what the
+        preset browser reads for every file it lists. Empty metadata when the document is not JSON
+        or has no section. */
+    [[nodiscard]] static PresetMetadata readMetadata(const juce::String& json);
+
+    /** The `pluginVersion` a document was written by, or empty. */
+    [[nodiscard]] static juce::String readPluginVersion(const juce::String& json);
 
     /** Wraps a JSON document for `getStateInformation`: a magic word, the wrapper version and a
         deflated payload. The magic word lets a future format change be detected rather than

@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "preset": {
+    "name": "Noise Wind",
+    "author": "Relic Factory",
+    "engine": "dream80",
+    "category": "Effect",
+    "character": ["airy", "evolving"],
+    "genre": ["ambient", "film"],
+    "description": "Filtered noise for wind and surf: the LFO sweeps a resonant filter, and key position sets its centre."
+  },
+  "parameters": [
+    {"id": "engine.dream80.osc1.on", "value": 0.000000},
+    {"id": "engine.dream80.noise.level", "value": 80.000000},
+    {"id": "engine.dream80.filter.type", "value": 2.000000},
+    {"id": "engine.dream80.filter.cutoff", "value": 899.999939},
+    {"id": "engine.dream80.filter.resonance", "value": 60.000004},
+    {"id": "engine.dream80.filter.keyTrack", "value": 100.000000},
+    {"id": "engine.dream80.filter.envAmount", "value": 0.000000},
+    {"id": "engine.dream80.amp.attack", "value": 1.500000},
+    {"id": "engine.dream80.amp.sustain", "value": 100.000000},
+    {"id": "engine.dream80.amp.release", "value": 3.000000},
+    {"id": "engine.dream80.lfo.wave", "value": 0.000000},
+    {"id": "engine.dream80.lfo.rate", "value": 0.080000},
+    {"id": "engine.dream80.lfo.amount", "value": 40.000000},
+    {"id": "mod.slot01.amount", "value": 30.000000},
+    {"id": "fx.slot3.bypass", "value": 0.000000},
+    {"id": "fx.slot3.mix", "value": 45.000000},
+    {"id": "fx.slot3.p02", "value": 90.000000},
+    {"id": "fx.slot3.p03", "value": 85.000000}
+  ],
+  "modulation": [
+    {"slot": 1, "source": "modWheel", "via": "", "dest": "engine.dream80.filter.resonance", "curve": "linear", "steps": 8, "polarity": "source", "lagMs": 0.0, "min": -1.0, "max": 1.0}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""]
+}

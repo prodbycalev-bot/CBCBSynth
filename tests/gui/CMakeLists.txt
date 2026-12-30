@@ -6,6 +6,7 @@ relic_add_test(relic_gui_tests
         BindingTests.cpp
         DisplayTests.cpp
         ModMatrixGuiTests.cpp
+        PresetGuiTests.cpp
         ReviewDocTests.cpp
     DEPS
         relic_gui_kit

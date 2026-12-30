@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "preset": {
+    "name": "Swell Brass",
+    "author": "Relic Factory",
+    "engine": "dream80",
+    "category": "Brass",
+    "character": ["evolving", "warm"],
+    "genre": ["film"],
+    "description": "Slow-swelling brass: the filter envelope opens over a second, and the mod wheel adds resonance."
+  },
+  "parameters": [
+    {"id": "engine.dream80.osc2.on", "value": 1.000000},
+    {"id": "engine.dream80.osc2.fine", "value": -8.000000},
+    {"id": "engine.dream80.osc3.on", "value": 1.000000},
+    {"id": "engine.dream80.osc3.wave", "value": 0.000000},
+    {"id": "engine.dream80.osc3.level", "value": 35.000000},
+    {"id": "engine.dream80.filter.cutoff", "value": 599.999573},
+    {"id": "engine.dream80.filter.resonance", "value": 20.000000},
+    {"id": "engine.dream80.filter.envAmount", "value": 60.000000},
+    {"id": "engine.dream80.amp.attack", "value": 0.600000},
+    {"id": "engine.dream80.amp.sustain", "value": 90.000000},
+    {"id": "engine.dream80.amp.release", "value": 0.800000},
+    {"id": "engine.dream80.fenv.attack", "value": 1.100000},
+    {"id": "engine.dream80.fenv.decay", "value": 2.000000},
+    {"id": "engine.dream80.fenv.sustain", "value": 60.000004},
+    {"id": "mod.slot01.amount", "value": 45.000000},
+    {"id": "mod.slot02.amount", "value": 12.000000},
+    {"id": "fx.slot1.bypass", "value": 0.000000},
+    {"id": "fx.slot1.mix", "value": 40.000000},
+    {"id": "fx.slot1.p01", "value": 25.000000},
+    {"id": "fx.slot3.bypass", "value": 0.000000},
+    {"id": "fx.slot3.mix", "value": 30.000002},
+    {"id": "fx.slot3.p02", "value": 70.000000},
+    {"id": "fx.slot3.p03", "value": 60.000004}
+  ],
+  "modulation": [
+    {"slot": 1, "source": "modWheel", "via": "", "dest": "engine.dream80.filter.resonance", "curve": "linear", "steps": 8, "polarity": "source", "lagMs": 0.0, "min": -1.0, "max": 1.0},
+    {"slot": 2, "source": "vel", "via": "", "dest": "engine.dream80.filter.cutoff", "curve": "linear", "steps": 8, "polarity": "source", "lagMs": 0.0, "min": -1.0, "max": 1.0}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""]
+}

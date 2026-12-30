@@ -2,6 +2,7 @@
 
 #include "binding/ModulationAccess.h"
 #include "binding/ParameterAccess.h"
+#include "binding/PresetAccess.h"
 #include "components/BindableControl.h"
 #include "components/Widgets.h"
 #include "display/AudioTap.h"
@@ -20,14 +21,17 @@ namespace relic::gui
 class ScopePanel;
 class FilterDisplayPanel;
 class EffectPanel;
+class HeaderBar;
+class PresetBrowser;
 
 /** The whole editor at its 1200 x 760 base size (ADR-015). The plugin's editor scales it with a
     transform; nothing in here knows about the processor.
 
-    What it touches of the plugin is exactly three interfaces: ParameterAccess, to bind controls to
+    What it touches of the plugin is exactly four interfaces: ParameterAccess, to bind controls to
     parameters, AudioTap, to feed the displays from the audio thread's lock-free FIFO (handoff,
-    "Architecture notes"), and ModulationAccess, the mod matrix's routing (ADR-026). Any may be
-    null, which is how the tests and the snapshot tool build it.
+    "Architecture notes"), ModulationAccess, the mod matrix's routing (ADR-026), and PresetAccess,
+    the preset library (ADR-028). Any may be null, which is how the tests and the snapshot tool
+    build it.
 */
 class MainView final : public juce::Component,
                        public ValuePopupHost,
@@ -54,7 +58,8 @@ public:
     MainView(ParameterAccess* parameters,
              AudioTap* tap,
              const Options& options,
-             ModulationAccess* modulation = nullptr);
+             ModulationAccess* modulation = nullptr,
+             PresetAccess* presets = nullptr);
     ~MainView() override;
 
     void paint(juce::Graphics& g) override;
@@ -84,10 +89,32 @@ public:
     /** The control with this key, or null. */
     [[nodiscard]] BindableControl* control(std::string_view key) const noexcept;
 
+    /** The header button with this action key (header.preset.save...), or null. */
+    [[nodiscard]] juce::Button* action(std::string_view key) const noexcept;
+
+    /** The preset browser, or null without a PresetAccess. */
+    [[nodiscard]] PresetBrowser* presetBrowser() const noexcept { return browser.get(); }
+
+    /** The header's preset field text. */
+    [[nodiscard]] juce::String presetFieldText() const;
+
+    /** Preset actions, as the header's buttons run them; public for the tests. */
+    void stepPreset(int direction);
+    void toggleFavourite();
+    void deleteCurrentPreset();
+
+    /** Saves under @p name and @p category, asking first in a dialog when it would replace an
+        existing user preset unless @p overwrite. Returns false when nothing was saved. */
+    bool savePresetAs(const juce::String& name, const juce::String& category, bool overwrite);
+
 private:
     void timerCallback() override { tick(); }
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
+
+    void syncPreset();
+    void openSaveDialog(bool asCopy);
+    void showMessage(const juce::String& title, const juce::String& text);
 
     RelicLookAndFeel lookAndFeel;
     ControlSet controlSet;
@@ -99,6 +126,12 @@ private:
     ValuePopup popup;
     juce::Component* popupOwner = nullptr;
     int frame = 0;
+
+    PresetAccess* presetAccess = nullptr;
+    HeaderBar* header = nullptr;
+    std::unique_ptr<PresetBrowser> browser;
+    std::unique_ptr<juce::AlertWindow> dialog;
+    std::uint64_t presetVersionShown = ~std::uint64_t{ 0 };
 };
 
 } // namespace relic::gui

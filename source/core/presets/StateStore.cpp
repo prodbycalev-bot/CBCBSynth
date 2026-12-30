@@ -31,6 +31,49 @@ constexpr const char* kKeyModulation = "modulation";
 constexpr const char* kKeyFx = "fx";
 constexpr const char* kKeyValue = "value";
 constexpr const char* kKeyExactNormalised = "n";
+constexpr const char* kKeyPreset = "preset";
+
+// The preset section's keys, in the order they are written.
+constexpr const char* kKeyName = "name";
+constexpr const char* kKeyAuthor = "author";
+constexpr const char* kKeyEngine = "engine";
+constexpr const char* kKeyCategory = "category";
+constexpr const char* kKeyCharacter = "character";
+constexpr const char* kKeyGenre = "genre";
+constexpr const char* kKeyDescription = "description";
+
+juce::String stringList(const juce::StringArray& items)
+{
+    juce::Array<juce::var> list;
+    for (const auto& item : items)
+        list.add(item);
+    return juce::JSON::toString(juce::var{ list }, true);
+}
+
+juce::StringArray readStringList(const juce::var& value)
+{
+    juce::StringArray items;
+    if (const auto* list = value.getArray(); list != nullptr)
+        for (const auto& item : *list)
+            if (item.isString() && item.toString().isNotEmpty())
+                items.add(item.toString());
+    return items;
+}
+
+PresetMetadata metadataFrom(const juce::var& section)
+{
+    PresetMetadata m;
+    if (!section.isObject())
+        return m;
+    m.name = section[kKeyName].toString();
+    m.author = section[kKeyAuthor].toString();
+    m.engine = section[kKeyEngine].toString();
+    m.category = section[kKeyCategory].toString();
+    m.character = readStringList(section[kKeyCharacter]);
+    m.genre = readStringList(section[kKeyGenre]);
+    m.description = section[kKeyDescription].toString();
+    return m;
+}
 
 /** Fixed 6-decimal formatting, matching the parameter manifest, so a state file is stable and
     diffable rather than varying with locale or default precision.
@@ -175,6 +218,25 @@ juce::String StateStore::save(const ParameterRegistry& registry, const StateSave
     json << indent1 << "\"" << kKeySchemaVersion << "\":" << space << kStateSchemaVersion << "," << newline;
     json << indent1 << "\"" << kKeyPluginVersion << "\":" << space << "\"" << kVersionString << "\","
          << newline;
+
+    if (options.metadata != nullptr && !options.metadata->empty())
+    {
+        // One key a line, in a fixed order, so a preset file diffs cleanly.
+        const auto& m = *options.metadata;
+        const auto text = [](const juce::String& s) { return juce::JSON::toString(s); };
+        juce::StringArray lines;
+        lines.add(indent2 + "\"" + kKeyName + "\":" + space + text(m.name));
+        lines.add(indent2 + "\"" + kKeyAuthor + "\":" + space + text(m.author));
+        lines.add(indent2 + "\"" + kKeyEngine + "\":" + space + text(m.engine));
+        lines.add(indent2 + "\"" + kKeyCategory + "\":" + space + text(m.category));
+        lines.add(indent2 + "\"" + kKeyCharacter + "\":" + space + stringList(m.character));
+        lines.add(indent2 + "\"" + kKeyGenre + "\":" + space + stringList(m.genre));
+        lines.add(indent2 + "\"" + kKeyDescription + "\":" + space + text(m.description));
+
+        json << indent1 << "\"" << kKeyPreset << "\":" << space << "{" << newline;
+        json << lines.joinIntoString("," + newline) << newline;
+        json << indent1 << "}," << newline;
+    }
     json << indent1 << "\"" << kKeyParameters << "\":" << space << "[" << newline;
     json << entries.joinIntoString("," + newline) << newline;
     json << indent1 << "]";
@@ -306,8 +368,26 @@ StateLoadResult StateStore::load(ParameterRegistry& registry, const juce::String
             result.fxSlots.add(slot.isString() ? slot.toString() : juce::String{});
     }
 
+    result.metadata = metadataFrom(parsed[kKeyPreset]);
+
     result.ok = true;
     return result;
+}
+
+PresetMetadata StateStore::readMetadata(const juce::String& json)
+{
+    juce::var parsed;
+    if (juce::JSON::parse(json, parsed).failed() || !parsed.isObject())
+        return {};
+    return metadataFrom(parsed[kKeyPreset]);
+}
+
+juce::String StateStore::readPluginVersion(const juce::String& json)
+{
+    juce::var parsed;
+    if (juce::JSON::parse(json, parsed).failed() || !parsed.isObject())
+        return {};
+    return parsed[kKeyPluginVersion].toString();
 }
 
 void StateStore::writeToBlock(const juce::String& json, juce::MemoryBlock& destination)

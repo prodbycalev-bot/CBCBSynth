@@ -16,3 +16,13 @@ juce_add_binary_data(relic_gui_assets
         "${RELIC_RESOURCE_ROOT}/fonts/Inter-Bold.otf"
         "${RELIC_RESOURCE_ROOT}/fonts/JetBrainsMono-Medium.ttf")
 set_target_properties(relic_gui_assets PROPERTIES FOLDER "relic" POSITION_INDEPENDENT_CODE ON)
+
+# The factory preset bank, written by tools/relic_factory_presets (ARCHITECTURE.md §9). Embedded so
+# that a plugin bundle always has it; the user's own presets live in a folder on disk.
+file(GLOB_RECURSE relic_factory_preset_files CONFIGURE_DEPENDS "${RELIC_RESOURCE_ROOT}/presets/factory/*.json")
+list(SORT relic_factory_preset_files)
+juce_add_binary_data(relic_factory_bank
+    NAMESPACE RelicPresets
+    HEADER_NAME RelicPresets.h
+    SOURCES ${relic_factory_preset_files})
+set_target_properties(relic_factory_bank PROPERTIES FOLDER "relic" POSITION_INDEPENDENT_CODE ON)

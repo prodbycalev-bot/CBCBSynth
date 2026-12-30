@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "preset": {
+    "name": "Glass Strings",
+    "author": "Relic Factory",
+    "engine": "dream80",
+    "category": "Strings",
+    "character": ["bright", "airy"],
+    "genre": ["ambient", "pop"],
+    "description": "Thin, high strings: two octaves of pulse with a moving pulse width, through the high-pass."
+  },
+  "parameters": [
+    {"id": "engine.dream80.osc1.range", "value": 3.000000},
+    {"id": "engine.dream80.osc1.wave", "value": 1.000000},
+    {"id": "engine.dream80.osc2.on", "value": 1.000000},
+    {"id": "engine.dream80.osc2.wave", "value": 1.000000},
+    {"id": "engine.dream80.osc2.fine", "value": 4.999992},
+    {"id": "engine.dream80.pulseWidth", "value": 30.000002},
+    {"id": "engine.dream80.hpf.cutoff", "value": 320.000000},
+    {"id": "engine.dream80.filter.cutoff", "value": 7000.000000},
+    {"id": "engine.dream80.filter.envAmount", "value": 0.000000},
+    {"id": "engine.dream80.amp.attack", "value": 0.350000},
+    {"id": "engine.dream80.amp.sustain", "value": 90.000000},
+    {"id": "engine.dream80.amp.release", "value": 1.400000},
+    {"id": "engine.dream80.lfo.rate", "value": 0.400000},
+    {"id": "mod.slot01.amount", "value": 30.000000},
+    {"id": "fx.slot1.bypass", "value": 0.000000},
+    {"id": "fx.slot1.mix", "value": 60.000004},
+    {"id": "fx.slot1.p01", "value": 100.000000},
+    {"id": "fx.slot3.bypass", "value": 0.000000},
+    {"id": "fx.slot3.mix", "value": 35.000000},
+    {"id": "fx.slot3.p03", "value": 70.000000},
+    {"id": "fx.slot3.p05", "value": 90.977722}
+  ],
+  "modulation": [
+    {"slot": 1, "source": "lfo.v1", "via": "", "dest": "engine.dream80.pulseWidth", "curve": "linear", "steps": 8, "polarity": "source", "lagMs": 0.0, "min": -1.0, "max": 1.0}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""]
+}

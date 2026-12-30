@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "preset": {
+    "name": "Aurora",
+    "author": "Relic Factory",
+    "engine": "dream80",
+    "category": "Pad",
+    "character": ["bright", "evolving", "wide"],
+    "genre": ["ambient"],
+    "description": "A shimmering pad for the macros: Macro 1 opens the filter, Macro 2 brings in the plate."
+  },
+  "parameters": [
+    {"id": "engine.dream80.osc2.on", "value": 1.000000},
+    {"id": "engine.dream80.osc2.range", "value": 3.000000},
+    {"id": "engine.dream80.osc3.on", "value": 1.000000},
+    {"id": "engine.dream80.osc3.range", "value": 4.000000},
+    {"id": "engine.dream80.osc3.wave", "value": 2.000000},
+    {"id": "engine.dream80.osc3.level", "value": 25.000000},
+    {"id": "engine.dream80.filter.cutoff", "value": 1499.999878},
+    {"id": "engine.dream80.filter.resonance", "value": 25.000000},
+    {"id": "engine.dream80.filter.envAmount", "value": 25.000000},
+    {"id": "engine.dream80.amp.attack", "value": 1.200000},
+    {"id": "engine.dream80.amp.sustain", "value": 90.000000},
+    {"id": "engine.dream80.amp.release", "value": 3.000000},
+    {"id": "engine.dream80.fenv.attack", "value": 2.000000},
+    {"id": "engine.dream80.fenv.sustain", "value": 50.000000},
+    {"id": "mod.slot01.amount", "value": 40.000000},
+    {"id": "mod.slot02.amount", "value": 50.000000},
+    {"id": "fx.slot1.bypass", "value": 0.000000},
+    {"id": "fx.slot1.p01", "value": 75.000000},
+    {"id": "fx.slot3.bypass", "value": 0.000000},
+    {"id": "fx.slot3.p02", "value": 90.000000},
+    {"id": "fx.slot3.p03", "value": 85.000000},
+    {"id": "fx.slot3.p06", "value": 60.000004}
+  ],
+  "modulation": [
+    {"slot": 1, "source": "macro.1", "via": "", "dest": "engine.dream80.filter.cutoff", "curve": "linear", "steps": 8, "polarity": "source", "lagMs": 80.0, "min": -1.0, "max": 1.0},
+    {"slot": 2, "source": "macro.2", "via": "", "dest": "fx.slot3.mix", "curve": "linear", "steps": 8, "polarity": "source", "lagMs": 80.0, "min": -1.0, "max": 1.0}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""]
+}

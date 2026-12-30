@@ -4,15 +4,18 @@
 # nothing but juce_core, and ADR-011 has preset files and host state sharing one serializer, so it
 # belongs here: core, headless, and testable without constructing an AudioProcessor.
 #
-# TODO(phase-7): preset metadata (name, author, tags, favourite), the factory/user folder layout and
-# the schema migration functions for preset files join this module. See docs/ROADMAP.md §Phase 7.
+# Preset files are the same serializer plus a `preset` metadata section; PresetLibrary is the
+# factory bank and the user folder, with search, tags and favourites (Phase 7).
 
 relic_add_module(relic_presets
     SOURCES
         ModRoutingIo.cpp
+        PresetLibrary.cpp
         StateStore.cpp
     HEADERS
         ModRoutingIo.h
+        PresetLibrary.h
+        PresetMetadata.h
         StateStore.h
     DEPS
         relic_modulation

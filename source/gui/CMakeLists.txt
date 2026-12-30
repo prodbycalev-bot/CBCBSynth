@@ -27,6 +27,7 @@ relic_add_module(relic_gui_kit
         panels/CentrePanels.cpp
         panels/EffectPanels.cpp
         panels/HeaderBar.cpp
+        panels/PresetBrowser.cpp
         panels/Panel.cpp
         panels/SynthPanels.cpp
         theme/Assets.cpp
@@ -37,6 +38,7 @@ relic_add_module(relic_gui_kit
         MainView.h
         binding/ParamBinding.h
         binding/ModulationAccess.h
+        binding/PresetAccess.h
         binding/ParameterAccess.h
         binding/RegistryModulationAccess.h
         binding/RegistryParameterAccess.h
@@ -56,6 +58,7 @@ relic_add_module(relic_gui_kit
         panels/ControlCatalogue.h
         panels/EffectPanels.h
         panels/HeaderBar.h
+        panels/PresetBrowser.h
         panels/Panel.h
         panels/SynthPanels.h
         theme/Assets.h
