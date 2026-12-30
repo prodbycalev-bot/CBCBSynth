@@ -12,7 +12,8 @@ Phase 6 is partly done.** Phases run in the user's chosen order
 the mod matrix wired through it and editable from the editor (ADR-025, ADR-026); Phase 6 has the
 8-slot rack with its 144 host parameters, the swap protocol, saved slot types, and three units (BBD
 chorus, tape delay, plate) driven by the editor's CHORUS, DELAY and REVERB panels (ADR-027), plus
-phaser, flanger, drive and compressor. Still open: 8 units, the type menus, and the parallel split
+phaser, flanger, drive, compressor, BBD delay, spring, hall and vintage EQ. Still open: 4 units, the
+type menus, and the parallel split
 and reorder (RELIC-037 to RELIC-039). The brief's budget case
 (8 voices, 8 mod slots, 4 effects, 2x) is now about 92 % of the budget on both the local tier and
 the macOS runner, down from 103 % and 101 % (RELIC-033, closed). Phase 7 has the preset format
@@ -246,9 +247,10 @@ Brought forward: the CBCB editor from the GUI handoff (`docs/design/gui_handoff/
 - [~] Units: **done:** BBD Chorus/Ensemble (5 modes, compander-scaled hiss), Tape Delay (wow/flutter,
       saturation, head bump; multi-head is RELIC-038), Plate (Dattorro), Phaser (4/6/8/12 stages,
       Classic and Deep voicings), Flanger (through-zero), Drive (tube/tape/transistor/diode/fold,
-      ADAA), Compressor (opto/VCA/FET; sidechain input is RELIC-043). **To do (RELIC-038):** BBD
-      Delay · Spring Reverb (dispersive allpass, drip, tank shake) · Hall · Bit/Rate Reducer ·
-      Vintage EQ (shelves + 3-band console) · Ducker (MIDI/sidechain) · Stereo Imager · Rotary
+      ADAA), Compressor (opto/VCA/FET; sidechain input is RELIC-043), BBD Delay (clock-tied band,
+      darkening repeats), Spring Reverb (dispersive allpass chain, drip, tank shake), Hall (8-line
+      FDN), Vintage EQ (program shelves and atten, 3-band console). **To do (RELIC-038):**
+      Bit/Rate Reducer · Ducker (MIDI/sidechain) · Stereo Imager · Rotary
 - [~] Every FX param is a mod destination (done); FX export sources (`gr`, `env`) are RELIC-039
 - [~] Type change via the swap protocol, click-free (done); reorder is RELIC-039
 - [x] Tests per unit + rack tests; CPU numbers per unit in PERFORMANCE.md
@@ -366,7 +368,7 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | RELIC-035 | No drag-and-drop from a source to a knob | Phase 5 | Brief §6.3's second way to make a route. Sources have no on-screen handles in the reference design; the menu covers the function meanwhile |
 | RELIC-036 | Matrix rows are not reachable by keyboard or screen reader | Phase 9 | Brief §8.3 accessibility. The list paints its rows rather than making a component per row; each needs an accessibility handler with its source, amount and destination |
 | RELIC-037 | FX in the editor and host: no slot type menu (DELAY TYPE, REVERB TYPE stay unbound), no control for the tape delay's ten-step Sync (the panel's SYNC LED is unbound), no bottom-dock rack view of all 8 slots and their other parameters; the panels assume slots 1–3 hold their default effects; the host's automation list and the matrix's destination menu show generic "FX 1 Param 3" names and 0–100 % values | Phase 6 | ADR-027. The editor already presents the effect's own units through its bindings; the host side needs the slot layout at the processor's parameter objects, swapped as the layout changes |
-| RELIC-038 | 8 effect units not built (BBD Delay, Spring, Hall, Bit/Rate Reducer, Vintage EQ, Ducker, Stereo Imager, Rotary), and the tape delay's multi-head mode | Phase 6 | Brief §7. Each follows `source/core/fx/units/<Name>/` and one `relic_add_effect` line; the shared tests in `tests/fx/EffectUnitTests.cpp` cover it as soon as it registers |
+| RELIC-038 | 4 effect units not built (Bit/Rate Reducer, Ducker, Stereo Imager, Rotary), and the tape delay's multi-head mode | Phase 6 | Brief §7. Each follows `source/core/fx/units/<Name>/` and one `relic_add_effect` line; the shared tests in `tests/fx/EffectUnitTests.cpp` cover it as soon as it registers |
 | RELIC-039 | Rack routing: no parallel A∥B split with crossfade, no slot reorder, no FX-exported mod sources (`gr`, `env`) | Phase 6 | ARCHITECTURE.md §10. Reorder goes through the same swap protocol; exported sources need a global source slot per slot in the matrix |
 | RELIC-040 | No undo of a preset load, no A/B compare, no "modified" marker on the preset name | Phase 9 | Brief §8.4. All three are state snapshots; the browser's capture/restore (ADR-028) is the shared piece. The header's A, B and swap buttons stay disabled until then |
 | RELIC-041 | The browser lists user presets flat; subfolders are scanned but not shown as folders, and there is no "reveal in Finder" or import | Phase 9 | ADR-028 |

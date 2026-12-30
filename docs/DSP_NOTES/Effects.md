@@ -197,3 +197,98 @@ the gain reduction is not yet a mod source (RELIC-039).
 - [ ] VCA on a drum bus: punchy glue.
 - [ ] FET, fast attack, 20:1: aggressive, upfront.
 
+## BBD delay (`bbdDelay`)
+
+**Inspired by:** bucket-brigade echo pedals built on a single long BBD (the Electro-Harmonix Memory
+Man family, the Boss DM-2): dark, warm repeats whose bandwidth falls as the delay lengthens.
+
+**Topology modelled.** One 8192-stage bucket brigade per side. The clock that sets the delay also
+sets the band: a BBD samples at 2N / delay, so the anti-alias and reconstruction filters must sit
+below that clock's Nyquist; here each is a 12 dB/oct Butterworth at 0.4 × the clock's Nyquist,
+`0.4 × 8192 / (2 × delay)`, retuned per sample as the delay glides (2731 Hz at 600 ms, 5461 Hz at
+300 ms, the 0.45 fs ceiling below about 170 ms). Both filters are inside the loop with the repeats'
+own Low Cut and Tone, so each repeat is darker than the last. The loop saturates as tanh(1.5x)/1.5,
+so Feedback above 100 % holds a bounded, compressed echo. Mod is a 0.5 Hz sine on the clock; Noise
+is clock hiss scaled by a 30 ms envelope of the signal, as a compander lets through. Time and Sync
+follow the tape delay's, with Time held at the chain's 600 ms reach. Its first five parameters
+match the tape delay's, so the editor's DELAY panel drives either.
+
+**Approximated.** The chain is a plain delay line, not sampled charge buckets: no clock leakage
+whine, no charge-transfer loss beyond what the filters do, no compander pumping (only its hiss).
+
+**Listening checklist.**
+- [ ] 400 ms, 50 % feedback: each repeat audibly darker than the last.
+- [ ] Sweep Time with a sustained note: pitch bends, the band closes as the time lengthens.
+- [ ] Feedback past 100 %: self-oscillation that stays bounded and gritty.
+
+## Spring reverb (`springReverb`)
+
+**Inspired by:** the Accutronics Type 4 spring tank as used in guitar amps and studio units: the
+"boing", the chirp ("drip") on transients, the crash when the tank is knocked.
+
+**Topology modelled.** Three springs, each a delay of its transit time (33.7, 39.1, 45.3 ms at
+Length 100 %) and a chain of 100 first-order allpasses with a shared negative coefficient, which
+delays low frequencies more than high ones, so each echo arrives as a falling-then-rising chirp
+(Parker, "Efficient dispersion generation structures for spring reverb emulation", EURASIP 2011,
+simplified to one stretched-allpass chain). Drip sets the coefficient, −0.4 to −0.8: at 100 % the
+lows trail the highs by 13.6 ms per trip, at 0 % by 0.7 ms. Each loop's gain gives the set Decay
+from its total delay (transit plus the chain's delay at 1 kHz). Tone is a lowpass inside the loop;
+Low Cut a highpass on the output. Shake: a rise of the parameter adds a 40 ms noise burst into the
+springs, as knocking the tank does. The left output hears springs 1 and 3, the right springs 2 and
+3, blended by Width. Length scales the transits and glides; Drip, Length, Decay and Tone sit where
+the plate has Pre-Delay, Size, Decay and Damping, so the editor's REVERB panel drives either.
+
+**Approximated.** Three springs with one dispersion law, not the measured, partly non-monotonic
+dispersion of a real spring; no transducer resonances, no spring-to-spring coupling.
+
+**Listening checklist.**
+- [ ] Drip 100 % on a snare or a plucked note: the chirp, "boing", on every transient.
+- [ ] Drip 0 %: a plain, metallic short reverb.
+- [ ] Shake up and back: a crash that decays naturally.
+
+## Hall (`hall`)
+
+**Inspired by:** the algorithmic halls of the 1980s digital reverbs (the Lexicon 224 and 480L era):
+a smooth, dense, slowly moving tail.
+
+**Topology modelled.** An eight-line feedback delay network (Jot and Chaigne, AES 1991) mixed by a
+scaled Hadamard matrix, which is orthogonal and so adds no energy. Each line's gain is
+10^(−3L / (T60 fs)), so every mode decays at the set Decay; a one-pole lowpass per line shortens the
+decay to Damping × Decay at 8 kHz. Jot's design matches the loss at Nyquist instead, which makes the
+same setting brighter at higher sample rates (at 192 kHz the audible band would barely be damped);
+anchoring it at 8 kHz gives −32.3 dB of tail treble at 48 kHz and −32.0 dB at 96 kHz for Damping 80 %.
+Before the network: a pre-delay and four allpass diffusers per side. Mod sweeps four lines by up to
+0.6 ms at 0.31-0.71 Hz. Size scales every line and glides. Decay runs 0.3 to 10 s: a sustained
+full-scale tone builds up with the tail's length, and at 10 s the rack's hardest test input peaks at
+3.76 (12 s: 4.17, 20 s: 4.82, against the rack's limit of 4); longer tails are the plate's.
+
+**Approximated.** No early-reflection pattern, no random-modulated taps, a single damping pole per
+line rather than a shelving pair, so the decay changes smoothly with frequency rather than in bands.
+
+**Listening checklist.**
+- [ ] Decay 2.5 s, Damping 40 %: a smooth, natural hall on a pad.
+- [ ] Mod 0 against 100 %: a faint metallic ring at 0, gone at 100.
+- [ ] Width 0: mono; 100: wide, the two sides clearly different.
+
+## Vintage EQ (`vintageEq`)
+
+**Inspired by:** the passive program equalisers of the 1950s (the Pultec EQP-1A) and the three-band
+channel EQs of later consoles.
+
+**Topology modelled.** **Program** mode: a low shelf boost at Low Freq (20/30/60/100 Hz) and a
+first-order low attenuator half an octave above it, so boosting and attenuating together lifts the
+bottom and dips the low mids, the trick the original is known for (both at 10 at 60 Hz: +2.2 dB at
+20 Hz, −2.2 dB at 120 Hz); a high peak at High Freq (3-16 kHz) whose bandwidth Width sets; a high
+shelf cut at Atten Freq (5/10/20 kHz). **Console** mode: shelves at 100 Hz and 10 kHz and a mid peak
+with its own frequency and Q. RBJ biquads (Bristow-Johnson, "Audio EQ Cookbook"); the boosts are
+ranges 0-10 in dB. Every stage is flat at 0. The output passes a gentle `1.9 tanh(x / 1.9)` stage,
+like a make-up amplifier running out of headroom, then Output.
+
+**Approximated.** The passive network's interaction between bands is not modelled (each band is an
+independent biquad), nor the tube make-up stage's colour beyond its soft limit.
+
+**Listening checklist.**
+- [ ] Program, 60 Hz, Boost 6 and Atten 4 on a bass: fuller bottom, cleaner low mids.
+- [ ] High Boost 8 at 10 kHz, Width wide: air without harshness.
+- [ ] Console mid +9 dB at 1.5 kHz, Q 2: a focused, musical lift.
+

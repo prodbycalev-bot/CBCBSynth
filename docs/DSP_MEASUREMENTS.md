@@ -1051,7 +1051,7 @@ A four-voice SIMD version (RELIC-026), until Matrix VC uses it.
 Measured by `relic_fx_tests` (dev-debug, Linux container, 2026-12-29); every figure below is asserted
 by a test, most against a prediction made before running it. Reproduce one with
 `./build/dev-debug/tests/fx/relic_fx_tests "[chorus]" -s`, or `[delay]`, `[plate]`, `[rack]`,
-`[phaser]`, `[flanger]`, `[drive]`, `[compressor]`.
+`[phaser]`, `[flanger]`, `[drive]`, `[compressor]`, `[bbd]`, `[spring]`, `[hall]`, `[eq]`.
 
 **Phaser** (`PhaserTests.cpp`). With the sweep held at Centre (1 kHz), the measured gain matches
 the predicted transfer function, ½(1 + A/(1 − k A z⁻¹)) with A the N-stage allpass cascade, within
@@ -1083,6 +1083,35 @@ samples (10 ms Attack, within 1) and recovers to 1/e at 9600 (200 ms Release, wi
 release from 24 dB over: 200 ms after 50 ms of compression, 362 ms after 4 s (both include the RMS
 detector's own fall); VCA's is the same after either. Ratio 1 is transparent within 1e-5; the quiet
 side follows the loud side's gain within 1e-5.
+
+**BBD delay** (`BbdDelayTests.cpp`). One trip's response is the two clock filters' Butterworth
+curve times the Tone and Low Cut filters', evaluated at the bilinear-warped frequency since all are
+prewarped TPT SVFs: within 0.1 dB at a quarter, one and one and a half times the corner, at 300 and
+600 ms (the unwarped analogue curve is 1.6 dB off at 1.5 × 5461 Hz, which is why the prediction
+warps). The echo's peak lands within a sample of Time plus the filters' group delay at 50, 100, 250
+and 600 ms. Each repeat is Feedback times one trip's response within 3 %, at 200 Hz and at the
+corner. Feedback 110 % holds a sustained echo (RMS above 0.05 after 6 s) below a peak of 1.
+
+**Spring reverb** (`SpringReverbTests.cpp`). A 2 ms tone burst's first return peaks within 1 ms of
+the transit plus the dispersion chain's group delay at its frequency, at 300 Hz and 3 kHz, Drip 0
+and 100 %; at Drip 100 % the lows trail by 13.6 ms per trip, at 0 % by 0.7 ms. T30 is 0.5 s at
+Decay 1 s and 1.4 s at 3 s (half of T60 within 25 %; the chain's group delay varies with frequency,
+so the decay does slightly). A rise of Shake kicks the tank (tail RMS above 1e-3 on silence); held
+high from the start it adds nothing. Width 0 is exactly mono.
+
+**Hall** (`HallTests.cpp`). T30 against Decay / 2: 0.55 s at 1 s, 1.3 s at 2.5 s, 3.05 s at 6 s,
+within the 50 ms windows' resolution. Damping 80 % takes the tail's 6-12 kHz band from +9.1 dB to
+−32.3 dB against its 200 Hz-1 kHz band at 48 kHz, and to −32.0 dB at 96 kHz: the damping is set at
+8 kHz, so the rate does not change it. Tail correlation between the sides 0.017; Width 0 is exactly
+mono. Pre-Delay 100 ms moves the onset by exactly 4800 samples.
+
+**Vintage EQ** (`VintageEqTests.cpp`). Flat within 0.001 dB with every band at 0, in both modes. High
+Boost is exactly its gain at its centre (within 0.02 dB) and flat at 100 Hz; the high attenuator
+and the low boost shelves are at half their gain in dB at their corners within 0.02 dB; the low
+attenuator follows its bilinear first-order curve within 0.02 dB at 10, 85 and 300 Hz; the console
+shelves and peak land within 0.05 dB. Low Boost and Low Atten both at 10, 60 Hz: +2.18 dB at 20 Hz,
+−2.22 dB at 120 Hz. The output stage costs under 0.06 dB at −12 dBFS and holds every band at
+maximum below a peak of 3.8.
 
 **Delay line** (`DelayLine.h`, `tests/dsp/DelayLineTests.cpp`). Integer delays are exact. Hermite
 interpolation on a sine: worst error under 1e-3 of full scale at 1 kHz and under 2 % at 4 kHz, in
