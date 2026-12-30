@@ -213,7 +213,7 @@ float Dream80Engine::param(Param p) const noexcept
     const auto slot = slots[static_cast<std::size_t>(dream80::index(p))];
 
     if (slot < 0)
-        return dream80::params()[static_cast<std::size_t>(dream80::index(p))].defaultPlain;
+        return specs[static_cast<std::size_t>(dream80::index(p))].defaultPlain;
 
     return frame.base(slot);
 }
@@ -223,13 +223,25 @@ bool Dream80Engine::modulated(Param p) const noexcept
     return paramModulated[static_cast<std::size_t>(dream80::index(p))];
 }
 
-float Dream80Engine::voiceParam(int v, Param p, float plain) const noexcept
+float Dream80Engine::modulatedValue(Param p, float offset) const noexcept
 {
-    if (!modulated(p))
-        return plain;
-
+    // applyModulation's arithmetic, with the base's toNormalised done once per tick instead.
     const auto i = static_cast<std::size_t>(dream80::index(p));
-    return applyModulation(dream80::params()[i], plain, matrix->offset(v, registryIndex[i]));
+    return specs[i].range.fromNormalised(std::clamp(modBaseNormalised[i] + offset, 0.0f, 1.0f));
+}
+
+float Dream80Engine::voiceParam(int v, Param p) const noexcept
+{
+    return modulatedValue(p, matrix->offset(v, registryIndex[static_cast<std::size_t>(dream80::index(p))]));
+}
+
+void Dream80Engine::refreshModulatedBases() noexcept
+{
+    for (int k = 0; k < numModulated; ++k)
+    {
+        const auto i = static_cast<std::size_t>(modulatedList[static_cast<std::size_t>(k)]);
+        modBaseNormalised[i] = specs[i].range.toNormalised(param(static_cast<Param>(i)));
+    }
 }
 
 float Dream80Engine::lfoIncrementFor(float rateHz) const noexcept
@@ -259,8 +271,15 @@ void Dream80Engine::beginBlock(const ParameterRegistry& registry,
     frame.snapshotTargets(registry);
 
     // The plan changes only between blocks, so this holds for the whole block.
+    numModulated = 0;
+
     for (std::size_t p = 0; p < paramModulated.size(); ++p)
+    {
         paramModulated[p] = matrix != nullptr && matrix->isModulated(registryIndex[p]);
+
+        if (paramModulated[p])
+            modulatedList[static_cast<std::size_t>(numModulated++)] = static_cast<int>(p);
+    }
 
     // Age and unit.
     if (unitSlot >= 0)
@@ -324,6 +343,8 @@ void Dream80Engine::beginBlock(const ParameterRegistry& registry,
                           Param::FilterRelease })
         envelopesModulated = envelopesModulated || modulated(p);
 
+    refreshModulatedBases();
+
     for (int v = 0; v < maxVoices; ++v)
         configureVoiceEnvelopes(v, voices[static_cast<std::size_t>(v)]);
 }
@@ -334,7 +355,7 @@ void Dream80Engine::configureVoiceEnvelopes(int v, Voice& voice) noexcept
     // for every stage, as one timing resistor network would be.
     const auto timeRatio = age.envelopeTimeRatio(v);
 
-    const auto value = [&](Param p) { return voiceParam(v, p, param(p)); };
+    const auto value = [&](Param p) { return modulated(p) ? voiceParam(v, p) : param(p); };
 
     EnvelopeParams amp;
     amp.attack = value(Param::AmpAttack) * timeRatio;
@@ -398,6 +419,7 @@ Dream80Engine::Tick Dream80Engine::advanceControl() noexcept
     t.cutoffHz = advance(Param::Cutoff);
     t.resonance = advance(Param::Resonance) * 0.01f;
     t.drive = kMinDriveFactor * std::exp2(advance(Param::Drive) * 0.01f * kDriveOctaves);
+    refreshModulatedBases();
 
     if (matrix != nullptr)
         matrix->tick();
@@ -409,8 +431,7 @@ Dream80Engine::Tick Dream80Engine::advanceControl() noexcept
     if (modulated(Param::LfoRate))
     {
         const auto i = static_cast<std::size_t>(dream80::index(Param::LfoRate));
-        increment = lfoIncrementFor(applyModulation(
-            dream80::params()[i], param(Param::LfoRate), matrix->globalOffset(registryIndex[i])));
+        increment = lfoIncrementFor(modulatedValue(Param::LfoRate, matrix->globalOffset(registryIndex[i])));
     }
 
     globalLfoPhase = wrap01(globalLfoPhase + increment);
@@ -427,9 +448,8 @@ void Dream80Engine::updateVoiceControl(int v, Voice& voice, const Tick& tick) no
     if (paramOn(Param::LfoRetrigger))
     {
         // A voice's own LFO takes its rate from this voice's modulation, as it stood last tick.
-        const auto increment = modulated(Param::LfoRate)
-                                   ? lfoIncrementFor(voiceParam(v, Param::LfoRate, param(Param::LfoRate)))
-                                   : lfoIncrement;
+        const auto increment =
+            modulated(Param::LfoRate) ? lfoIncrementFor(voiceParam(v, Param::LfoRate)) : lfoIncrement;
         voice.lfoPhase = wrap01(voice.lfoPhase + increment);
         lfo = lfoValue(voice.lfoPhase);
     }
@@ -446,7 +466,7 @@ void Dream80Engine::updateVoiceControl(int v, Voice& voice, const Tick& tick) no
 
     // A per-voice value only where a slot moves it; otherwise the shared value, bit for bit.
     const auto perVoice = [&](Param p, float shared, float scale)
-    { return modulated(p) ? voiceParam(v, p, param(p)) * scale : shared; };
+    { return modulated(p) ? voiceParam(v, p) * scale : shared; };
 
     const auto wheel = perVoice(Param::WheelVibrato, wheelVibrato, 1.0f);
     const auto basePitch = voice.pitch + voice.bend + wheel * context.modWheel * lfo;
@@ -472,8 +492,7 @@ void Dream80Engine::updateVoiceControl(int v, Voice& voice, const Tick& tick) no
     voice.highPassHz = perVoice(Param::HighPass, tick.highPassHz, 1.0f);
     voice.velocityAmount = perVoice(Param::VelocityToAmp, velocityAmount, 0.01f);
     voice.drive = modulated(Param::Drive)
-                      ? kMinDriveFactor * std::exp2(voiceParam(v, Param::Drive, param(Param::Drive)) * 0.01f *
-                                                    kDriveOctaves)
+                      ? kMinDriveFactor * std::exp2(voiceParam(v, Param::Drive) * 0.01f * kDriveOctaves)
                       : tick.drive;
 
     if (envelopesModulated)
@@ -792,7 +811,9 @@ void Dream80Engine::startVoice(int slot, const VoiceStart& start) noexcept
             if (modulated(Param::LfoPhase))
                 matrix->evaluateVoice(slot, voice.mod.all());
 
-            voice.lfoPhase = wrap01(voiceParam(slot, Param::LfoPhase, param(Param::LfoPhase)) / 360.0f);
+            const auto phase =
+                modulated(Param::LfoPhase) ? voiceParam(slot, Param::LfoPhase) : param(Param::LfoPhase);
+            voice.lfoPhase = wrap01(phase / 360.0f);
         }
     }
 

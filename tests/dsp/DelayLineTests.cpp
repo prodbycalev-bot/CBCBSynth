@@ -7,7 +7,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <numbers>
 
 using namespace relic;
 using Catch::Matchers::WithinAbs;
@@ -93,4 +95,65 @@ TEST_CASE("DelayLine: delays beyond the reach clamp, and reset clears", "[delay]
     line.reset();
     for (int d = 0; d <= 10; ++d)
         CHECK(line.readInteger(d) == 0.0f);
+}
+
+TEST_CASE("DelayLine: linear reads are exact at whole samples and straight lines between them", "[delay]")
+{
+    dsp::DelayLine line;
+    line.prepare(100);
+
+    for (int n = 1; n <= 300; ++n)
+        line.push(static_cast<float>(n * n));
+
+    // The latest push was 300^2; d samples ago is (300 - d)^2.
+    for (int d = 0; d < 100; ++d)
+    {
+        const auto at = [](int k) { return static_cast<float>((300 - k) * (300 - k)); };
+        CHECK(line.readLinear(static_cast<float>(d)) == at(d));
+        CHECK_THAT(line.readLinear(static_cast<float>(d) + 0.25f),
+                   WithinAbs(0.75 * at(d) + 0.25 * at(d + 1), 1e-2));
+    }
+
+    // Beyond the reach it clamps, as read() does.
+    CHECK(line.readLinear(1.0e6f) == line.readLinear(line.maxDelaySamples()));
+    CHECK(line.readLinear(-5.0f) == line.readLinear(0.0f));
+}
+
+TEST_CASE("DelayLine: a linear read half a sample between is the expected cos(pi f / fs) lowpass", "[delay]")
+{
+    // Averaging two neighbours has gain cos(pi f / fs): 1 at DC, 0.7071 (-3 dB) at a quarter of
+    // the sample rate. Hermite (read()) holds much more of the top octave; this is the cost the
+    // plate's output taps accept (docs/PERFORMANCE.md "Effects").
+    constexpr double kRate = 48000.0;
+
+    for (const auto hz : { 1000.0, 6000.0, 12000.0 })
+    {
+        dsp::DelayLine line;
+        line.prepare(64);
+        const auto w = 2.0 * std::numbers::pi * hz / kRate;
+
+        // Amplitude by correlation with sine and cosine over whole cycles (3840 samples is a whole
+        // number of cycles of all three tones), not by the largest sample: at 12 kHz there are
+        // only four samples a cycle, and none of them need land on a peak.
+        constexpr int kSettle = 64;
+        constexpr int kLength = 3840;
+        double s = 0.0;
+        double c = 0.0;
+
+        for (int n = 0; n < kSettle + kLength; ++n)
+        {
+            line.push(static_cast<float>(std::sin(w * n)));
+            if (n >= kSettle)
+            {
+                const auto y = static_cast<double>(line.readLinear(10.5f));
+                s += y * std::sin(w * n);
+                c += y * std::cos(w * n);
+            }
+        }
+
+        const auto amplitude = 2.0 * std::hypot(s, c) / kLength;
+        const auto expected = std::cos(std::numbers::pi * hz / kRate);
+        INFO("hz " << hz << " amplitude " << amplitude << " expected " << expected);
+        CHECK_THAT(amplitude, WithinAbs(expected, 1e-4));
+    }
 }

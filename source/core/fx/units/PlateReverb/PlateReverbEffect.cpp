@@ -249,7 +249,9 @@ void PlateReverbEffect::process(std::span<const float> values,
             line = &firstDelay[h].line;
         else if (t.line == 1)
             line = &decayDiffuser[h].line;
-        return t.sign * line->read(t.position * scale);
+        // Linear: these positions move only while Size glides, and a tap's top octave is lost in
+        // the sum of fourteen of them.
+        return t.sign * line->readLinear(t.position * scale);
     };
 
     for (std::size_t i = 0; i < n; ++i)

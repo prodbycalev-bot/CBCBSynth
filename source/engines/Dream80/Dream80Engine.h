@@ -15,6 +15,7 @@
 #include "core/util/Rng.h"
 
 #include <array>
+#include <span>
 #include <vector>
 
 namespace relic
@@ -127,8 +128,17 @@ private:
     /** True when a mod slot moves @p p: only then is a per-voice value worked out for it. */
     [[nodiscard]] bool modulated(dream80::Param p) const noexcept;
 
-    /** @p plain with voice @p v's modulation for @p p applied, or @p plain unchanged. */
-    [[nodiscard]] float voiceParam(int v, dream80::Param p, float plain) const noexcept;
+    /** @p p's value for voice @p v: its base value with this voice's modulation applied. Call
+        only for a modulated parameter. */
+    [[nodiscard]] float voiceParam(int v, dream80::Param p) const noexcept;
+
+    /** A modulated parameter's base value moved by @p offset in normalised units: the base's
+        normalised form is cached (refreshModulatedBases), so this is one conversion, not two. */
+    [[nodiscard]] float modulatedValue(dream80::Param p, float offset) const noexcept;
+
+    /** Caches each modulated parameter's base value in normalised form. Called wherever the base
+        can change (block start, each control tick), so every voice reuses one conversion. */
+    void refreshModulatedBases() noexcept;
 
     /** LFO phase per control tick for a rate in Hz, quantised to the tempo when synced. */
     [[nodiscard]] float lfoIncrementFor(float rateHz) const noexcept;
@@ -168,6 +178,15 @@ private:
     /** Which parameters a slot moves, looked up once per block: modulated() is then one read. */
     std::array<bool, dream80::kNumParams> paramModulated{};
     bool envelopesModulated = false;
+
+    /** The modulated parameters' indices, and their bases in normalised form (refreshModulatedBases). */
+    std::array<int, dream80::kNumParams> modulatedList{};
+    int numModulated = 0;
+    std::array<float, dream80::kNumParams> modBaseNormalised{};
+
+    /** dream80::params(), fetched once: the accessor is a function-local static, whose guard would
+        otherwise be checked on every per-voice conversion. */
+    std::span<const ParamSpec> specs = dream80::params();
     Rng noteRandom{ 1 }; ///< the `noteRandom` source, from the unit's seeded stream
     int ageSlot = -1;
     int unitSlot = -1;

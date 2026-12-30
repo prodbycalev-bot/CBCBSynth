@@ -79,6 +79,20 @@ public:
     }
 
     /** An integer delay, no interpolation. */
+    /** As read(), interpolating linearly between the two nearest samples: cheaper, and a gentle
+        lowpass at fractional delays (down 3 dB at a quarter of the sample rate at half a sample).
+        For reads whose position is fixed, or moves slowly, and whose top octave does not matter,
+        such as a reverb's output taps. */
+    [[nodiscard]] float readLinear(float delaySamples) const noexcept
+    {
+        const auto d = std::clamp(delaySamples, 0.0f, maxDelay);
+        const auto whole = static_cast<std::size_t>(d);
+        const auto frac = d - static_cast<float>(whole);
+        const auto x0 = buffer[(writeIndex - whole) & mask];
+        const auto x1 = buffer[(writeIndex - whole - 1) & mask];
+        return x0 + frac * (x1 - x0);
+    }
+
     [[nodiscard]] float readInteger(int delaySamples) const noexcept
     {
         const auto d = static_cast<std::size_t>(std::clamp(delaySamples, 0, static_cast<int>(maxDelay)));

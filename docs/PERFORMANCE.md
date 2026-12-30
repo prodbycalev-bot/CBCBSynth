@@ -360,6 +360,52 @@ budget at 48 kHz.
   in full. On this machine it is the 8-slot row above (1687–1710 ns) plus the rack (424–442 ns):
   about 2130 ns per host sample, **about 129 %** of the budget. RELIC-033 is where it comes down.
 
+### RELIC-033: bringing the budget case down
+
+Measured on 2026-12-30 on the same Linux container, `ci-release`, by building the previous commit
+(`c307ba3`) and this change side by side and running the two benchmarks alternately, three rounds
+each, so both see the same machine load. The container itself runs faster today than on
+2026-12-29 (the 8-slot row was 1687–1710 ns then and 1346–1349 ns today on the same code), which is
+why the comparison is between builds on the same day and not against the tables above.
+
+| Case | Before (`c307ba3`) | After | Change |
+|---|---:|---:|---:|
+| Dream80, 8 voices, 8 mod slots (2x) | 1346, 1349, 1349 | 1212, 1213, 1215 | −10 % |
+| Plate, default | 164, 164, 165 | 116, 117, 117 | −29 % |
+| Rack, 4 slots on | 361, 369, 370 | 318, 322, 322 | −13 % |
+| **Budget case** (8 slots + rack) | **about 1716 (103 %)** | **about 1534 (92 %)** | |
+
+What changed:
+
+- **Modulated parameters convert their base value once per tick, not once per voice.** A modulated
+  value is `fromNormalised(clamp(toNormalised(base) + offset))`; the base is the same for every
+  voice, so its `toNormalised` (a `pow`) now runs once per control tick per modulated parameter and
+  is cached. The output is **bit-identical** to before on a fixed render of the benchmark's 8-slot
+  patch (8 notes with pressure and mod wheel, 172 800 samples, compared with `cmp`).
+- **The plate's 14 output taps read with linear interpolation** instead of Hermite
+  (`DelayLine::readLinear`). This is not bit-identical: the default plate's impulse response loses
+  nothing below 4 kHz, 0.1 dB at 1–4 kHz, 0.4 dB at 4–8 kHz, 0.9–1.1 dB at 8–12 kHz and 1.3–2.3 dB
+  above 12 kHz, a slightly darker top octave, smaller than a step of its Damping control. All plate
+  tests (decay time, damping, decorrelation, pre-delay) pass unchanged.
+
+Tried and not kept, each measured against the same baseline:
+
+- **Caching each slot's bypass and amount once per tick** in the matrix: bit-identical, but within
+  noise (1243–1252 ns against 1222–1230). The compiler already hoists most of it.
+- **Skipping the conversion when a voice's offset is exactly 0:** within noise, and not
+  bit-identical.
+- **Reconfiguring a voice's envelope only when a modulated time moves by more than 0.1 %:** within
+  noise (1223–1230 ns), and it changed the render by up to 1.2e-5. Not worth a tolerance.
+- **A polynomial sine for the effects' LFOs** (`std::sin` replaced, error 2.1e-7): it slowed the
+  tape delay from 70 to 83 ns and saved nothing on the others, where the per-sample `std::sin` was
+  never the cost.
+
+Where the rest goes, from a callgrind profile of the 8-slot row against the default patch: the
+matrix's per-voice slot evaluation (about 40 % of the extra), the per-voice `fromNormalised` (an
+`exp`/`log`, about 30 %), and the envelope reconfiguration when slots move envelope times (about
+15 %). Each is per voice per tick at the 8-sample control rate; raising `global.modDivisor` to 16
+would halve all three, at the cost of modulation resolution.
+
 ### On the macOS runner (tier 2)
 
 The same rows on GitHub's macOS arm64 runner (a virtual machine, not real M1 hardware), run
