@@ -1050,7 +1050,39 @@ A four-voice SIMD version (RELIC-026), until Matrix VC uses it.
 
 Measured by `relic_fx_tests` (dev-debug, Linux container, 2026-12-29); every figure below is asserted
 by a test, most against a prediction made before running it. Reproduce one with
-`./build/dev-debug/tests/fx/relic_fx_tests "[chorus]" -s`, or `[delay]`, `[plate]`, `[rack]`.
+`./build/dev-debug/tests/fx/relic_fx_tests "[chorus]" -s`, or `[delay]`, `[plate]`, `[rack]`,
+`[phaser]`, `[flanger]`, `[drive]`, `[compressor]`.
+
+**Phaser** (`PhaserTests.cpp`). With the sweep held at Centre (1 kHz), the measured gain matches
+the predicted transfer function, ½(1 + A/(1 − k A z⁻¹)) with A the N-stage allpass cascade, within
+1e-3 + 0.1 % at 100 Hz to 7 kHz, for 4, 6, 8 and 12 stages, feedback 0, ±50 and 90 %, in both
+voicings (Classic's loop gain is half the control). Every one of the N/2 predicted notches is below
+−54 dB; Centre is a peak for 4, 8 and 12 stages (unity to 2e-3) and a notch for 6. Width 0: the two
+sides are identical; Width 100: they differ.
+
+**Flanger** (`FlangerTests.cpp`). Held still (Manual 1 ms), the gain matches the predicted comb with
+its feedback loop within 1e-3 + 0.1 % at five frequencies and four feedback settings; the first notch
+(500 Hz) is below −60 dB. Through zero at Depth 0 is a plain delay: an impulse comes out as 1 at
+48 samples later and below 1e-5 elsewhere. Swept at full Depth, a 500 Hz and a 4.5 kHz tone are each
+notched below 0.05 once per sweep; a 150 Hz tone is never below 0.85.
+
+**Drive** (`DriveTests.cpp`). Small-signal gain is Drive + Level within 0.03 dB in all five modes,
+at Drive 0, 12 and 30 dB, Bias 0 and 100 % (tape's emphasis cancelling). Second harmonic of a
+1 kHz sine at 18 dB drive: Tube −23.0 dB; Tape, Transistor, Diode and Fold at Bias 0 −134 to −135 dB
+(the float floor); any mode at Bias 60 % above −50 dB. Silence stays exactly 0 at full Drive and Bias.
+Tone at 2 kHz: −3.0 dB at the corner (within 0.2), more than 22 dB down at 8 kHz.
+The exponential clip curve's ADAA (`SaturatorTests.cpp`): aliasing below 8 kHz at 48 kHz improves
+by 15.7 dB (1.3 kHz ×4 and ×16), 22.1 dB (4.1 kHz ×4) and 20.9 dB (×16); at 96 kHz below 20 kHz by
+13.2–13.6 dB. F1 differences are exact to 1.1e-14 relative.
+
+**Compressor** (`CompressorTests.cpp`). The static curve is continuous at both knee edges and gives
+slope × knee / 8 at the threshold. A −6 dBFS sine, 4:1 at −20 dB, comes out at −16.5 dBFS within
+0.05 dB in all three characters at 0.1 ms / 1 s; FET at 1 ms / 100 ms reads −16.22 (peak-detector
+ripple, reported, not asserted). On a DC step, reduction reaches 1 − 1/e of its −10.5 dB at 480
+samples (10 ms Attack, within 1) and recovers to 1/e at 9600 (200 ms Release, within 1). Opto's
+release from 24 dB over: 200 ms after 50 ms of compression, 362 ms after 4 s (both include the RMS
+detector's own fall); VCA's is the same after either. Ratio 1 is transparent within 1e-5; the quiet
+side follows the loud side's gain within 1e-5.
 
 **Delay line** (`DelayLine.h`, `tests/dsp/DelayLineTests.cpp`). Integer delays are exact. Hermite
 interpolation on a sine: worst error under 1e-3 of full scale at 1 kHz and under 2 % at 4 kHz, in

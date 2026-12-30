@@ -98,3 +98,102 @@ one sine LFO in quadrature across the two halves, as in the paper.
 - [ ] Decay 100 %: a long, even wash with no ringing modes; Damping down: the tail darkens with time.
 - [ ] Width 0 is mono and Width 100 % is wide with no phasey centre hole.
 - [ ] Size moved during a tail: a smooth pitch bend, no clicks.
+
+## Phaser (`phaser`)
+
+**Inspired by:** the two best-known four-stage pedal phasers: the MXR Phase 90 (light-dependent
+resistors, a fixed gentle feedback resistor in the later "script" version's circuit) and the
+Electro-Harmonix Small Stone (OTA-controlled stages and a "colour" switch that adds strong feedback).
+Larger stage counts nod to the six- to twelve-stage rack and organ phasers.
+
+**Topology modelled.** 4, 6, 8 or 12 first-order allpass stages, all at the same frequency, swept
+exponentially by a sine LFO around Centre; the cascade output is fed back through a soft limiter
+(tanh) with one sample of delay, and the output is half input, half cascade, so the cascade's
+-180-degree points become notches: N/2 notches for N stages. **Classic** sweeps ±1 octave at full
+Depth and scales Feedback by half; **Deep** sweeps ±2 octaves with full Feedback. Width offsets the
+right side's LFO phase by up to half a cycle.
+
+**Approximated.** The stages are ideal and identical: real LDRs and OTAs are mismatched and
+nonlinear, and an LDR's response to the LFO lags and is asymmetric (fast to darken, slow to clear).
+The sweep is a sine in octaves; the pedals' sweep shape is closer to a skewed triangle. Both sweep
+widths are design choices to be confirmed by listening.
+
+**Listening checklist.**
+- [ ] Classic, 4 stages, slow rate: the gentle swirl of the script-logo pedal, no ringing.
+- [ ] Deep, 4 stages, Feedback 70 %: vocal, resonant peaks between the notches.
+- [ ] 12 stages, fast rate: dense, rotary-like shimmer.
+- [ ] Negative feedback: hollow, nasal colour instead of ring.
+
+## Flanger (`flanger`)
+
+**Inspired by:** tape flanging (two machines, a hand on one reel's flange) and the BBD flangers
+that imitate it.
+
+**Topology modelled.** The input mixed half and half with a copy through a swept delay (triangle,
+linear in time) of up to Manual, the delayed copy fed back through a soft limiter. Normal mode sweeps
+the delay from Manual down by up to 90 %. **Through zero** delays the dry path by Manual too and
+sweeps the wet path from 0 to twice Manual, so the two delays cross and the comb's notches sweep to
+infinity and cancel, the hallmark of tape flanging; at Depth 0 the two paths are then equal and the
+output is the input delayed by Manual.
+
+**Approximated.** No BBD noise or clock filtering; the delay is clean. The triangle is exact; a
+hand on a flange is not. Through-zero adds Manual of latency to the whole effect, which the slot's
+dry path does not compensate: at a mix below 100 % the dry and wet paths then comb against each
+other too.
+
+**Listening checklist.**
+- [ ] Normal, 2 ms, Feedback 50 %: jet sweep.
+- [ ] Through zero, slow: the swoosh that cancels at the crossing.
+- [ ] Negative feedback: hollower, metallic.
+
+## Drive (`drive`)
+
+**Inspired by:** five families of analogue overdrive: a single-ended triode stage, tape saturation,
+a transistor stage running into its rails, a diode-pair clipper, and a Buchla-style wavefolder.
+
+**Topology modelled.** Drive gain into one of the shared ADAA curves (`Saturator.h`, first order),
+around an operating point: **Tube** is tanh at a built-in operating point of 0.3 (second harmonic
+measured at −23 dB relative to the fundamental at 18 dB drive); **Tape** is tanh between a +6 dB
+pre-emphasis shelf at 1 kHz and its exact inverse (same bilinear mapping, so they cancel in the
+linear region); **Transistor** the hard rail; **Diode** the new exponential clip,
+`sign(x)(1 − e^−|x|)`; **Fold** the triangle folder. Bias adds to the operating point (up to 0.5).
+The curve's value at the operating point is subtracted and its slope there divided out, so the
+small-signal gain is exactly Drive in every mode; a 10 Hz DC blocker follows, then a 12 dB/oct Tone
+lowpass and Level (−24 to 0 dB). Drive, Bias and Level glide with a 20 ms time constant.
+
+**Approximated.** The curves are shapes, not fitted circuit models: the tube has no grid current,
+bias shift or output transformer; the tape no hysteresis; the diode a generic exponential knee.
+Circuit-specific diode and triode curves are RELIC-017. No oversampling inside the unit: ADAA alone
+(RELIC-044 records the folder's aliasing at high drive and pitch).
+
+**Listening checklist.**
+- [ ] Tube, 12 dB: warm, even, thickening rather than fuzz.
+- [ ] Tape, 24 dB: the highs compress first; dull but full.
+- [ ] Transistor, 36 dB: hard, buzzy square-ish.
+- [ ] Diode: between tube and transistor.
+- [ ] Fold, 24 dB on a sine: the West Coast "rubber" overtones as drive moves.
+
+## Compressor (`compressor`)
+
+**Inspired by:** the three classic compressor families: optical (Teletronix LA-2A), VCA (dbx 160,
+the SSL bus compressor), FET (Urei 1176).
+
+**Topology modelled.** A feed-forward compressor: a level detector, a static curve with a quadratic
+soft knee, and a gain-reduction smoother in dB with Attack while reduction deepens and Release while
+it recovers (Giannoulis, Massberg and Reiss, JAES 2012). Stereo linked. **Opto**: RMS (20 ms), 12 dB
+knee, and a release stretched by up to 3 times by a one-second "memory" of how deep it has been
+compressing, as a light cell recovers slowly after long exposure. **VCA**: RMS (10 ms), 6 dB knee.
+**FET**: peak detection, 2 dB knee. The RMS detectors are scaled by √2 so a sine reads its peak level
+in every character.
+
+**Approximated.** No program-dependent attack, no FET or tube colouration, no transformer; the
+opto's memory is a one-pole, not a cell's two-stage recovery. The peak detector settles a little
+short of the static curve when Release is not much longer than Attack (−16.22 dBFS against −16.5 at
+1 ms / 100 ms; a property of peak detection, measured). No external sidechain input (RELIC-043) and
+the gain reduction is not yet a mod source (RELIC-039).
+
+**Listening checklist.**
+- [ ] Opto, slow: smooth levelling, a release that breathes after long phrases.
+- [ ] VCA on a drum bus: punchy glue.
+- [ ] FET, fast attack, 20:1: aggressive, upfront.
+

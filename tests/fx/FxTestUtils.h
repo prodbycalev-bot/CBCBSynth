@@ -9,6 +9,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <memory>
 #include <string_view>
 #include <vector>
@@ -81,6 +83,36 @@ inline void render(Effect& effect,
                        std::span{ left }.subspan(start, count),
                        std::span{ right }.subspan(start, count));
     }
+}
+
+/** The steady-state gain of @p effect for a sine at @p hz of peak @p amplitude, in both channels
+    alike: the RMS of the output over the second half of @p seconds over that of the input. Use a
+    whole number of seconds and an integer @p hz so the window holds whole cycles. */
+inline float steadySineGain(Effect& effect,
+                            const EffectValues& values,
+                            double hz,
+                            float amplitude,
+                            double sampleRate = 48000.0,
+                            double seconds = 1.0)
+{
+    const auto n = static_cast<std::size_t>(seconds * sampleRate);
+    std::vector<float> left(n);
+    for (std::size_t i = 0; i < n; ++i)
+        left[i] = amplitude * static_cast<float>(std::sin(2.0 * 3.14159265358979323846 * hz *
+                                                          static_cast<double>(i) / sampleRate));
+    auto right = left;
+    const auto input = left;
+    render(effect, values, left, right, 256);
+
+    const auto half = n / 2;
+    double in = 0.0;
+    double out = 0.0;
+    for (std::size_t i = half; i < n; ++i)
+    {
+        in += static_cast<double>(input[i]) * static_cast<double>(input[i]);
+        out += static_cast<double>(left[i]) * static_cast<double>(left[i]);
+    }
+    return static_cast<float>(std::sqrt(out / in));
 }
 
 /** True if @p x is a subnormal float: non-zero and smaller than the smallest normal. */

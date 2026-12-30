@@ -4,8 +4,12 @@
 relic_add_test(relic_fx_tests
     SOURCES
         BbdChorusTests.cpp
+        CompressorTests.cpp
+        DriveTests.cpp
         EffectUnitTests.cpp
+        FlangerTests.cpp
         FxRackTests.cpp
+        PhaserTests.cpp
         PlateReverbTests.cpp
         TapeDelayTests.cpp
     DEPS

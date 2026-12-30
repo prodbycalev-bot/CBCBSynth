@@ -88,6 +88,19 @@ struct CurveFacts<TanhCurve>
 };
 
 template<>
+struct CurveFacts<ExponentialClipCurve>
+{
+    static constexpr std::string_view kName = "exponential clip";
+    static constexpr bool kPolynomialPieces = false;
+
+    /** Smooth except at 0, where the second derivative steps. */
+    static std::vector<double> cornersBetween(double lo, double hi)
+    {
+        return lo < 0.0 && hi > 0.0 ? std::vector<double>{ 0.0 } : std::vector<double>{};
+    }
+};
+
+template<>
 struct CurveFacts<HardClipCurve>
 {
     static constexpr std::string_view kName = "hard clip";
@@ -419,14 +432,20 @@ float naive(float x)
 TEMPLATE_TEST_CASE("Curves are bounded, odd, unit slope at the origin, and zero-anchored",
                    "[dsp][saturator]",
                    TanhCurve,
+                   ExponentialClipCurve,
                    HardClipCurve,
                    TriangleFoldCurve)
 {
     CHECK(TestType::value(0.0) == 0.0);
     CHECK(TestType::firstAntiderivative(0.0) == 0.0);
 
+    // Slope at 0 by Richardson extrapolation of the symmetric difference, D(h) = (f(h) - f(-h)) / 2h.
+    // For a curve smooth at 0 (tanh), D(h) = 1 + O(h^2); for one whose second derivative steps at
+    // 0 (the exponential clip), D(h) = 1 - h/2 + O(h^2). 2 D(h/2) - D(h) cancels the h term in
+    // both, so one tight tolerance holds for every curve.
     constexpr double kStep = 1.0e-6;
-    CHECK(std::abs((TestType::value(kStep) - TestType::value(-kStep)) / (2.0 * kStep) - 1.0) < 1.0e-9);
+    const auto symmetric = [](double h) { return (TestType::value(h) - TestType::value(-h)) / (2.0 * h); };
+    CHECK(std::abs(2.0 * symmetric(0.5 * kStep) - symmetric(kStep) - 1.0) < 1.0e-9);
 
     for (int i = 0; i <= kSymmetryPoints; ++i)
     {
@@ -445,6 +464,7 @@ TEMPLATE_TEST_CASE("Curves are bounded, odd, unit slope at the origin, and zero-
 TEMPLATE_TEST_CASE("First antiderivative integrates the curve",
                    "[dsp][saturator]",
                    TanhCurve,
+                   ExponentialClipCurve,
                    HardClipCurve,
                    TriangleFoldCurve)
 {
@@ -558,6 +578,7 @@ TEST_CASE("Tolerance sweep: second order", "[dsp][saturator][precision]")
 TEMPLATE_TEST_CASE("First-order operator tracks the reference sample by sample",
                    "[dsp][saturator]",
                    TanhCurve,
+                   ExponentialClipCurve,
                    HardClipCurve,
                    TriangleFoldCurve)
 {
@@ -627,6 +648,7 @@ TEMPLATE_TEST_CASE("Second-order operator tracks the reference sample by sample"
 TEMPLATE_TEST_CASE("A held input comes out as the curve's value, exactly",
                    "[dsp][saturator]",
                    TanhCurve,
+                   ExponentialClipCurve,
                    HardClipCurve,
                    TriangleFoldCurve)
 {
@@ -791,8 +813,12 @@ void checkAliasing(double sampleRate, double bandLimitHz, float minFirstGainDb, 
 }
 } // namespace
 
-TEMPLATE_TEST_CASE(
-    "ADAA reduces aliasing at 1x", "[dsp][saturator][aliasing]", TanhCurve, HardClipCurve, TriangleFoldCurve)
+TEMPLATE_TEST_CASE("ADAA reduces aliasing at 1x",
+                   "[dsp][saturator][aliasing]",
+                   TanhCurve,
+                   ExponentialClipCurve,
+                   HardClipCurve,
+                   TriangleFoldCurve)
 {
     // Below 8 kHz, where folded partials are most audible, as for the oscillators.
     checkAliasing<TestType>(kSampleRate, 8000.0, kFirstOrderGainAt1x, kSecondOrderGainAt1x);
@@ -801,6 +827,7 @@ TEMPLATE_TEST_CASE(
 TEMPLATE_TEST_CASE("ADAA at 2x: aliasing that lands below 20 kHz",
                    "[dsp][saturator][aliasing]",
                    TanhCurve,
+                   ExponentialClipCurve,
                    HardClipCurve,
                    TriangleFoldCurve)
 {
@@ -812,8 +839,12 @@ TEMPLATE_TEST_CASE("ADAA at 2x: aliasing that lands below 20 kHz",
 
 // ============================================================================ robustness
 
-TEMPLATE_TEST_CASE(
-    "Output stays bounded and finite", "[dsp][saturator]", TanhCurve, HardClipCurve, TriangleFoldCurve)
+TEMPLATE_TEST_CASE("Output stays bounded and finite",
+                   "[dsp][saturator]",
+                   TanhCurve,
+                   ExponentialClipCurve,
+                   HardClipCurve,
+                   TriangleFoldCurve)
 {
     // ADAA is a weighted average of the curve, so its output can never leave the curve's range;
     // anything outside [-1, 1] would be rounding error made visible.

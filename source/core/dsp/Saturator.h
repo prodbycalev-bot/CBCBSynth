@@ -113,6 +113,31 @@ struct TanhCurve
     }
 };
 
+/** A diode pair's soft rail: exponential approach to +/-1.
+ *
+ *      f(x)  = sign(x) (1 - e^-|x|)
+ *      F1(x) = |x| + e^-|x| - 1
+ *
+ *  A forward-biased diode's current grows exponentially with voltage, so a pair across the signal
+ *  path clips with an exponential knee: softer than the hard rail, harder than tanh, which reaches
+ *  its limit as e^-2|x| rather than e^-|x|. This is the shape, not a fitted model of one part; the
+ *  circuit-specific curves (a chosen diode and resistor) are RELIC-017. Unit slope at the origin
+ *  and bounded by 1, like the others. The second derivative steps at 0, a corner the tests know.
+ */
+struct ExponentialClipCurve
+{
+    [[nodiscard]] static double value(double x) noexcept
+    {
+        return std::copysign(-std::expm1(-std::abs(x)), x);
+    }
+
+    [[nodiscard]] static double firstAntiderivative(double x) noexcept
+    {
+        const auto magnitude = std::abs(x);
+        return magnitude + std::expm1(-magnitude);
+    }
+};
+
 /** Hard clip at +/-1: the ideal rail. Identity inside, constant outside.
  *
  *      F1(x) = x^2 / 2                     |x| <= 1
