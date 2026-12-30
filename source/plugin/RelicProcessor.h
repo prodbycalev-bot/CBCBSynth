@@ -249,6 +249,11 @@ private:
     // over. Effects are built for the current sample rate once prepareToPlay has run.
     FxRack fxRack;
     std::array<std::string, kNumFxSlots> fxTypes;
+
+    /** This block's note-on positions for the effects' context (ADR-029); notes past the first
+        kMaxNoteOns in one block are not seen by the effects. */
+    static constexpr std::size_t kMaxNoteOns = 256;
+    std::array<int, kMaxNoteOns> noteOnPositions{};
     std::uint64_t fxVersion = 0;
     bool fxPrepared = false;
 

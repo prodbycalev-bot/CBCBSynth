@@ -1051,7 +1051,8 @@ A four-voice SIMD version (RELIC-026), until Matrix VC uses it.
 Measured by `relic_fx_tests` (dev-debug, Linux container, 2026-12-29); every figure below is asserted
 by a test, most against a prediction made before running it. Reproduce one with
 `./build/dev-debug/tests/fx/relic_fx_tests "[chorus]" -s`, or `[delay]`, `[plate]`, `[rack]`,
-`[phaser]`, `[flanger]`, `[drive]`, `[compressor]`, `[bbd]`, `[spring]`, `[hall]`, `[eq]`.
+`[phaser]`, `[flanger]`, `[drive]`, `[compressor]`, `[bbd]`, `[spring]`, `[hall]`, `[eq]`,
+`[bits]`, `[imager]`, `[rotary]`, `[ducker]`.
 
 **Phaser** (`PhaserTests.cpp`). With the sweep held at Centre (1 kHz), the measured gain matches
 the predicted transfer function, ½(1 + A/(1 − k A z⁻¹)) with A the N-stage allpass cascade, within
@@ -1112,6 +1113,34 @@ attenuator follows its bilinear first-order curve within 0.02 dB at 10, 85 and 3
 shelves and peak land within 0.05 dB. Low Boost and Low Atten both at 10, 60 Hz: +2.18 dB at 20 Hz,
 −2.22 dB at 120 Hz. The output stage costs under 0.06 dB at −12 dBFS and holds every band at
 maximum below a peak of 3.8.
+
+**Bit reducer** (`BitReducerTests.cpp`). At the host rate the quantisation error of a −0.9 dBFS sine
+is the step over sqrt 12 within 5 % at 6, 8 and 12 bits; 1 bit gives only −1, 0 and +1; 24 bits stays
+within half a step. At 8 bits, mu-law's error is 0.000126 against linear's 0.00197 at −40 dBFS, and
+0.00873 against 0.00222 at −0.9 dBFS. At a 12 kHz rate the held value changes 12000 times in a second
+(within 1; within 1 % with full Jitter). A 10 kHz tone with Filter off folds to 2 kHz at −6.8 dBFS;
+Filter on cuts that by −26.04 dB, the two filter pairs' predicted response (each pair
+1 / (1 + w^4), prewarped), within 0.05 dB.
+
+**Stereo imager** (`StereoImagerTests.cpp`). Transparent at its defaults within 1e-6. Width 0 gives
+identical sides; at 175 % the side is exactly 1.75 times and the mid unchanged (1e-5). With Bass Mono
+at 120 Hz, a pure side signal follows the prewarped Butterworth highpass within 0.05 dB at 30, 120
+and 1000 Hz, while a mono 40 Hz tone passes within 0.001 dB. Balance 100 % silences the left exactly;
+−50 % with −6 dB Output scales each side exactly.
+
+**Rotary** (`RotaryTests.cpp`). After one time constant of the switch to Fast, each rotor's speed is
+1 − 1/e of the way within 0.1 %, at Ramp 50 % and 100 % (twice the time); Stop brings both to rest.
+At Slow, a 4 kHz tone's level swings by the horn's 10.46 dB and a 100 Hz tone's by the drum's 6.02 dB,
+each within 0.5 dB, with as many level peaks as its rotor's turns. On the fast horn a 4 kHz tone's
+pitch swings ±1.866 % against 1.852 % predicted. Width 0 is exactly mono; Balance 100 % leaves a
+100 Hz tone below −40 dB.
+
+**Ducker** (`DuckerTests.cpp`, `ProcessorTests.cpp`). With 24 dB, 2 ms, 10 ms and 100 ms, the level is
+untouched before the note, −12 dB halfway up the attack and −24 dB on its last sample, held for
+exactly 480 samples, and at −24/e dB one release time constant later. A note mid-release continues
+from the present envelope. Output is identical at block sizes 1, 13, 64, 500 and whole, and through a
+rack taking a block whole or in chunks of 64. In the plugin, a note-on at sample 128 of a block takes
+a sustained note's level down by more than 30 dB from sample 160 on, and not before.
 
 **Delay line** (`DelayLine.h`, `tests/dsp/DelayLineTests.cpp`). Integer delays are exact. Hermite
 interpolation on a sine: worst error under 1e-3 of full scale at 1 kHz and under 2 % at 4 kHz, in

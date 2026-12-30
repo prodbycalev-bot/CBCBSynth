@@ -12,7 +12,7 @@ Phase 6 is partly done.** Phases run in the user's chosen order
 the mod matrix wired through it and editable from the editor (ADR-025, ADR-026); Phase 6 has the
 8-slot rack with its 144 host parameters, the swap protocol, saved slot types, and three units (BBD
 chorus, tape delay, plate) driven by the editor's CHORUS, DELAY and REVERB panels (ADR-027), plus
-phaser, flanger, drive, compressor, BBD delay, spring, hall and vintage EQ. Still open: 4 units, the
+the other twelve units of the brief, the last four with ADR-029's note-on context. Still open: the
 type menus, and the parallel split
 and reorder (RELIC-037 to RELIC-039). The brief's budget case
 (8 voices, 8 mod slots, 4 effects, 2x) is now about 92 % of the budget on both the local tier and
@@ -249,8 +249,10 @@ Brought forward: the CBCB editor from the GUI handoff (`docs/design/gui_handoff/
       Classic and Deep voicings), Flanger (through-zero), Drive (tube/tape/transistor/diode/fold,
       ADAA), Compressor (opto/VCA/FET; sidechain input is RELIC-043), BBD Delay (clock-tied band,
       darkening repeats), Spring Reverb (dispersive allpass chain, drip, tank shake), Hall (8-line
-      FDN), Vintage EQ (program shelves and atten, 3-band console). **To do (RELIC-038):**
-      Bit/Rate Reducer · Ducker (MIDI/sidechain) · Stereo Imager · Rotary
+      FDN), Vintage EQ (program shelves and atten, 3-band console), Bit Reducer (linear and mu-law,
+      S&H rate, converter filters), Stereo Imager (M/S width, bass mono), Rotary (two rotors with
+      inertia), Ducker (MIDI-keyed, ADR-029; sidechain input is RELIC-043). All 15 units of the
+      brief are built; the tape delay's multi-head mode is RELIC-038
 - [~] Every FX param is a mod destination (done); FX export sources (`gr`, `env`) are RELIC-039
 - [~] Type change via the swap protocol, click-free (done); reorder is RELIC-039
 - [x] Tests per unit + rack tests; CPU numbers per unit in PERFORMANCE.md
@@ -368,10 +370,10 @@ its ID named in the comment. Markers that only reserve a future directory or tes
 | RELIC-035 | No drag-and-drop from a source to a knob | Phase 5 | Brief §6.3's second way to make a route. Sources have no on-screen handles in the reference design; the menu covers the function meanwhile |
 | RELIC-036 | Matrix rows are not reachable by keyboard or screen reader | Phase 9 | Brief §8.3 accessibility. The list paints its rows rather than making a component per row; each needs an accessibility handler with its source, amount and destination |
 | RELIC-037 | FX in the editor and host: no slot type menu (DELAY TYPE, REVERB TYPE stay unbound), no control for the tape delay's ten-step Sync (the panel's SYNC LED is unbound), no bottom-dock rack view of all 8 slots and their other parameters; the panels assume slots 1–3 hold their default effects; the host's automation list and the matrix's destination menu show generic "FX 1 Param 3" names and 0–100 % values | Phase 6 | ADR-027. The editor already presents the effect's own units through its bindings; the host side needs the slot layout at the processor's parameter objects, swapped as the layout changes |
-| RELIC-038 | 4 effect units not built (Bit/Rate Reducer, Ducker, Stereo Imager, Rotary), and the tape delay's multi-head mode | Phase 6 | Brief §7. Each follows `source/core/fx/units/<Name>/` and one `relic_add_effect` line; the shared tests in `tests/fx/EffectUnitTests.cpp` cover it as soon as it registers |
+| RELIC-038 | The tape delay's multi-head mode (all 15 units of the brief are built) | Phase 6 | Brief §7. Each follows `source/core/fx/units/<Name>/` and one `relic_add_effect` line; the shared tests in `tests/fx/EffectUnitTests.cpp` cover it as soon as it registers |
 | RELIC-039 | Rack routing: no parallel A∥B split with crossfade, no slot reorder, no FX-exported mod sources (`gr`, `env`) | Phase 6 | ARCHITECTURE.md §10. Reorder goes through the same swap protocol; exported sources need a global source slot per slot in the matrix |
 | RELIC-040 | No undo of a preset load, no A/B compare, no "modified" marker on the preset name | Phase 9 | Brief §8.4. All three are state snapshots; the browser's capture/restore (ADR-028) is the shared piece. The header's A, B and swap buttons stay disabled until then |
 | RELIC-041 | The browser lists user presets flat; subfolders are scanned but not shown as folders, and there is no "reveal in Finder" or import | Phase 9 | ADR-028 |
 | RELIC-042 | Randomize (per section, with a temperature) | Phase 9 | Brief §9 |
-| RELIC-043 | No external sidechain input: the compressor (and the ducker, when built) can only key from the signal in its own slot. Needs a sidechain bus from the host through the processor to the rack | Phase 6 | Brief §7. `Effect::process` takes stereo in place; a sidechain needs a second, read-only span and a host bus layout change (pluginval re-run on every format) |
+| RELIC-043 | No external sidechain input: the compressor can only key from the signal in its own slot, and the ducker from MIDI note-ons (ADR-029) but not from audio. Needs a sidechain bus from the host through the processor to the rack | Phase 6 | Brief §7. `Effect::process` takes stereo in place; a sidechain needs a second, read-only span and a host bus layout change (pluginval re-run on every format) |
 | RELIC-044 | Drive runs at the host rate with first-order ADAA only; the Fold mode at high drive on high notes still aliases audibly (the saturator measurements: the folder at ×16 on a 4 kHz note stays at −15 dB with first order even at 2x) | Phase 9 | `docs/DSP_MEASUREMENTS.md`, saturator section. Oversample the unit (the `Oversampler`'s Effect use) when profiling allows |

@@ -61,6 +61,18 @@ struct EffectContext
 {
     double bpm = 120.0;
     bool hostPlaying = false;
+
+    /** The host block's note-on positions, in samples from the block's start, ascending: what a
+        MIDI-keyed effect (the ducker) triggers from (ADR-029). Views the processor's own storage,
+        valid for this process() call only. */
+    // The explicit {} is what lets aggregate initializers that stop before it leave it out without
+    // -Wmissing-field-initializers.
+    std::span<const int> noteOns{}; // NOLINT(readability-redundant-member-init): see above
+
+    /** Where the span handed to process() starts within the host block. The rack splits a block
+        longer than its prepared maximum into chunks and advances this for each, so an effect maps
+        `noteOns` onto its own samples as `noteOns[k] - blockOffset`. */
+    int blockOffset = 0;
 };
 
 /** One effect unit.

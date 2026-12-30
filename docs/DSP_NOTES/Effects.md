@@ -292,3 +292,87 @@ independent biquad), nor the tube make-up stage's colour beyond its soft limit.
 - [ ] High Boost 8 at 10 kHz, Width wide: air without harshness.
 - [ ] Console mid +9 dB at 1.5 kHz, Q 2: a focused, musical lift.
 
+## Bit reducer (`bitReducer`)
+
+**Inspired by:** the converters of the 12-bit drum samplers of the 1980s (the E-mu SP-1200 at
+26.04 kHz) and of 8-bit computers and telephone-grade mu-law codecs.
+
+**Topology modelled.** Sample-and-hold at Rate from a phase accumulator, so any rate is exact on
+average (12000 value changes in a second at 12 kHz), then quantisation to Bits, mid-tread
+(1 bit is -1, 0, +1; Bits is continuous, so it can be modulated smoothly). **Linear** steps evenly;
+**Companded** quantises in mu-law (mu = 255, ITU-T G.711): finer steps when quiet, coarser when loud.
+With Filter off, content above Rate / 2 folds back, the sound those machines are known for; with it
+on, two Butterworth sections at 0.45 x Rate go before the hold and two after it, the anti-alias and
+reconstruction filters of a well-behaved converter. Jitter moves each sampling instant by up to half
+a period, without changing the average rate.
+
+**Approximated.** No converter nonlinearity (DNL) beyond the quantiser, no dither, no sampler's
+pitch-by-rate playback (the rate here is the converter's, not a transposition).
+
+**Listening checklist.**
+- [ ] 12 bits, 26 kHz, Filter off on drums: crunchy, a little gritty top.
+- [ ] 8 bits Companded on a pad: quiet tails stay clean, loud peaks get grainy.
+- [ ] Rate 4 kHz, Filter off on a lead: metallic folded tones; Filter on: dull and clean.
+
+## Stereo imager (`stereoImager`)
+
+**Inspired by:** mid/side width controls of mastering consoles and their bass-mono switch.
+
+**Topology modelled.** Mid = (L + R) / 2 and Side = (L - R) / 2; Width scales Side from 0 (mono) to
+175 %; Mid is never touched, so the mono sum is unchanged at every width. Bass Mono puts a 12 dB/oct
+Butterworth highpass at Bass Freq on Side, so below it the image narrows to the centre. Balance cuts
+one side linearly; Output is a trim, 0 to -12 dB. Width, Balance and Output glide over 20 ms.
+Width stops at 175 % and Output only cuts because a full-scale, all-side signal is the worst case:
+the rack's hardest test input peaks at 3.85 at 175 %, against 4.40 at 200 % (the highpass passes each
+full-scale step whole and overshoots), above the rack's limit of 4.
+
+**Approximated.** Nothing to approximate: this is a utility. No correlation meter yet.
+
+**Listening checklist.**
+- [ ] Width 0 on a stereo pad: collapses to the centre, nothing lost in mono.
+- [ ] Width 150 % with Bass Mono at 150 Hz: wide top, solid centred bass.
+
+## Rotary (`rotary`)
+
+**Inspired by:** the two-rotor rotating-speaker cabinet (Leslie 122 and 147) recorded with two
+microphones: horn for the highs, drum for the lows, each with its own speed and inertia.
+
+**Topology modelled.** A fourth-order Linkwitz-Riley crossover at 800 Hz (two Butterworth sections per
+band; the bands sum to an allpass). Each rotor, seen from a microphone at angle theta, has
+delay = base - depth x cos theta and gain = 1 - am x (1 - cos theta) / 2, so it is loudest and
+nearest when pointing at the microphone; the pitch moves by a share 2 pi f_rotor x depth of itself
+(horn: 0.44 ms, about 15 cm of travel, giving +/- 1.85 % at the fast speed; drum: 0.2 ms). The horn
+is the more directional (am 0.7, about 10 dB front to back; the drum 0.5, 6 dB). Speeds of a
+two-speed cabinet: horn 0.83 and 6.7 Hz (50 and 400 rpm), drum 0.67 and 5.67 Hz (40 and 340 rpm);
+Stop brakes both. Each rotor's speed follows its target as a one-pole: horn 0.6 s, drum 3 s at Ramp
+50 %, from half to twice that over Ramp's range, so switching is heard as the rotors spinning up
+and down at different rates. The microphones sit Width x 180 degrees apart. Drive is the amplifier:
+a first-order ADAA tanh with 12 dB of headroom, so 0 dB is clean. Balance trades horn against drum.
+
+**Approximated.** No cabinet resonance, no horn-mouth reflections or room, a single delay per rotor
+and microphone rather than a radiation pattern; the amplifier is a tanh, not a tube stage.
+
+**Listening checklist.**
+- [ ] Slow, on an organ-like patch: gentle chorale wobble.
+- [ ] Switch to Fast: the horn gets there in about a second, the drum several seconds later.
+- [ ] Stop: both rotors coast to a standstill, the sound freezing at whatever angle they stop.
+- [ ] Drive 18 dB: the growl of an overdriven cabinet amplifier.
+
+## Ducker (`ducker`)
+
+**Inspired by:** sidechain "pumping" from a compressor keyed by a kick drum, here keyed from MIDI
+note-ons so a pad breathes with the notes played (ADR-029).
+
+**Topology modelled.** On each note-on the duck envelope rises linearly from where it is to 1 over
+Attack (at the slope that takes 0 to 1 in Attack), holds for Hold, and releases as a one-pole with
+time constant Release; the gain is -Depth dB times the envelope, so the level moves in dB as a VCA's
+does. A note during Hold or Release attacks from the present envelope, so repeated notes never step.
+Triggers land on the note-on's sample at any host block size and through the rack's chunking.
+
+**Approximated.** MIDI keying only: a sidechain audio input is RELIC-043, and the envelope is not yet
+a modulation source (RELIC-039). No tempo-synced trigger without notes.
+
+**Listening checklist.**
+- [ ] Depth 18 dB, Release 200 ms, on a pad under played chords: rhythmic pumping on each chord.
+- [ ] Attack 10 ms: a softer dip, no click at the note-on.
+

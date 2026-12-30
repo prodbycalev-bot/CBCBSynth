@@ -180,7 +180,10 @@ void FxRack::process(const ParameterRegistry& registry,
             }
 
             const auto count = std::min(static_cast<std::size_t>(maxBlock), numSamples - start);
-            processChunk(slot, wetTarget, context, left.subspan(start, count), right.subspan(start, count));
+            auto chunkContext = context;
+            chunkContext.blockOffset = context.blockOffset + static_cast<int>(start);
+            processChunk(
+                slot, wetTarget, chunkContext, left.subspan(start, count), right.subspan(start, count));
         }
     }
 }

@@ -387,9 +387,19 @@ void RelicProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
 
     int rendered = 0;
 
+    std::size_t noteOnCount = 0;
+
     for (const auto metadata : midi)
     {
         const auto position = std::clamp(metadata.samplePosition, 0, numSamples);
+
+        // A note-on is 0x9n with a non-zero velocity; the buffer is in time order, so the list is
+        // ascending, as EffectContext::noteOns promises.
+        constexpr int kNoteOnStatus = 0x90;
+        if (metadata.numBytes >= 3 && (metadata.data[0] & 0xF0) == kNoteOnStatus && metadata.data[2] > 0 &&
+            noteOnCount < noteOnPositions.size())
+            noteOnPositions[noteOnCount++] = position;
+
         renderEngine(engineLeft, engineRight, rendered, position);
         rendered = std::max(rendered, position);
         midiRouter.handleMessage(std::span{ metadata.data, static_cast<std::size_t>(metadata.numBytes) },
@@ -397,6 +407,7 @@ void RelicProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
     }
 
     renderEngine(engineLeft, engineRight, rendered, numSamples);
+    fxContext.noteOns = std::span<const int>{ noteOnPositions.data(), noteOnCount };
 
     // The host may hand us a buffer with more channels than the output bus uses (a stereo-out,
     // stereo-sidechain layout arrives as four channels). Clearing all of them avoids leaving the

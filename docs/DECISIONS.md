@@ -1061,3 +1061,31 @@ inconsistently, it has no tags or folders, and it would make every preset a host
 change. *Factory presets as files installed beside the plugin*: one more thing an installer can
 fail to do, and a user can edit or delete them. *Favourites as a flag in each preset file*: would
 write to factory files, which then differ from the shipped bytes.
+
+## ADR-029 — Effects hear the host block's note-ons
+
+**Date** 2026-12-30 · **Status** Accepted
+
+**Context.** The brief's Ducker is "MIDI- or sidechain-triggered". An effect sees only audio and
+`EffectContext` (tempo, transport), so it cannot key from notes. The processor already walks the
+block's MIDI in time order to split the engine's render; the rack splits a host block longer than
+its prepared maximum into chunks, so a position within the block is not a position within the span
+an effect is handed.
+
+**Decision.** `EffectContext` gains `noteOns`, a span of the block's note-on positions in samples
+from the block's start, ascending, and `blockOffset`, where the span handed to `process()` starts
+within the block. The processor records every note-on (status `0x9n`, velocity above zero, any
+channel) into a fixed 256-entry array it owns while it walks the MIDI, and the rack copies the
+context per chunk with `blockOffset` advanced. An effect reads `noteOns[k] - blockOffset` and acts
+on those that land in its span. Nothing is allocated; past 256 note-ons in one block the rest are
+not seen by the effects (no engine plays that many at once).
+
+**Consequences.** Effects key from notes sample-accurately at any host block size and any rack
+chunking; a test compares a rack that takes a block whole with one that splits it into 64s. Every
+existing effect ignores the new fields. A sidechain audio input remains RELIC-043, and note-offs,
+velocities and channels are not passed until an effect needs them.
+
+**Alternatives rejected.** *Pass the MIDI buffer itself* — JUCE types in the core rack, against
+ADR-003, and every effect would re-parse it. *A per-effect MIDI queue filled by the processor* —
+more storage and a second contract for the same information. *Trigger at block starts* — up to a
+block late, audible at large buffers.

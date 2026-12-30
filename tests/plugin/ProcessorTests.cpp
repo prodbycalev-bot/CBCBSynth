@@ -502,3 +502,40 @@ TEST_CASE("Plugin changes effects mid-stream without allocating or freeing on th
     CHECK(finite);
     CHECK(RtGuard::violationCount() == before);
 }
+
+TEST_CASE("Plugin hands note-ons to the effects on their sample", "[plugin][fx]")
+{
+    // A ducker in slot 4, fully in: 48 dB down within 0.1 ms of each note-on, releasing over 2 s.
+    Host host;
+    host.processor->setFxSlotType(3, "ducker");
+    host.set("fx.slot4.bypass", 0.0f);
+    host.set("fx.slot4.mix", 100.0f);
+    host.set("fx.slot4.p01", 100.0f); // Depth 48 dB
+    host.set("fx.slot4.p02", 0.0f);   // Attack 0.1 ms
+    host.set("fx.slot4.p03", 0.0f);   // Hold 0
+    host.set("fx.slot4.p04", 100.0f); // Release 2 s
+
+    // A held note, long enough for the swap to land and the first note's duck to release.
+    (void)host.run(1, noteOn(60));
+    (void)host.run(static_cast<int>(kRate * 3.0) / kBlock);
+
+    juce::AudioBuffer<float> buffer(2, kBlock);
+    buffer.clear();
+    auto midi = noteOn(64, 128);
+    host.processor->processBlock(buffer, midi);
+
+    const auto level = [&buffer](int from, int to)
+    {
+        double sum = 0.0;
+        for (int i = from; i < to; ++i)
+            sum += static_cast<double>(buffer.getSample(0, i)) * buffer.getSample(0, i);
+        return std::sqrt(sum / static_cast<double>(to - from));
+    };
+
+    const auto before = level(32, 128);
+    const auto after = level(160, 256);
+    INFO("before the note " << before << ", after " << after);
+    REQUIRE(before > 1.0e-3);
+    // 48 dB down, less what the new note's own attack adds: at least 30 dB.
+    CHECK(after < before * 0.0316);
+}
