@@ -16,7 +16,7 @@ open: 12 units and the parallel split and reorder (RELIC-037 to RELIC-039). The 
 (8 voices, 8 mod slots, 4 effects, 2x) is now about 92 % of the budget on both the local tier and
 the macOS runner, down from 103 % and 101 % (RELIC-033, closed). Phase 7 has the preset format
 and library, the header's preset controls and browser, and 25 Dream80 factory presets embedded in
-the plugin (ADR-028); randomize, A/B and undo of a load are open (RELIC-040 to RELIC-042). 472 tests pass in the GCC, clang ASan+UBSan and release builds, warning-free, clang-format
+the plugin (ADR-028); randomize, A/B and undo of a load are open (RELIC-040 to RELIC-042). 474 tests pass in the GCC, clang ASan+UBSan and release builds, warning-free, clang-format
 and clang-tidy clean. CI on push is macOS-only: the universal build, all tests, pluginval 10 (VST3
 and AU), `auval -strict`, clap-validator and the benchmark. Linux, Windows and the lint jobs run on
 manual dispatch; Windows needs RELIC-020 first.

@@ -10,8 +10,11 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
+#include <optional>
+#include <string>
 
 using relic::PresetMetadata;
 using relic::RelicProcessor;
@@ -102,7 +105,73 @@ struct Host
 /** -60 dBFS RMS: well under any patch meant to be heard, well over a silent one's zeros. */
 constexpr float kAudibleRms = 0.001f;
 
+/** A preset stores plain values in six decimals and no exact normalised form (ADR-028), so a value
+    read and written back passes through a float `toNormalised`/`fromNormalised`, which rounds a
+    little differently on each architecture: the factory files are written on Linux x86-64, and on
+    Apple arm64 the same value comes back as -5.000001 for -5.000000. Allow a few float steps of
+    the value, never more than a millionth of a unit. */
+constexpr double kValueTolerance = 1.0e-6;
+constexpr double kRelativeTolerance = 4.0e-7;
+
+/** Checks two preset documents agree: every line identical except a parameter line's value,
+    which may differ by float rounding. Returns the first disagreement, or empty. */
+std::string documentsDiffer(const juce::String& written, const juce::String& file)
+{
+    juce::StringArray a;
+    juce::StringArray b;
+    a.addLines(written);
+    b.addLines(file);
+
+    if (a.size() != b.size())
+        return "line counts differ: " + std::to_string(a.size()) + " and " + std::to_string(b.size());
+
+    const auto valueOf = [](const juce::String& line, juce::String& prefix) -> std::optional<double>
+    {
+        const auto at = line.indexOf("\"value\": ");
+        if (!line.trimStart().startsWith("{\"id\"") || at < 0)
+            return std::nullopt;
+        prefix = line.substring(0, at);
+        return line.substring(at + 9).getDoubleValue();
+    };
+
+    for (int i = 0; i < a.size(); ++i)
+    {
+        if (a[i] == b[i])
+            continue;
+
+        juce::String prefixA;
+        juce::String prefixB;
+        const auto va = valueOf(a[i], prefixA);
+        const auto vb = valueOf(b[i], prefixB);
+        const auto close =
+            va && vb && std::abs(*va - *vb) <= std::max(kValueTolerance, kRelativeTolerance * std::abs(*vb));
+
+        if (!close || prefixA != prefixB)
+            return "line " + std::to_string(i + 1) + ": " + a[i].toStdString() + " | " + b[i].toStdString();
+    }
+
+    return {};
+}
+
 } // namespace
+
+TEST_CASE("The preset comparison allows float rounding and nothing more", "[plugin][presets]")
+{
+    const juce::String file = "{\n  \"parameters\": [\n"
+                              "    {\"id\": \"a\", \"value\": -5.000000},\n"
+                              "    {\"id\": \"b\", \"value\": 1500.000000}\n  ]\n}\n";
+
+    CHECK(documentsDiffer(file, file).empty());
+    // What Apple arm64 writes back for the same values: within a few float steps.
+    CHECK(documentsDiffer(file.replace("-5.000000", "-5.000001").replace("1500.000000", "1499.999878"), file)
+              .empty());
+
+    CHECK_FALSE(documentsDiffer(file.replace("-5.000000", "-5.000100"), file).empty()); // a real change
+    CHECK_FALSE(documentsDiffer(file.replace("1500.000000", "1500.010000"), file).empty());
+    CHECK_FALSE(documentsDiffer(file.replace("\"a\"", "\"c\""), file).empty());       // another parameter
+    CHECK_FALSE(documentsDiffer(file.replace("parameters", "params"), file).empty()); // not a value line
+    CHECK_FALSE(documentsDiffer(file + "\n", file).empty());
+}
 
 TEST_CASE("The factory bank holds the Dream80 presets", "[plugin][presets]")
 {
@@ -143,8 +212,10 @@ TEST_CASE("Every factory preset loads, plays and writes back the file it came fr
         CHECK(h.processor->currentPreset() == entry.metadata);
         CHECK(h.processor->getProgramName(0) == entry.metadata.name);
 
-        // Round trip: the loaded state written as a preset is the factory file, byte for byte.
-        CHECK(h.processor->presetDocument(entry.metadata) == library.document(i));
+        // Round trip: the loaded state written as a preset is the factory file. Byte for byte
+        // except values, which may differ in the last float step across architectures.
+        const auto written = h.processor->presetDocument(entry.metadata);
+        CHECK(documentsDiffer(written, library.document(i)) == std::string{});
 
         const auto played = h.chord(96); // half a second, past the slowest attack in the bank
         CHECK(played.finite);
@@ -153,6 +224,36 @@ TEST_CASE("Every factory preset loads, plays and writes back the file it came fr
         // Silence between presets, so one's tail does not count for the next.
         h.processor->releaseResources();
         h.processor->prepareToPlay(kRate, kBlock);
+    }
+}
+
+TEST_CASE("Every factory preset saved as a user preset reloads to the identical file", "[plugin][presets]")
+{
+    // The brief's state round trip (§10): save, load, save gives identical output. Byte for byte
+    // on any one machine, where the factory comparison above has to allow for the architecture.
+    Host h;
+    const auto entries = h.processor->presetLibrary().entries();
+
+    for (const auto& entry : entries)
+    {
+        if (!entry.factory)
+            continue;
+        CAPTURE(entry.key.toStdString());
+
+        juce::String error;
+        REQUIRE(h.processor->loadPreset(entry.key, error));
+        REQUIRE(h.processor->saveUserPreset(entry.metadata, true, error));
+        const auto userKey = h.processor->currentPresetKey();
+        REQUIRE(userKey.startsWith("user:"));
+
+        const auto first = h.processor->presetDocument(entry.metadata);
+        REQUIRE(h.processor->loadPreset(userKey, error));
+        const auto second = h.processor->presetDocument(entry.metadata);
+        CHECK(second == first);
+
+        const auto file = h.processor->presetLibrary().userFolder().getChildFile(
+            userKey.fromFirstOccurrenceOf("user:", false, false));
+        CHECK(file.loadFileAsString() == first);
     }
 }
 
