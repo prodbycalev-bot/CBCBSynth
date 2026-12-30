@@ -106,16 +106,20 @@ struct Host
 constexpr float kAudibleRms = 0.001f;
 
 /** A preset stores plain values in six decimals and no exact normalised form (ADR-028), so a value
-    read and written back passes through a float `toNormalised`/`fromNormalised`, which rounds a
-    little differently on each architecture: the factory files are written on Linux x86-64, and on
-    Apple arm64 the same value comes back as -5.000001 for -5.000000. Allow a few float steps of
-    the value, never more than a millionth of a unit. */
-constexpr double kValueTolerance = 1.0e-6;
-constexpr double kRelativeTolerance = 4.0e-7;
+    read and written back passes through the float conversion to the parameter's 0-1 position and
+    back, which rounds a little differently on each architecture: the factory files are written on
+    Linux x86-64, and on Apple arm64 a fine tune of 9.000000 comes back as 9.000004. How far that
+    can go scales with the parameter's range, so compare positions, not plain values: a float near
+    1 has steps of 6e-8, and this allows about 16 of them. On a fine tune's 200-unit range that is
+    2e-4, or 0.0002 cents. */
+constexpr float kPositionTolerance = 1.0e-6f;
 
 /** Checks two preset documents agree: every line identical except a parameter line's value,
-    which may differ by float rounding. Returns the first disagreement, or empty. */
-std::string documentsDiffer(const juce::String& written, const juce::String& file)
+    whose 0-1 position in @p registry may differ by float rounding. Returns the first
+    disagreement, or empty. */
+std::string documentsDiffer(const juce::String& written,
+                            const juce::String& file,
+                            const relic::ParameterRegistry& registry)
 {
     juce::StringArray a;
     juce::StringArray b;
@@ -125,13 +129,23 @@ std::string documentsDiffer(const juce::String& written, const juce::String& fil
     if (a.size() != b.size())
         return "line counts differ: " + std::to_string(a.size()) + " and " + std::to_string(b.size());
 
-    const auto valueOf = [](const juce::String& line, juce::String& prefix) -> std::optional<double>
+    struct ValueLine
+    {
+        juce::String prefix;
+        juce::String id;
+        float value = 0.0f;
+    };
+
+    const auto parse = [](const juce::String& line) -> std::optional<ValueLine>
     {
         const auto at = line.indexOf("\"value\": ");
         if (!line.trimStart().startsWith("{\"id\"") || at < 0)
             return std::nullopt;
-        prefix = line.substring(0, at);
-        return line.substring(at + 9).getDoubleValue();
+        return ValueLine{
+            line.substring(0, at),
+            line.fromFirstOccurrenceOf(R"("id": ")", false, false).upToFirstOccurrenceOf("\"", false, false),
+            line.substring(at + 9).getFloatValue()
+        };
     };
 
     for (int i = 0; i < a.size(); ++i)
@@ -139,14 +153,19 @@ std::string documentsDiffer(const juce::String& written, const juce::String& fil
         if (a[i] == b[i])
             continue;
 
-        juce::String prefixA;
-        juce::String prefixB;
-        const auto va = valueOf(a[i], prefixA);
-        const auto vb = valueOf(b[i], prefixB);
-        const auto close =
-            va && vb && std::abs(*va - *vb) <= std::max(kValueTolerance, kRelativeTolerance * std::abs(*vb));
+        const auto la = parse(a[i]);
+        const auto lb = parse(b[i]);
+        const auto index = la ? registry.indexOf(la->id.toStdString()) : -1;
+        auto close = false;
 
-        if (!close || prefixA != prefixB)
+        if (la && lb && la->prefix == lb->prefix && index >= 0)
+        {
+            const auto& range = registry.spec(index).range;
+            close =
+                std::abs(range.toNormalised(la->value) - range.toNormalised(lb->value)) <= kPositionTolerance;
+        }
+
+        if (!close)
             return "line " + std::to_string(i + 1) + ": " + a[i].toStdString() + " | " + b[i].toStdString();
     }
 
@@ -157,20 +176,23 @@ std::string documentsDiffer(const juce::String& written, const juce::String& fil
 
 TEST_CASE("The preset comparison allows float rounding and nothing more", "[plugin][presets]")
 {
-    const juce::String file = "{\n  \"parameters\": [\n"
-                              "    {\"id\": \"a\", \"value\": -5.000000},\n"
-                              "    {\"id\": \"b\", \"value\": 1500.000000}\n  ]\n}\n";
+    const RelicProcessor processor;
+    const auto& registry = processor.parameters();
+    const juce::String file =
+        "{\n  \"parameters\": [\n"
+        "    {\"id\": \"engine.dream80.osc2.fine\", \"value\": 9.000000},\n"
+        "    {\"id\": \"engine.dream80.filter.cutoff\", \"value\": 1500.000000}\n  ]\n}\n";
+    const auto differ = [&](const juce::String& written) { return documentsDiffer(written, file, registry); };
 
-    CHECK(documentsDiffer(file, file).empty());
-    // What Apple arm64 writes back for the same values: within a few float steps.
-    CHECK(documentsDiffer(file.replace("-5.000000", "-5.000001").replace("1500.000000", "1499.999878"), file)
-              .empty());
+    CHECK(differ(file).empty());
+    // What Apple arm64 writes back for the same values: a fraction of a float step of position.
+    CHECK(differ(file.replace("9.000000", "9.000004").replace("1500.000000", "1499.999878")).empty());
 
-    CHECK_FALSE(documentsDiffer(file.replace("-5.000000", "-5.000100"), file).empty()); // a real change
-    CHECK_FALSE(documentsDiffer(file.replace("1500.000000", "1500.010000"), file).empty());
-    CHECK_FALSE(documentsDiffer(file.replace("\"a\"", "\"c\""), file).empty());       // another parameter
-    CHECK_FALSE(documentsDiffer(file.replace("parameters", "params"), file).empty()); // not a value line
-    CHECK_FALSE(documentsDiffer(file + "\n", file).empty());
+    CHECK_FALSE(differ(file.replace("9.000000", "9.001000")).empty()); // a real change, 0.1 cent
+    CHECK_FALSE(differ(file.replace("1500.000000", "1500.100000")).empty());
+    CHECK_FALSE(differ(file.replace("osc2.fine", "osc1.fine")).empty()); // another parameter
+    CHECK_FALSE(differ(file.replace("parameters", "params")).empty());   // not a value line
+    CHECK_FALSE(differ(file + "\n").empty());
 }
 
 TEST_CASE("The factory bank holds the Dream80 presets", "[plugin][presets]")
@@ -215,7 +237,7 @@ TEST_CASE("Every factory preset loads, plays and writes back the file it came fr
         // Round trip: the loaded state written as a preset is the factory file. Byte for byte
         // except values, which may differ in the last float step across architectures.
         const auto written = h.processor->presetDocument(entry.metadata);
-        CHECK(documentsDiffer(written, library.document(i)) == std::string{});
+        CHECK(documentsDiffer(written, library.document(i), h.processor->parameters()) == std::string{});
 
         const auto played = h.chord(96); // half a second, past the slowest attack in the bank
         CHECK(played.finite);
