@@ -10,7 +10,11 @@
 namespace relic::gui
 {
 
-/** The small rounded-square LED button (handoff, "LED toggles"): on/off for a Bool parameter. */
+/** The small rounded-square LED button (handoff, "LED toggles"): on/off for a Bool parameter.
+
+    Over a parameter with more steps (the delay's ten-step Sync) it is lit whenever the parameter
+    is off its first step, and switching it on goes to its on step: the last one it was switched
+    off from, else the one set with setOnStep(). */
 class LedToggle final : public BindableControl
 {
 public:
@@ -25,14 +29,21 @@ public:
     bool keyPressed(const juce::KeyPress& key) override;
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
-    [[nodiscard]] bool isOn() const noexcept { return binding().value() >= 0.5f; }
+    [[nodiscard]] bool isOn() const noexcept
+    {
+        return binding().numSteps() > 2 ? binding().stepIndex() != 0 : binding().value() >= 0.5f;
+    }
 
     void toggle();
+
+    /** The step switching on goes to, over a parameter of more than two steps. */
+    void setOnStep(int step) noexcept { onStep = step; }
 
 private:
     [[nodiscard]] juce::Rectangle<float> ledBounds() const;
 
     bool captionAbove;
+    int onStep = 1;
 };
 
 /** A multi-position switch: a lever in a slot (Wave: vertical; Unison: horizontal). Each position

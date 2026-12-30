@@ -29,7 +29,8 @@ MainView::MainView(ParameterAccess* parameters,
                    AudioTap* tap,
                    const Options& options,
                    ModulationAccess* modulation,
-                   PresetAccess* presets)
+                   PresetAccess* presets,
+                   EffectSlotAccess* effectSlots)
     : matrixModel(modulation, parameters)
     , presetAccess(presets)
 {
@@ -82,6 +83,10 @@ MainView::MainView(ParameterAccess* parameters,
 
     for (auto* c : controlSet.controls)
         c->connect(parameters, options.dimUnbound);
+
+    // After connecting: following a slot's effect re-presents controls that are bound.
+    for (auto* fx : effectPanels)
+        fx->attach(effectSlots, effectSlots != nullptr ? &matrixModel.undoManager() : nullptr);
 
     scopePanel->scope().setTap(tap);
     filterDisplay->refresh();

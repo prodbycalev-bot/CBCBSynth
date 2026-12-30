@@ -10,6 +10,7 @@ namespace relic
 
 class RelicProcessor;
 class HostParameterAccess;
+class HostEffectSlotAccess;
 class HostModulationAccess;
 class HostPresetAccess;
 
@@ -53,6 +54,7 @@ private:
     std::unique_ptr<HostParameterAccess> access;
     std::unique_ptr<HostModulationAccess> modulation;
     std::unique_ptr<HostPresetAccess> presets;
+    std::unique_ptr<HostEffectSlotAccess> effectSlots;
     std::unique_ptr<TapAdapter> tapAdapter;
     std::unique_ptr<gui::MainView> view;
 

@@ -56,6 +56,20 @@ public:
 
     [[nodiscard]] bool isBound() const noexcept { return handle != nullptr; }
 
+    /** For a control on an FX slot's generic parameter: presents it as parameter N of
+        @p effectId, the effect the slot now holds (an empty or unknown id presents the plain 0 to
+        100 % slot parameter). The slot's Nth parameter is always its effect's Nth (ADR-007), so
+        only the presentation changes, never the parameter. Message thread only. */
+    void presentEffect(std::string_view effectId) noexcept;
+
+    /** Binds the control to another parameter of the same access, keeping the presented effect:
+        the delay's TIME knob moves between the slot's Time and Sync. @p paramId must outlive the
+        binding (a catalogue constant). */
+    void retarget(std::string_view paramId) noexcept;
+
+    /** The zero-based index of an `fx.slot<N>.pNN` parameter, or -1 for any other id. */
+    [[nodiscard]] static int slotParamIndex(std::string_view paramId) noexcept;
+
     [[nodiscard]] const ControlDef& definition() const noexcept { return def; }
 
     [[nodiscard]] const ParamSpec* spec() const noexcept;
@@ -102,6 +116,9 @@ public:
 private:
     [[nodiscard]] float snap(float normalised) const noexcept;
 
+    /** Derives the effect parameter's spec, when the control has one. */
+    void updateDisplay() noexcept;
+
     /** The spec the control presents: the effect parameter's, when it has one, else the host
         parameter's. Only valid while bound. */
     [[nodiscard]] const ParamSpec& presented() const noexcept { return display ? *display : handle->spec(); }
@@ -114,6 +131,7 @@ private:
     }
 
     ControlDef def;
+    ParameterAccess* parameters = nullptr;
     ParameterHandle* handle = nullptr;
     std::optional<ParamSpec> display;
     float lastPolled = -1.0f;

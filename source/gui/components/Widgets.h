@@ -24,6 +24,9 @@ public:
 protected:
     void valueChanged() override;
 
+    /** A new parameter or presented effect may list other choices: refill on the next value. */
+    void parameterBound() override { builtFor = -1; }
+
 private:
     void rebuildChoices();
 

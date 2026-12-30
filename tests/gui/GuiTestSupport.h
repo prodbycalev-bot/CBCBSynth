@@ -17,13 +17,35 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <memory>
+#include <string>
 
 namespace relic::test
 {
 
 /** The editor exactly as the plugin builds it (dimmed unbound controls), but driven by hand:
     no timer, so tests run display frames with tick(). */
+/** Which effect each FX slot holds, as the plugin starts: chorus, tape delay, plate, then empty. */
+struct FakeEffectSlots final : gui::EffectSlotAccess
+{
+    std::array<std::string, 8> types{ "bbdChorus", "tapeDelay", "plateReverb" };
+    std::uint64_t changes = 0;
+
+    [[nodiscard]] std::string slotType(int slot) const override
+    {
+        return types.at(static_cast<std::size_t>(slot));
+    }
+
+    void setSlotType(int slot, std::string_view effectId) override
+    {
+        types.at(static_cast<std::size_t>(slot)) = std::string{ effectId };
+        ++changes;
+    }
+
+    [[nodiscard]] std::uint64_t version() const override { return changes; }
+};
+
 struct EditorFixture
 {
     EditorFixture()
@@ -36,7 +58,9 @@ struct EditorFixture
             access.get(),
             nullptr,
             gui::MainView::Options{ .dimUnbound = true, .startTimer = false, .engineName = {} },
-            modulation.get());
+            modulation.get(),
+            nullptr,
+            &slots);
     }
 
     ~EditorFixture()
@@ -57,6 +81,7 @@ struct EditorFixture
     }
 
     ParameterRegistry registry;
+    FakeEffectSlots slots;
     std::unique_ptr<gui::RegistryParameterAccess> access;
     std::unique_ptr<gui::RegistryModulationAccess> modulation;
     std::unique_ptr<gui::MainView> view;

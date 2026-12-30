@@ -104,7 +104,20 @@ void LedToggle::paint(juce::Graphics& g)
 
 void LedToggle::toggle()
 {
-    binding().setAsGesture(isOn() ? 0.0f : 1.0f);
+    auto& b = binding();
+
+    if (b.numSteps() > 2)
+    {
+        if (isOn())
+            onStep = b.stepIndex();
+
+        b.setAsGesture(isOn() ? 0.0f : b.valueForStep(onStep));
+    }
+    else
+    {
+        b.setAsGesture(isOn() ? 0.0f : 1.0f);
+    }
+
     repaint();
 }
 

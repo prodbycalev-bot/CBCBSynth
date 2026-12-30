@@ -1,5 +1,6 @@
 #pragma once
 
+#include "binding/EffectSlotAccess.h"
 #include "binding/ModulationAccess.h"
 #include "binding/ParameterAccess.h"
 #include "binding/PresetAccess.h"
@@ -27,11 +28,11 @@ class PresetBrowser;
 /** The whole editor at its 1200 x 760 base size (ADR-015). The plugin's editor scales it with a
     transform; nothing in here knows about the processor.
 
-    What it touches of the plugin is exactly four interfaces: ParameterAccess, to bind controls to
+    What it touches of the plugin is exactly five interfaces: ParameterAccess, to bind controls to
     parameters, AudioTap, to feed the displays from the audio thread's lock-free FIFO (handoff,
-    "Architecture notes"), ModulationAccess, the mod matrix's routing (ADR-026), and PresetAccess,
-    the preset library (ADR-028). Any may be null, which is how the tests and the snapshot tool
-    build it.
+    "Architecture notes"), ModulationAccess, the mod matrix's routing (ADR-026), PresetAccess,
+    the preset library (ADR-028), and EffectSlotAccess, which effect each FX slot holds. Any may
+    be null, which is how the tests and the snapshot tool build it.
 */
 class MainView final : public juce::Component,
                        public ValuePopupHost,
@@ -59,7 +60,8 @@ public:
              AudioTap* tap,
              const Options& options,
              ModulationAccess* modulation = nullptr,
-             PresetAccess* presets = nullptr);
+             PresetAccess* presets = nullptr,
+             EffectSlotAccess* effectSlots = nullptr);
     ~MainView() override;
 
     void paint(juce::Graphics& g) override;

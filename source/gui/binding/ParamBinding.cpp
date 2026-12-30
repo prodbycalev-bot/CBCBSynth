@@ -28,6 +28,7 @@ void ParamBinding::connect(ParameterAccess* access) noexcept
 {
     jassert(!gestureOpen); // rebinding mid-drag would strand the host's gesture
 
+    parameters = access;
     handle = (access != nullptr && !def.paramId.empty()) ? access->find(def.paramId) : nullptr;
 
     // A control that names a parameter which does not exist is a programming error: the ID is
@@ -35,37 +36,85 @@ void ParamBinding::connect(ParameterAccess* access) noexcept
     // ID and never get here.
     jassert(def.paramId.empty() || access == nullptr || handle != nullptr);
 
-    // An FX slot parameter presents as the effect parameter it carries. The host parameter is
-    // linear 0 to 100 %, so its normalised value is the effect parameter's normalised value, and
-    // the effect's own range, type, unit and choices apply to it unchanged.
-    display.reset();
+    updateDisplay();
+}
 
-    if (handle != nullptr && !def.effectId.empty())
+void ParamBinding::presentEffect(std::string_view effectId) noexcept
+{
+    registerAllEffects();
+    const auto* effect = effectId.empty() ? nullptr : EffectFactory::find(effectId);
+
+    // The definition keeps views of the descriptor's own strings, which live as long as the
+    // program, never of the caller's.
+    def.effectId = effect != nullptr ? effect->id : std::string_view{};
+    def.effectParam = {};
+    updateDisplay();
+}
+
+void ParamBinding::retarget(std::string_view paramId) noexcept
+{
+    if (paramId == def.paramId)
+        return;
+
+    def.paramId = paramId;
+    const auto effectId = def.effectId;
+    def.effectParam = {};
+    connect(parameters);
+    presentEffect(effectId);
+}
+
+int ParamBinding::slotParamIndex(std::string_view paramId) noexcept
+{
+    // fx.slot<N>.pNN: the generic parameters are numbered from 1 in two digits (ADR-007).
+    constexpr std::string_view kMarker = ".p";
+    const auto at = paramId.rfind(kMarker);
+
+    if (!paramId.starts_with("fx.slot") || at == std::string_view::npos || paramId.size() != at + 4)
+        return -1;
+
+    const auto tens = paramId[at + 2] - '0';
+    const auto units = paramId[at + 3] - '0';
+
+    if (tens < 0 || tens > 9 || units < 0 || units > 9)
+        return -1;
+
+    return tens * 10 + units - 1;
+}
+
+void ParamBinding::updateDisplay() noexcept
+{
+    // An FX slot parameter presents as the effect parameter it carries: the slot's Nth generic
+    // parameter is its effect's Nth parameter. The host parameter is linear 0 to 100 %, so its
+    // normalised value is the effect parameter's normalised value, and the effect's own range,
+    // type, unit and choices apply to it unchanged.
+    display.reset();
+    const auto index = slotParamIndex(def.paramId);
+
+    if (handle != nullptr && !def.effectId.empty() && index >= 0)
     {
         registerAllEffects();
 
-        if (const auto* effect = EffectFactory::find(def.effectId); effect != nullptr)
+        if (const auto* effect = EffectFactory::find(def.effectId);
+            effect != nullptr && static_cast<std::size_t>(index) < effect->params.size())
         {
-            for (const auto& p : effect->params)
-            {
-                if (p.name != def.effectParam)
-                    continue;
+            const auto& p = effect->params[static_cast<std::size_t>(index)];
 
-                auto spec = handle->spec();
-                spec.name = p.name;
-                spec.range = p.range;
-                spec.defaultPlain = p.defaultPlain;
-                spec.type = p.type;
-                spec.unit = p.unit;
-                spec.choices = p.choices;
-                spec.format = nullptr;
-                spec.parse = nullptr;
-                display = spec;
-            }
+            // The catalogue names the parameter it expects of the slot's default effect, as a check
+            // that the two still line up.
+            jassert(def.effectParam.empty() || def.effectParam == p.name);
+            def.effectParam = p.name;
+
+            auto spec = handle->spec();
+            spec.name = p.name;
+            spec.range = p.range;
+            spec.defaultPlain = p.defaultPlain;
+            spec.type = p.type;
+            spec.unit = p.unit;
+            spec.choices = p.choices;
+            spec.format = nullptr;
+            spec.parse = nullptr;
+            display = spec;
         }
-
-        // An effect or parameter name that does not exist is a catalogue error.
-        jassert(display.has_value());
     }
 
     lastPolled = -1.0f;
@@ -83,7 +132,7 @@ float ParamBinding::value() const noexcept
 
 float ParamBinding::defaultValue() const noexcept
 {
-    return handle != nullptr ? toControl(handle->spec().defaultNormalised()) : def.designValue;
+    return handle != nullptr ? toControl(presented().defaultNormalised()) : def.designValue;
 }
 
 int ParamBinding::numSteps() const noexcept

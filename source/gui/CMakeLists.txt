@@ -37,6 +37,7 @@ relic_add_module(relic_gui_kit
     HEADERS
         MainView.h
         binding/ParamBinding.h
+        binding/EffectSlotAccess.h
         binding/ModulationAccess.h
         binding/PresetAccess.h
         binding/ParameterAccess.h

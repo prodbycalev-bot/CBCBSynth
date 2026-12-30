@@ -1089,3 +1089,45 @@ velocities and channels are not passed until an effect needs them.
 ADR-003, and every effect would re-parse it. *A per-effect MIDI queue filled by the processor* —
 more storage and a second contract for the same information. *Trigger at block starts* — up to a
 block late, audible at large buffers.
+
+---
+
+## ADR-030 — Effect type menus choose slot state; panel knobs follow the slot's effect by position
+
+**Status:** accepted (Phase 6)
+
+**Context.** The editor's DELAY and REVERB panels show FX slots 2 and 3. Which effect a slot holds
+is state, not a host parameter (ADR-007, ADR-027), and until now the panels assumed each slot held
+its default effect, with DELAY TYPE, REVERB TYPE and SYNC unbound (RELIC-037). With five delay and
+reverb units built, the menus are how a user reaches them.
+
+**Decision.**
+- A fifth editor-to-plugin interface, `gui::EffectSlotAccess` (slot type, set it, a version to poll),
+  beside the four of ADR-018. The plugin implements it over `RelicProcessor::setFxSlotType`, which
+  already builds the effect off the audio thread and publishes it through the swap protocol.
+- A type menu lists the effects of its panel's category (Delay, Reverb) in registration order, plus
+  the slot's own effect when a preset put one of another category there. A change is one step on
+  the editor's undo history, shared with the mod matrix, so Cmd/Ctrl+Z walks back through both.
+- A control on `fx.slot<N>.pNN` presents parameter N of whatever effect the slot holds: the binding
+  finds the effect parameter by position, not by name. The slot's parameters are not touched when
+  the effect changes. This is why the delays and the reverbs keep a common order for the panel's
+  knobs (Time, Sync, Feedback, Low Cut, high cut; Pre-Delay or Drip, Size or Length, Decay, Damping
+  or Tone), chosen when they were built.
+- SYNC is the slot's ten-step Sync parameter. Its LED is lit off the first step ("Off"); switching
+  it on returns to the last note value, a quarter note the first time. While it is lit the TIME
+  knob moves to the Sync parameter and sets the note value; it never moves mid-drag.
+
+**Alternatives rejected.**
+- A host parameter per slot for its type: ADR-007 already rejected it (a structural change by
+  automation, and a type whose meaning shifts as units are added).
+- Resetting a slot's parameters to the new effect's defaults on a type change: it would turn one
+  menu change into many parameter writes the host records, and make undo restore them too. Keeping
+  the values is also what the processor and presets already do.
+- A separate note-value knob for SYNC: the design has one TIME knob and a SYNC LED; moving TIME
+  between the two parameters gives both without a layout change.
+
+**Consequences.** Every effect panel follows its slot within one poll of a preset load or a change
+from elsewhere. The plain host automation names stay generic (RELIC-037). Effects of other
+categories in slots 2 and 3 show their parameters 1, 3, 4 and 5 (and 2 on the reverb) on the
+panel's knobs, under the panel's captions.
+

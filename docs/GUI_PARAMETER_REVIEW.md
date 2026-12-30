@@ -78,7 +78,8 @@ rather than included from engine code, so the GUI stays independent of the engin
 | `fx.chorus.depth` | DEPTH | `fx.slot1.p03` | |
 | `fx.chorus.mix` | MIX | `fx.slot1.mix` | The slot's dry/wet mix, ramped by the rack. |
 | `fx.delay.on` | DELAY | `fx.slot2.bypass` | As `fx.chorus.on`. |
-| `fx.delay.time` | TIME | `fx.slot2.p01` | 10 to 2000 ms. The reference's scale reads 1/32 to 1/1; the knob is the free time, and tempo sync waits for the SYNC control (RELIC-037). |
+| `fx.delay.time` | TIME | `fx.slot2.p01` | The free time, 10 to 2000 ms; while SYNC is lit the knob moves to the slot's Sync (`fx.slot2.p02`) and sets the note value, 1/16 to 1/1 (turning it to Off unsyncs). |
+| `fx.delay.sync` | SYNC | `fx.slot2.p02` | The delay's ten-step Sync. The LED is lit while it is on a note value; switching it on goes back to the last note it was on, a quarter note the first time. |
 | `fx.delay.feedback` | FEEDBACK | `fx.slot2.p03` | 0 to 110 %; above 100 % the tape saturates and holds. |
 | `fx.delay.mix` | MIX | `fx.slot2.mix` | |
 | `fx.delay.hpf` | HPF | `fx.slot2.p04` | The repeats' low cut. |
@@ -90,10 +91,26 @@ rather than included from engine code, so the GUI stays independent of the engin
 | `fx.reverb.mix` | MIX | `fx.slot3.mix` | |
 
 The three effect panels show FX slots 1 to 3, which start as the BBD chorus, the tape delay and the
-plate (ADR-027). Each effect has parameters the panels do not show (the chorus's Tone, Noise and
+plate (ADR-027). Each knob is the slot's Nth parameter, shown as the Nth parameter of whatever
+effect the slot holds: the delays and the reverbs share an order for the panel's knobs (SIZE is the
+spring's Length; DAMP the spring's Tone; LPF the BBD delay's Tone).
+
+### Effect type menus
+
+Which effect a slot holds is state, not a host parameter (ADR-007), so these are menus over the
+plugin's slots (`EffectSlotAccess`) and undo with Cmd/Ctrl+Z like a matrix edit.
+
+| Menu key | Caption | Chooses | Offers |
+|---|---|---|---|
+| `fx.delay.type` | DELAY TYPE | slot 2's effect | the Delay units: BBD Delay, Tape Delay |
+| `fx.reverb.type` | REVERB TYPE | slot 3's effect | the Reverb units: Hall, Plate, Spring Reverb |
+
+A slot that a preset filled with an effect of another category shows it in the menu too.
+The effect screens (chorus sweep, delay taps, reverb decay) draw from the panels' controls and
+name the effect the slot holds. Each effect has parameters the panels do not show (the chorus's Tone, Noise and
 Width; the delay's Wow, Flutter, Saturation, Head Bump and Spread; the plate's Pre-Delay, Bandwidth,
 Modulation, Width and Low Cut). They are the slots' other `fx.slot<N>.p<NN>` parameters, automatable
-and modulatable; the bottom dock's FX rack view will show them (Phase 6, RELIC-037).
+and modulatable; the bottom dock's FX rack view will show them (RELIC-039).
 
 Dream80 also has parameters with no control in the design: pulse width, the series high-pass, filter
 envelope amount, pressure to cutoff, velocity to level and mod-wheel vibrato depth. They appear in
@@ -117,16 +134,6 @@ Phase is when the project's roadmap builds the system that owns the parameter.
 | `voice.legato` | LEGATO | `global.voiceMode` already has a Legato mode; whether this LED shows that mode or is a separate switch is open question 4 below. | `global.*` | 5 |
 | `mix.osc1`, `mix.osc2`, `mix.osc3` | OSC 1–3 MIX | A second gain per oscillator. Dream80 has one per oscillator, bound to LEVEL; open question 8. | `engine.<id>.*` | 5 |
 
-### Effects
-
-| Control key | Caption | Needs | Namespace | Phase |
-|---|---|---|---|---|
-| `fx.delay.type` | DELAY TYPE | The slot's effect type, a menu of the delay units; one exists so far (RELIC-037). | slot state | 6 |
-| `fx.delay.sync` | SYNC | The tape delay's Sync is a ten-step note value (`fx.slot2.p02`), which an on/off LED cannot show; it needs a note-value control (RELIC-037). | `fx.slot<N>.p<NN>` | 6 |
-| `fx.reverb.type` | REVERB TYPE | The slot's effect type, a menu of the reverb units; one exists so far (RELIC-037). | slot state | 6 |
-
-The effect screens (chorus sweep, delay taps, reverb decay) draw from these controls' values, so
-they fade with them.
 
 ### View state (not parameters)
 

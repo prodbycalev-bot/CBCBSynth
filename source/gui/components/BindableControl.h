@@ -59,6 +59,13 @@ public:
         redrew. */
     bool pollParameter();
 
+    /** For a control on an FX slot parameter: presents it as that parameter of @p effectId, the
+        effect the slot now holds (ParamBinding::presentEffect), and redraws. */
+    void presentEffect(std::string_view effectId);
+
+    /** Moves the control to another parameter (ParamBinding::retarget), and redraws. */
+    void retarget(std::string_view paramId);
+
     /** True for a control that edits view state (a display mode, a tab) rather than a parameter.
         Such a control is always enabled and never listed as missing a parameter. */
     [[nodiscard]] bool isViewState() const noexcept { return viewState; }
@@ -72,6 +79,11 @@ protected:
         takes it from binding().spec() here, so it shows the parameter's range, not the design's. */
     virtual void parameterBound() {}
 
+private:
+    /** What connect() does after binding, again: labels, title and value follow the new spec. */
+    void refreshPresentation();
+
+protected:
     /** For view-state controls: call from the constructor. */
     void markAsViewState() noexcept { viewState = true; }
 

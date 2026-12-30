@@ -5,6 +5,10 @@
 #include "theme/RelicLookAndFeel.h"
 #include "theme/Tokens.h"
 
+#include "core/fx/EffectFactory.h"
+
+#include <algorithm>
+
 namespace relic::gui
 {
 
@@ -19,6 +23,46 @@ constexpr int kTitleX = 36;       ///< title text start, from the panel's left e
 constexpr int kRuleInset = 14;    ///< the title rule stops this far short of the right edge
 constexpr int kRuleGap = 12;      ///< clear space between a title rule and the text or box it meets
 constexpr int kSyncCaptionX = 14; ///< the delay's SYNC caption starts this far right of its LED
+
+/** The note value SYNC switches on to the first time: a quarter note, the usual starting point. */
+constexpr std::string_view kDefaultSyncNote = "1/4";
+
+/** One change of a slot's effect, on the editor's undo history. */
+class SlotTypeAction final : public juce::UndoableAction
+{
+public:
+    SlotTypeAction(EffectSlotAccess& slotAccess, int slotIndex, std::string before, std::string after)
+        : slots(slotAccess)
+        , slot(slotIndex)
+        , previous(std::move(before))
+        , next(std::move(after))
+    {
+    }
+
+    bool perform() override
+    {
+        slots.setSlotType(slot, next);
+        return true;
+    }
+
+    bool undo() override
+    {
+        slots.setSlotType(slot, previous);
+        return true;
+    }
+
+private:
+    EffectSlotAccess& slots;
+    int slot;
+    std::string previous;
+    std::string next;
+};
+
+const EffectDescriptor* describe(std::string_view effectId) noexcept
+{
+    registerAllEffects();
+    return effectId.empty() ? nullptr : EffectFactory::find(effectId);
+}
 
 } // namespace
 
@@ -102,10 +146,12 @@ EffectPanel::EffectPanel(ControlSet& set, Kind effectKind)
     case Kind::Chorus:
     {
         title = "CHORUS";
+        slotIndex = 0;
         typeBox = F::kChorusType;
         screenArea = F::kChorusScreen;
         led(set, cat::kChorusOn, { box().x + kLedX, F::kTitleY }, false);
         auto* type = &choice(set, cat::kChorusType, "BBD (Vintage)", typeBox);
+        slotControls.push_back(type);
         knobAt(cat::kChorus[0], F::kChorusKnobX[0], "0.05", "2");
         knobAt(cat::kChorus[1], F::kChorusKnobX[1], "0", "10");
         knobAt(cat::kChorus[2], F::kChorusKnobX[2], "0", "10");
@@ -120,16 +166,20 @@ EffectPanel::EffectPanel(ControlSet& set, Kind effectKind)
     case Kind::Delay:
     {
         title = "DELAY";
+        slotIndex = 1;
+        category = "Delay";
         typeBox = F::kDelayType;
         screenArea = F::kDelayScreen;
         led(set, cat::kDelayOn, { box().x + kLedX, F::kTitleY }, false);
-        choice(set, cat::kDelayType, "Analog (BBD)", typeBox);
         knobAt(cat::kDelay[0], F::kDelayKnobX[0], "1/32", "1/1");
         knobAt(cat::kDelay[1], F::kDelayKnobX[1], "0", "10");
         knobAt(cat::kDelay[2], F::kDelayKnobX[2], "0", "10");
         knobAt(cat::kDelay[3], F::kDelayKnobX[3], "20", "1k");
         knobAt(cat::kDelay[4], F::kDelayKnobX[4], "1k", "20k");
-        syncLed = &led(set, cat::kDelaySync, F::kDelaySync, false);
+        syncToggle = &led(set, cat::kDelaySync, F::kDelaySync, false);
+        syncLed = syncToggle;
+        timeKnob = knobs[0];
+        slotControls.push_back(syncToggle);
 
         auto* time = knobs[0];
         auto* feedback = knobs[1];
@@ -151,10 +201,11 @@ EffectPanel::EffectPanel(ControlSet& set, Kind effectKind)
     case Kind::Reverb:
     {
         title = "REVERB";
+        slotIndex = 2;
+        category = "Reverb";
         typeBox = F::kReverbType;
         screenArea = F::kReverbScreen;
         led(set, cat::kReverbOn, { box().x + kLedX, F::kTitleY }, false);
-        choice(set, cat::kReverbType, "Plate (Vintage)", typeBox);
         knobAt(cat::kReverb[0], F::kReverbKnobX[0], "0", "10");
         knobAt(cat::kReverb[1], F::kReverbKnobX[1], "0.5s", "30s");
         knobAt(cat::kReverb[2], F::kReverbKnobX[2], "0", "10");
@@ -163,18 +214,181 @@ EffectPanel::EffectPanel(ControlSet& set, Kind effectKind)
         auto* decay = knobs[1];
         screen = &own(std::make_unique<EffectScreen>(
             EffectScreen::Kind::Reverb,
-            EffectScreen::Source{
-                [decay] { return juce::StringArray{ "PLATE", "DECAY: " + decay->binding().text() }; },
-                value(knobs[1]),
-                value(knobs[2]) }));
+            EffectScreen::Source{ [this, decay] {
+                                     return juce::StringArray{ shownName.toUpperCase(),
+                                                               "DECAY: " + decay->binding().text() };
+                                 },
+                                  value(knobs[1]),
+                                  value(knobs[2]) }));
         break;
     }
+    }
+
+    for (auto* k : knobs)
+        slotControls.push_back(k);
+
+    // The type menu: which effect the slot holds. Not a parameter (ADR-007), so not a bound
+    // control: it is enabled once attach() gives it the plugin's slots.
+    if (!category.empty())
+    {
+        auto& menu = own(std::make_unique<juce::ComboBox>());
+        const auto key =
+            kind == Kind::Delay ? juce::String{ "fx.delay.type" } : juce::String{ "fx.reverb.type" };
+        menu.setComponentID(key);
+        menu.setTitle(kind == Kind::Delay ? "Delay type" : "Reverb type");
+        menu.getProperties().set("relicTextStyle", static_cast<int>(TextStyle::Control));
+        menu.setBounds(typeBox.in(box()));
+        menu.onChange = [this] { chooseFromMenu(); };
+        addAndMakeVisible(menu);
+        set.stateMenus.emplace_back(key, &menu);
+        typeMenu = &menu;
     }
 
     titleRuleFrom = typeBox.x + typeBox.w - box().x + 8;
     typeLeft = typeBox.x - box().x;
     screen->setBounds(screenArea.in(box()));
     addAndMakeVisible(*screen);
+    attach(nullptr, nullptr);
+}
+
+void EffectPanel::attach(EffectSlotAccess* slotAccess, juce::UndoManager* undo)
+{
+    slots = slotAccess;
+    history = undo;
+    followed = false;
+
+    if (typeMenu != nullptr)
+    {
+        typeMenu->setEnabled(slots != nullptr);
+        typeMenu->setAlpha(slots != nullptr ? 1.0f : t::alpha::kUnbound);
+    }
+
+    refresh();
+}
+
+void EffectPanel::refresh()
+{
+    followSlot();
+    followSync();
+    screen->setAlpha(knobs.front()->getAlpha());
+    screen->refresh();
+}
+
+void EffectPanel::followSlot()
+{
+    std::string type;
+
+    if (slots != nullptr)
+    {
+        const auto version = slots->version();
+
+        if (followed && version == shownVersion)
+            return;
+
+        shownVersion = version;
+        type = slots->slotType(slotIndex);
+    }
+    else
+    {
+        if (followed)
+            return;
+
+        // Without the plugin's slots the panel shows its slot's default effect, the one the
+        // catalogue's names describe.
+        type = std::string{ knobs.front()->binding().definition().effectId };
+    }
+
+    followed = true;
+
+    if (type != shownType || slots != nullptr)
+        for (auto* control : slotControls)
+            if (ParamBinding::slotParamIndex(control->binding().definition().paramId) >= 0)
+                control->presentEffect(type);
+
+    shownType = type;
+    const auto* effect = describe(type);
+    shownName =
+        effect != nullptr ? juce::String{ std::string{ effect->displayName } } : juce::String{ "Empty" };
+
+    if (syncToggle != nullptr)
+    {
+        const auto notes = syncToggle->binding().choiceNames();
+        const auto quarter = notes.indexOf(juce::String{ std::string{ kDefaultSyncNote } });
+        syncToggle->setOnStep(quarter > 0 ? quarter : std::max(1, notes.size() / 2));
+    }
+
+    fillMenu();
+}
+
+void EffectPanel::fillMenu()
+{
+    if (typeMenu == nullptr)
+        return;
+
+    registerAllEffects();
+    menuIds.clear();
+
+    for (const auto& entry : EffectFactory::entries())
+        if (const auto& d = entry.describe(); d.category == category)
+            menuIds.push_back(d.id);
+
+    const auto* current = describe(shownType);
+
+    if (current != nullptr && std::find(menuIds.begin(), menuIds.end(), current->id) == menuIds.end())
+        menuIds.push_back(current->id);
+
+    typeMenu->clear(juce::dontSendNotification);
+
+    for (std::size_t i = 0; i < menuIds.size(); ++i)
+        typeMenu->addItem(juce::String{ std::string{ describe(menuIds[i])->displayName } },
+                          static_cast<int>(i) + 1);
+
+    const auto at =
+        std::find(menuIds.begin(), menuIds.end(), current != nullptr ? current->id : std::string_view{});
+
+    if (at != menuIds.end())
+        typeMenu->setSelectedItemIndex(static_cast<int>(at - menuIds.begin()), juce::dontSendNotification);
+    else
+        typeMenu->setText("Empty", juce::dontSendNotification);
+}
+
+void EffectPanel::chooseFromMenu()
+{
+    const auto index = typeMenu->getSelectedItemIndex();
+
+    if (slots == nullptr || index < 0 || static_cast<std::size_t>(index) >= menuIds.size())
+        return;
+
+    const auto chosen = std::string{ menuIds[static_cast<std::size_t>(index)] };
+
+    if (chosen == shownType)
+        return;
+
+    if (history != nullptr)
+    {
+        history->beginNewTransaction(title.toLowerCase() + " effect");
+        history->perform(new SlotTypeAction(*slots, slotIndex, shownType, chosen));
+    }
+    else
+    {
+        slots->setSlotType(slotIndex, chosen);
+    }
+
+    refresh();
+}
+
+void EffectPanel::followSync()
+{
+    if (syncToggle == nullptr || timeKnob == nullptr || !timeKnob->binding().isBound())
+        return;
+
+    // TIME shows the free time, or the note value while the slot's effect is synced. Never mid-drag:
+    // moving a knob's binding would strand the host's gesture.
+    const auto synced = syncToggle->binding().definition().effectParam == "Sync" && syncToggle->isOn();
+    const auto wanted = synced ? cat::kDelaySyncParam : cat::kDelayTimeParam;
+
+    if (timeKnob->binding().definition().paramId != wanted && !timeKnob->binding().inGesture())
+        timeKnob->retarget(wanted);
 }
 
 void EffectPanel::paintDecorations(juce::Graphics& g)

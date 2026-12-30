@@ -93,6 +93,7 @@ TEST_CASE("Exactly the controls with a registered parameter are bound", "[gui][b
         { "fx.delay.lpf", std::string{ "fx.slot2.p05" } },
         { "fx.delay.mix", std::string{ "fx.slot2.mix" } },
         { "fx.delay.on", std::string{ "fx.slot2.bypass" } },
+        { "fx.delay.sync", std::string{ "fx.slot2.p02" } },
         { "fx.delay.time", std::string{ "fx.slot2.p01" } },
         { "fx.reverb.damp", std::string{ "fx.slot3.p04" } },
         { "fx.reverb.decay", std::string{ "fx.slot3.p03" } },

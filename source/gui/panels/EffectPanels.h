@@ -1,7 +1,12 @@
 #pragma once
 
 #include "Panel.h"
+#include "binding/EffectSlotAccess.h"
 #include "display/EffectScreens.h"
+
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace relic::gui
 {
@@ -32,19 +37,45 @@ public:
 
     EffectPanel(ControlSet& set, Kind kind);
 
-    /** Redraws the screen from the controls, faded as far as they are: a screen describing an
-        effect that has no parameters behind it must not look live. */
-    void refresh()
-    {
-        screen->setAlpha(knobs.front()->getAlpha());
-        screen->refresh();
-    }
+    /** Connects the type menu to the plugin's slots (@p slotAccess), its changes to @p undo. Either may be
+       null: without slots the menu is disabled and the knobs present the slot's default effect. */
+    void attach(EffectSlotAccess* slotAccess, juce::UndoManager* undo);
+
+    /** The FX slot (zero-based) this panel shows. */
+    [[nodiscard]] int slot() const noexcept { return slotIndex; }
+
+    /** Follows the slot: its effect (the menu, the knobs' presentation, the screen's name) and,
+        on the delay, SYNC. Then redraws the screen, faded as far as the controls are: a screen
+        describing an effect that has no parameters behind it must not look live. */
+    void refresh();
+
+    /** The effects the type menu offers, in menu order: its category's, plus the slot's own effect
+        when that is of another category (a preset can put any effect in any slot). */
+    [[nodiscard]] const std::vector<std::string_view>& menuEffects() const noexcept { return menuIds; }
 
 protected:
     void paintDecorations(juce::Graphics& g) override;
 
 private:
+    void followSlot();
+    void fillMenu();
+    void chooseFromMenu();
+    void followSync();
+
     Kind kind;
+    int slotIndex = 0;
+    std::string_view category; ///< the effects the type menu offers; empty for the chorus panel
+    EffectSlotAccess* slots = nullptr;
+    juce::UndoManager* history = nullptr;
+    juce::ComboBox* typeMenu = nullptr;
+    std::vector<std::string_view> menuIds;
+    std::string shownType; ///< the effect the controls present
+    juce::String shownName;
+    std::uint64_t shownVersion = 0;
+    bool followed = false;
+    std::vector<BindableControl*> slotControls; ///< every control on one of the slot's pNN
+    RotaryKnob* timeKnob = nullptr;
+    LedToggle* syncToggle = nullptr;
     juce::String title;
     int titleRuleFrom = 0;
     int typeLeft = 0;

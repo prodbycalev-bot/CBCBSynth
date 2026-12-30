@@ -39,6 +39,31 @@ void BindableControl::connect(ParameterAccess* access, bool dimWhenUnbound)
     valueChanged();
 }
 
+void BindableControl::presentEffect(std::string_view effectId)
+{
+    paramBinding.presentEffect(effectId);
+    refreshPresentation();
+}
+
+void BindableControl::retarget(std::string_view paramId)
+{
+    paramBinding.retarget(paramId);
+    refreshPresentation();
+}
+
+void BindableControl::refreshPresentation()
+{
+    if (paramBinding.isBound())
+        parameterBound();
+
+    setTitle(paramBinding.name());
+    valueChanged();
+    (void)paramBinding.poll(); // the value now shown is the polled one
+
+    if (auto* handler = getAccessibilityHandler())
+        handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
+}
+
 bool BindableControl::pollParameter()
 {
     if (!paramBinding.poll())

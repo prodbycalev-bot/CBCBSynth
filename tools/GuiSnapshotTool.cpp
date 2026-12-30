@@ -27,9 +27,11 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <numbers>
+#include <string>
 
 namespace
 {
@@ -187,6 +189,27 @@ void usage()
 
 } // namespace
 
+/** The FX slots as the plugin starts them (chorus, tape delay, plate), so the type menus render
+    enabled, as they do in the plugin. */
+struct SlotTypes final : relic::gui::EffectSlotAccess
+{
+    std::array<std::string, 8> types{ "bbdChorus", "tapeDelay", "plateReverb" };
+    std::uint64_t changes = 0;
+
+    [[nodiscard]] std::string slotType(int slot) const override
+    {
+        return types.at(static_cast<std::size_t>(slot));
+    }
+
+    void setSlotType(int slot, std::string_view effectId) override
+    {
+        types.at(static_cast<std::size_t>(slot)) = std::string{ effectId };
+        ++changes;
+    }
+
+    [[nodiscard]] std::uint64_t version() const override { return changes; }
+};
+
 int main(int argc, char** argv)
 {
     juce::String outPath;
@@ -242,9 +265,9 @@ int main(int argc, char** argv)
 
     relic::gui::RegistryModulationAccess modulation{ registry };
     BankListing bank;
-    relic::gui::MainView view{
-        &access, design ? &signal : nullptr, options, &modulation, browse ? &bank : nullptr
-    };
+    SlotTypes slots;
+    relic::gui::MainView view{ &access,     design ? &signal : nullptr, options,
+                               &modulation, browse ? &bank : nullptr,   &slots };
     view.setBounds(0, 0, 1200, 760);
 
     if (browse && view.presetBrowser() != nullptr && !bank.library.entries().empty())

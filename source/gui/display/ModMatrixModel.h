@@ -115,6 +115,10 @@ public:
 
     [[nodiscard]] bool canUndo() const { return history.canUndo(); }
 
+    /** The editor's one undo history: matrix edits and FX slot type changes go on it together,
+        so Cmd/Ctrl+Z steps back through both in the order they were made. */
+    [[nodiscard]] juce::UndoManager& undoManager() noexcept { return history; }
+
     /** Picks up changes the GUI did not make (a state load, automation of an amount or bypass)
         and broadcasts if anything moved. Returns true if it did. Called by the editor's poll. */
     bool poll();

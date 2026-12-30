@@ -43,6 +43,7 @@ target_sources(Relic
         RelicProcessor.cpp
         presets/FactoryPresets.cpp
         # Header-only, listed for IDEs.
+        HostEffectSlotAccess.h
         HostModulationAccess.h
         HostParameterAccess.h
         HostPresetAccess.h

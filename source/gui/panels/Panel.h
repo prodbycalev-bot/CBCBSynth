@@ -26,6 +26,10 @@ struct ControlSet
     /** Buttons that act on something other than a parameter (the matrix's +, CLEAR...), by key.
         Enabled when what they act on exists; docs/GUI_PARAMETER_REVIEW.md lists each. */
     std::vector<std::pair<juce::String, juce::Button*>> liveActions;
+
+    /** Menus that choose state other than a parameter (an FX slot's effect), by key. Enabled when
+        what they choose exists; docs/GUI_PARAMETER_REVIEW.md lists each. */
+    std::vector<std::pair<juce::String, juce::ComboBox*>> stateMenus;
 };
 
 /** A section of the editor at a fixed place on the canvas. Owns its controls and positions them
