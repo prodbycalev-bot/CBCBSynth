@@ -17,7 +17,11 @@ namespace
 constexpr int kPresetArrowWidth = 24;
 } // namespace
 
-HeaderBar::HeaderBar(ControlSet& set, bool dim, const juce::String& engineName, const PresetActions& actions)
+HeaderBar::HeaderBar(ControlSet& set,
+                     bool dim,
+                     const juce::String& engineName,
+                     const PresetActions& actions,
+                     std::function<void()> toggleEnginePage)
     : Panel(H::kBar, {}, 0, false)
 {
     logo.setBounds(H::kLogo.in(box()));
@@ -32,6 +36,20 @@ HeaderBar::HeaderBar(ControlSet& set, bool dim, const juce::String& engineName, 
                              ? juce::String{ "Engine selector. No engines are registered yet." }
                              : "Active engine: " + engineName +
                                    ". It is the only engine so far, so there is nothing to choose.");
+
+    // ENGINE: the engine page, for the engine's controls the shared panels have no place for.
+    const auto pageAvailable = static_cast<bool>(toggleEnginePage) && engineName.isNotEmpty();
+    auto& page = liveAction<PlateButton>(set,
+                                         "header.engine.page",
+                                         H::kEnginePage,
+                                         pageAvailable,
+                                         std::move(toggleEnginePage),
+                                         juce::String("ENGINE"),
+                                         TextStyle::Small);
+    page.setTooltip("Open " + (engineName.isEmpty() ? juce::String{ "the engine" } : engineName) +
+                    "'s other controls");
+    page.setTitle("Engine page");
+    enginePage = &page;
 
     // PRESET: previous arrow, the name (which opens the browser) and the next arrow. The
     // reference shows only the previous arrow; the brief asks for both, so next takes the
@@ -115,8 +133,13 @@ HeaderBar::HeaderBar(ControlSet& set, bool dim, const juce::String& engineName, 
 
     if (!dim)
         for (juce::Component* c : std::initializer_list<juce::Component*>{
-                 &previous, &next, &name, &fav, &save, &copy, &del, &a, &b, &swap, &power })
+                 &previous, &next, &name, &fav, &save, &copy, &del, &a, &b, &swap, &power, &page })
             c->setAlpha(1.0f);
+}
+
+void HeaderBar::showEnginePage(bool open)
+{
+    enginePage->setToggleState(open, juce::dontSendNotification);
 }
 
 void HeaderBar::showPreset(const juce::String& name, bool isFavourite, bool inLibrary, bool userPreset)

@@ -148,6 +148,63 @@ inline constexpr ControlDef kReverb[] = {
     { "fx.reverb.mix", "MIX", "fx.slot3.mix", 0.4f, 0 }
 };
 
+// --------------------------------------------------------------------------- Engine page (Dream80)
+
+// The engine page (RELIC-045): every Dream80 parameter the shared panels have no place for. The
+// design values are the parameters' defaults; the page is not in the reference image.
+
+inline constexpr ControlDef kLayer2On{ "page.layer2.on", "ON", "engine.dream80.layer2.on", 0.0f, 2 };
+inline constexpr ControlDef kLayer2Range{
+    "page.layer2.range", "RANGE", "engine.dream80.layer2.range", 0.4f, 6
+};
+inline constexpr ControlDef kLayer2Wave{ "page.layer2.wave", "WAVE", "engine.dream80.layer2.wave", 0.0f, 3 };
+inline constexpr ControlDef kLayer2[] = {
+    { "page.layer2.fine", "FINE", "engine.dream80.layer2.fine", 0.5f, 0 },
+    { "page.layer2.level", "LEVEL", "engine.dream80.layer2.level", 0.8f, 0 },
+    { "page.layer2.brilliance", "BRILL", "engine.dream80.layer2.brilliance", 0.5f, 0 },
+    { "page.layer2.resonance", "RES", "engine.dream80.layer2.resonance", 0.0f, 0 },
+};
+inline constexpr ControlDef kLayer2Env[] = {
+    { "page.layer2.attack", "ATTACK", "engine.dream80.layer2.attack", 0.2f, 0 },
+    { "page.layer2.decay", "DECAY", "engine.dream80.layer2.decay", 0.4f, 0 },
+    { "page.layer2.sustain", "SUSTAIN", "engine.dream80.layer2.sustain", 0.8f, 0 },
+    { "page.layer2.release", "RELEASE", "engine.dream80.layer2.release", 0.4f, 0 },
+};
+
+inline constexpr ControlDef kRing[] = {
+    { "page.ring.depth", "DEPTH", "engine.dream80.ring.depth", 0.0f, 0 },
+    { "page.ring.speed", "SPEED", "engine.dream80.ring.speed", 0.5f, 0 },
+    { "page.ring.sweep", "SWEEP", "engine.dream80.ring.sweep", 0.5f, 0 },
+    { "page.ring.attack", "ATTACK", "engine.dream80.ring.attack", 0.1f, 0 },
+    { "page.ring.decay", "DECAY", "engine.dream80.ring.decay", 0.4f, 0 },
+};
+inline constexpr ControlDef kHighPass[] = {
+    { "page.hpf.cutoff", "CUTOFF", "engine.dream80.hpf.cutoff", 0.0f, 0 },
+    { "page.hpf.resonance", "RES", "engine.dream80.hpf.resonance", 0.0f, 0 },
+};
+inline constexpr ControlDef kPulseWidth{ "page.pulseWidth", "WIDTH", "engine.dream80.pulseWidth", 1.0f, 0 };
+
+inline constexpr ControlDef kFilterEnvPage[] = {
+    { "page.fenv.amount", "AMOUNT", "engine.dream80.filter.envAmount", 0.6f, 0 },
+    { "page.fenv.initial", "INITIAL", "engine.dream80.fenv.initial", 0.0f, 0 },
+    { "page.fenv.attackLevel", "PEAK", "engine.dream80.fenv.attackLevel", 1.0f, 0 },
+};
+inline constexpr ControlDef kVelocity{ "page.velocity", "TO AMP", "engine.dream80.amp.velocity", 0.5f, 0 };
+inline constexpr ControlDef kPressure[] = {
+    { "page.pressure.cutoff", "CUTOFF", "engine.dream80.filter.pressure", 0.0f, 0 },
+    { "page.pressure.level", "LEVEL", "engine.dream80.pressure.level", 0.0f, 0 },
+    { "page.pressure.pitch", "PITCH", "engine.dream80.pressure.pitch", 0.5f, 0 },
+};
+
+inline constexpr ControlDef kWheelVibrato{
+    "page.wheel.vibrato", "VIBRATO", "engine.dream80.lfo.wheelVibrato", 0.0f, 0
+};
+inline constexpr ControlDef kRibbon[] = {
+    { "page.ribbon", "POSITION", "engine.dream80.ribbon", 0.5f, 0 },
+    { "page.ribbon.range", "RANGE", "engine.dream80.ribbon.range", 0.2f, 0 },
+};
+inline constexpr ControlDef kGlissando{ "page.glissando", "GLISS", "engine.dream80.glissando", 0.0f, 2 };
+
 // ---------------------------------------------------------------------------- Header (selectors)
 
 inline constexpr ControlDef kModel{ "header.model", "MODEL", {}, 0.0f, 0 };

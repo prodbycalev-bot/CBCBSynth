@@ -59,7 +59,10 @@ inline constexpr Box kLogo = corners(70, 5, 175, 48);
 inline constexpr Box kLogoCaption = corners(40, 51, 206, 63);
 
 inline constexpr Box kModelLabel = corners(247, 8, 400, 22);
-inline constexpr Box kModel = corners(247, 25, 462, 53);
+inline constexpr Box kModel = corners(247, 25, 408, 53);
+/** Opens the engine page. Not in the reference, where MODEL runs to 462: it takes the field's right
+    end (docs/GUI_PARAMETER_REVIEW.md, "Deviations"). */
+inline constexpr Box kEnginePage = corners(414, 25, 462, 53);
 inline constexpr Box kPresetLabel = corners(495, 8, 640, 22);
 inline constexpr Box kPreset = corners(494, 25, 783, 53);
 
@@ -198,6 +201,47 @@ inline constexpr int kDestX0 = 722, kDestX1 = 866;
 inline constexpr int kDestY[] = { 349, 394, 436, 480, 523 };
 inline constexpr int kNodeHeight = 25;
 } // namespace centre
+
+// -------------------------------------------------------------------------------------- engine page
+
+/** The engine page: the active engine's controls that the shared layout has no place for (RELIC-045).
+    Not in the reference image. It opens over the centre frame, where the displays are, from the
+    header's ENGINE button, and the rest of the editor stays as it is. Four rows of small knobs, in
+    labelled groups. */
+namespace page
+{
+inline constexpr Box kBox = centre::kFrame;
+inline constexpr int kTitleY = 100;
+inline constexpr Box kClose = corners(820, 92, 876, 110);
+inline constexpr int kRowY[] = { 170, 282, 394, 506 }; ///< knob centres
+inline constexpr int kCaptionOffset = -28;             ///< caption centre above the knob centre
+inline constexpr int kGroupOffset = -52;               ///< group heading centre above the knob centre
+inline constexpr int kGroupRuleOffset = -43;           ///< the rule under a group heading
+inline constexpr int kKnobRadius = 14;
+inline constexpr int kLedCaptionOffset = 3; ///< an LED sits this far below the knob centre (the LFO panel's)
+inline constexpr int kWaveHalfHeight = 19;  ///< the wave lever's slot, about the knob centre
+inline constexpr int kWaveHalfWidth = 7;
+inline constexpr int kGroupMargin = 20; ///< a group's rule reaches this far past its outer knobs
+
+// Row 1: layer 2.
+inline constexpr int kLayerOnX = 346;
+inline constexpr int kLayerRangeX = 392;
+inline constexpr int kLayerWaveX = 434;
+inline constexpr int kLayerKnobX[] = { 480, 528, 576, 624 }; ///< fine, level, brilliance, resonance
+inline constexpr int kLayerEnvX[] = { 690, 738, 786, 834 };  ///< attack, decay, sustain, release
+// Row 2: ring modulator, high-pass, pulse width.
+inline constexpr int kRingX[] = { 360, 408, 456, 504, 552 }; ///< depth, speed, sweep, attack, decay
+inline constexpr int kHighPassX[] = { 638, 686 };            ///< cutoff, resonance
+inline constexpr int kPulseWidthX = 786;
+// Row 3: filter envelope, velocity, pressure.
+inline constexpr int kFilterEnvX[] = { 360, 408, 456 }; ///< amount, initial, attack level
+inline constexpr int kVelocityX = 542;
+inline constexpr int kPressureX[] = { 638, 686, 734 }; ///< cutoff, level, pitch
+// Row 4: wheel, ribbon, glissando.
+inline constexpr int kWheelX = 360;
+inline constexpr int kRibbonX[] = { 456, 504 }; ///< position, range
+inline constexpr int kGlissandoX = 600;
+} // namespace page
 
 // ------------------------------------------------------------------------------------ right column
 

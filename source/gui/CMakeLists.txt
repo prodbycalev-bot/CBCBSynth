@@ -29,6 +29,7 @@ relic_add_module(relic_gui_kit
         panels/HeaderBar.cpp
         panels/PresetBrowser.cpp
         panels/Panel.cpp
+        panels/EnginePage.cpp
         panels/SynthPanels.cpp
         theme/Assets.cpp
         theme/Icons.cpp

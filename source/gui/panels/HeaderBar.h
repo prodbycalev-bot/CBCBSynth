@@ -30,7 +30,16 @@ struct PresetActions
 class HeaderBar final : public Panel
 {
 public:
-    HeaderBar(ControlSet& set, bool dim, const juce::String& engineName, const PresetActions& actions);
+    /** @param toggleEnginePage  run by the ENGINE button, which opens and closes the engine page;
+                                 empty when there is no engine, and the button is then disabled. */
+    HeaderBar(ControlSet& set,
+              bool dim,
+              const juce::String& engineName,
+              const PresetActions& actions,
+              std::function<void()> toggleEnginePage = {});
+
+    /** Lights the ENGINE button while the engine page is open. */
+    void showEnginePage(bool open);
 
     /** Shows the current preset: its name in the field, the star lit for a favourite, delete only
         for a user preset, favourite only for one in the library. */
@@ -46,6 +55,7 @@ private:
     juce::Button* browser = nullptr;
     juce::Button* favourite = nullptr;
     juce::Button* remove = nullptr;
+    juce::Button* enginePage = nullptr;
     bool presetsLive = false;
 };
 

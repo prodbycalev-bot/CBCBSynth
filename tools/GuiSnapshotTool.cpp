@@ -1,6 +1,6 @@
 // relic_gui_snapshot — renders the editor to a PNG without a host.
 //
-//   relic_gui_snapshot --out editor.png [--scale 2] [--design] [--browser]
+//   relic_gui_snapshot --out editor.png [--scale 2] [--design] [--browser] [--engine-page]
 //
 // Used to compare the editor against the handoff reference
 // (docs/design/gui_handoff/reference/gui_dark_cbcb_1200x760.png, which is 2x) and to check every
@@ -183,8 +183,9 @@ public:
 
 void usage()
 {
-    (void)std::fputs(
-        "usage: relic_gui_snapshot --out <file.png> [--scale <0.75..2>] [--design] [--browser]\n", stderr);
+    (void)std::fputs("usage: relic_gui_snapshot --out <file.png> [--scale <0.75..2>] [--design] [--browser] "
+                     "[--engine-page]\n",
+                     stderr);
 }
 
 } // namespace
@@ -216,6 +217,7 @@ int main(int argc, char** argv)
     float scale = 1.0f;
     bool design = false;
     bool browse = false;
+    bool enginePage = false;
 
     for (int i = 1; i < argc; ++i)
     {
@@ -229,6 +231,8 @@ int main(int argc, char** argv)
             design = true;
         else if (arg == "--browser")
             browse = true;
+        else if (arg == "--engine-page")
+            enginePage = true;
         else
         {
             usage();
@@ -280,6 +284,9 @@ int main(int argc, char** argv)
 
     if (design)
         routeLikeTheDesign(view.matrix());
+
+    if (enginePage)
+        view.showEnginePage(true);
 
     // Two frames: the first pulls audio and polls parameters, the second settles anything that
     // repaints from a poll.

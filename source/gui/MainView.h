@@ -24,6 +24,7 @@ class FilterDisplayPanel;
 class EffectPanel;
 class HeaderBar;
 class PresetBrowser;
+class EnginePage;
 
 /** The whole editor at its 1200 x 760 base size (ADR-015). The plugin's editor scales it with a
     transform; nothing in here knows about the processor.
@@ -94,6 +95,12 @@ public:
     /** The header button with this action key (header.preset.save...), or null. */
     [[nodiscard]] juce::Button* action(std::string_view key) const noexcept;
 
+    /** Opens or closes the engine page (the header's ENGINE button). */
+    void showEnginePage(bool open);
+
+    /** The engine page; null when there is no engine. */
+    [[nodiscard]] EnginePage* enginePage() const noexcept { return page; }
+
     /** The preset browser, or null without a PresetAccess. */
     [[nodiscard]] PresetBrowser* presetBrowser() const noexcept { return browser.get(); }
 
@@ -131,6 +138,7 @@ private:
 
     PresetAccess* presetAccess = nullptr;
     HeaderBar* header = nullptr;
+    EnginePage* page = nullptr;
     std::unique_ptr<PresetBrowser> browser;
     std::unique_ptr<juce::AlertWindow> dialog;
     std::uint64_t presetVersionShown = ~std::uint64_t{ 0 };

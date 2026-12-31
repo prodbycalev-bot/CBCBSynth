@@ -90,6 +90,44 @@ rather than included from engine code, so the GUI stays independent of the engin
 | `fx.reverb.damp` | DAMP | `fx.slot3.p04` | The tank's high-frequency damping, 1 to 18 kHz. |
 | `fx.reverb.mix` | MIX | `fx.slot3.mix` | |
 
+### Engine page
+
+The rest of Dream80's parameters, on the engine page (RELIC-045): the header's ENGINE button opens
+it over the centre frame. The page is not in the reference image (see "Deviations").
+
+| Control key | Caption | Parameter | Notes |
+|---|---|---|---|
+| `page.layer2.on` | ON | `engine.dream80.layer2.on` | Layer 2 on or off. Off by default; with it off the voice is exactly as it was (ADR-032). |
+| `page.layer2.range` | RANGE | `engine.dream80.layer2.range` |  |
+| `page.layer2.wave` | WAVE | `engine.dream80.layer2.wave` |  |
+| `page.layer2.fine` | FINE | `engine.dream80.layer2.fine` |  |
+| `page.layer2.level` | LEVEL | `engine.dream80.layer2.level` |  |
+| `page.layer2.brilliance` | BRILL | `engine.dream80.layer2.brilliance` | Layer 2's cutoff relative to layer 1's, ±48 semitones. |
+| `page.layer2.resonance` | RES | `engine.dream80.layer2.resonance` |  |
+| `page.layer2.attack` | ATTACK | `engine.dream80.layer2.attack` |  |
+| `page.layer2.decay` | DECAY | `engine.dream80.layer2.decay` |  |
+| `page.layer2.sustain` | SUSTAIN | `engine.dream80.layer2.sustain` |  |
+| `page.layer2.release` | RELEASE | `engine.dream80.layer2.release` |  |
+| `page.ring.depth` | DEPTH | `engine.dream80.ring.depth` |  |
+| `page.ring.speed` | SPEED | `engine.dream80.ring.speed` | 1 Hz to 2 kHz. |
+| `page.ring.sweep` | SWEEP | `engine.dream80.ring.sweep` | How far the ring envelope moves the speed, ±48 semitones. |
+| `page.ring.attack` | ATTACK | `engine.dream80.ring.attack` |  |
+| `page.ring.decay` | DECAY | `engine.dream80.ring.decay` |  |
+| `page.hpf.cutoff` | CUTOFF | `engine.dream80.hpf.cutoff` |  |
+| `page.hpf.resonance` | RES | `engine.dream80.hpf.resonance` |  |
+| `page.pulseWidth` | WIDTH | `engine.dream80.pulseWidth` |  |
+| `page.fenv.amount` | AMOUNT | `engine.dream80.filter.envAmount` | How far the filter envelope moves the cutoff. It was missing from the shared FILTER panel. |
+| `page.fenv.initial` | INITIAL | `engine.dream80.fenv.initial` | The filter envelope's starting level (ADR-031). |
+| `page.fenv.attackLevel` | PEAK | `engine.dream80.fenv.attackLevel` | The level its attack reaches (ADR-031). |
+| `page.velocity` | TO AMP | `engine.dream80.amp.velocity` | Velocity to amplitude. |
+| `page.pressure.cutoff` | CUTOFF | `engine.dream80.filter.pressure` | Pressure (MPE or polyphonic aftertouch) to cutoff. |
+| `page.pressure.level` | LEVEL | `engine.dream80.pressure.level` |  |
+| `page.pressure.pitch` | PITCH | `engine.dream80.pressure.pitch` |  |
+| `page.wheel.vibrato` | VIBRATO | `engine.dream80.lfo.wheelVibrato` | How much the mod wheel brings in LFO vibrato. |
+| `page.ribbon` | POSITION | `engine.dream80.ribbon` | The ribbon's position, ±100 %. |
+| `page.ribbon.range` | RANGE | `engine.dream80.ribbon.range` |  |
+| `page.glissando` | GLISS | `engine.dream80.glissando` | Glide in semitone steps. |
+
 The three effect panels show FX slots 1 to 3, which start as the BBD chorus, the tape delay and the
 plate (ADR-027). Each knob is the slot's Nth parameter, shown as the Nth parameter of whatever
 effect the slot holds: the delays and the reverbs share an order for the panel's knobs (SIZE is the
@@ -145,22 +183,11 @@ Phase is when the project's roadmap builds the system that owns the parameter.
 The scope's TIME and AMP selectors are display settings of the same kind. They are plain menus
 rather than catalogue controls, so they are not listed by key.
 
-### Engine parameters with no control in this layout
+### Engine parameters with no control
 
-The reference layout has no place for these Dream80 parameters. Each one works: it is in the
-host's parameter list (automation), saved in presets and projects, and every continuous one is a
-mod-matrix destination, so a macro or the mod wheel can play it. Giving them editor controls is
-RELIC-045.
-
-- `engine.dream80.pulseWidth`, `engine.dream80.hpf.cutoff`, `engine.dream80.hpf.resonance`
-- `engine.dream80.amp.velocity`, `engine.dream80.filter.pressure`, `engine.dream80.lfo.wheelVibrato`
-- `engine.dream80.fenv.initial`, `engine.dream80.fenv.attackLevel` (the filter envelope's initial
-  and attack levels)
-- `engine.dream80.pressure.level`, `engine.dream80.pressure.pitch`
-- `engine.dream80.glissando`, `engine.dream80.ribbon`, `engine.dream80.ribbon.range`
-- Layer 2: `engine.dream80.layer2.on`, `.range`, `.wave`, `.fine`, `.level`, `.brilliance`,
-  `.resonance`, `.attack`, `.decay`, `.sustain`, `.release`
-- The ring modulator: `engine.dream80.ring.depth`, `.speed`, `.sweep`, `.attack`, `.decay`
+None: every Dream80 parameter has a control, on its panel or on the engine page. A test
+(`BindingTests.cpp`, "Every Dream80 parameter has a control in the editor") fails when one is added
+without.
 
 ## Not bound yet: action buttons
 
@@ -198,6 +225,13 @@ list and the selected preset's description and tags. Selecting a row loads it, s
 audition; Enter or a double-click keeps it, and Escape or CLOSE puts back the sound from when the
 browser opened.
 
+### Engine page
+
+| Key | What it does |
+|---|---|
+| `header.engine.page` | ENGINE: opens and closes the engine page, lit while it is open. Disabled without an engine |
+| `page.close` | CLOSE on the engine page: hides it |
+
 ### Mod matrix
 
 These act on the mod matrix's routing (ADR-026), which is state rather than a parameter, through
@@ -230,6 +264,8 @@ like the reference's, for comparing against the image only.
 | MODEL | "Relic L-70 · 1970 Ladder Mono" | "Dream80" | The active engine. The reference's name is not an engine the project has. |
 | PRESET | A preset name and a previous arrow | The current preset's name, with previous and next arrows | The brief asks for prev/next (§8.2); the next arrow takes the field's right end. |
 | Preset browser | — | A panel over the centre of the editor | The reference does not show what the preset field opens. |
+| MODEL field | Runs to the divider | Ends 54 px sooner, for an ENGINE button | The engine page needs a way in, and MODEL is where the engine is named. |
+| Engine page | — | A page over the centre frame, opened by ENGINE | The reference has no place for 30 of Dream80's parameters (RELIC-045). |
 | Voice mode menu | Poly / Mono / Legato | Poly / Mono / Legato / Unison | The menu lists the parameter's choices. |
 | Knob scale labels | The design's numbers (e.g. RANGE 64' to 2', FINE -12 to +12); some garbled ("0,3", "0 5" around RATE) | A bound knob's minimum and maximum, from its parameter (RANGE 32' to 1', FINE -100 to +100); an unbound knob keeps the design's legible labels | A scale has to describe the parameter it controls. Tested in `BindingTests.cpp` |
 | Right-click on a knob | — | "Modulate with" menu, and a dotted modulation ring | Brief §6.3. Dragging a source onto a knob, and the ring showing the live modulated value, are still to come (RELIC-014, RELIC-034). |

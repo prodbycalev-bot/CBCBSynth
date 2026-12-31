@@ -10,6 +10,7 @@
 
 #include "components/RotaryKnob.h"
 #include "components/Widgets.h"
+#include "panels/EnginePage.h"
 #include "theme/Tokens.h"
 
 #include <catch2/catch_approx.hpp>
@@ -128,6 +129,36 @@ TEST_CASE("Exactly the controls with a registered parameter are bound", "[gui][b
         { "osc3.wave", std::string{ "engine.dream80.osc3.wave" } },
         { "unison.detune", std::string{ ids::kUnisonDetune } },
         { "unison.voices", std::string{ ids::kUnison } },
+        { "page.fenv.amount", std::string{ "engine.dream80.filter.envAmount" } },
+        { "page.fenv.attackLevel", std::string{ "engine.dream80.fenv.attackLevel" } },
+        { "page.fenv.initial", std::string{ "engine.dream80.fenv.initial" } },
+        { "page.glissando", std::string{ "engine.dream80.glissando" } },
+        { "page.hpf.cutoff", std::string{ "engine.dream80.hpf.cutoff" } },
+        { "page.hpf.resonance", std::string{ "engine.dream80.hpf.resonance" } },
+        { "page.layer2.attack", std::string{ "engine.dream80.layer2.attack" } },
+        { "page.layer2.brilliance", std::string{ "engine.dream80.layer2.brilliance" } },
+        { "page.layer2.decay", std::string{ "engine.dream80.layer2.decay" } },
+        { "page.layer2.fine", std::string{ "engine.dream80.layer2.fine" } },
+        { "page.layer2.level", std::string{ "engine.dream80.layer2.level" } },
+        { "page.layer2.on", std::string{ "engine.dream80.layer2.on" } },
+        { "page.layer2.range", std::string{ "engine.dream80.layer2.range" } },
+        { "page.layer2.release", std::string{ "engine.dream80.layer2.release" } },
+        { "page.layer2.resonance", std::string{ "engine.dream80.layer2.resonance" } },
+        { "page.layer2.sustain", std::string{ "engine.dream80.layer2.sustain" } },
+        { "page.layer2.wave", std::string{ "engine.dream80.layer2.wave" } },
+        { "page.pressure.cutoff", std::string{ "engine.dream80.filter.pressure" } },
+        { "page.pressure.level", std::string{ "engine.dream80.pressure.level" } },
+        { "page.pressure.pitch", std::string{ "engine.dream80.pressure.pitch" } },
+        { "page.pulseWidth", std::string{ "engine.dream80.pulseWidth" } },
+        { "page.ribbon", std::string{ "engine.dream80.ribbon" } },
+        { "page.ribbon.range", std::string{ "engine.dream80.ribbon.range" } },
+        { "page.ring.attack", std::string{ "engine.dream80.ring.attack" } },
+        { "page.ring.decay", std::string{ "engine.dream80.ring.decay" } },
+        { "page.ring.depth", std::string{ "engine.dream80.ring.depth" } },
+        { "page.ring.speed", std::string{ "engine.dream80.ring.speed" } },
+        { "page.ring.sweep", std::string{ "engine.dream80.ring.sweep" } },
+        { "page.velocity", std::string{ "engine.dream80.amp.velocity" } },
+        { "page.wheel.vibrato", std::string{ "engine.dream80.lfo.wheelVibrato" } },
         { "voice.age", std::string{ ids::kAge } },
         { "voice.glide", std::string{ ids::kGlide } },
         { "voice.mode", std::string{ ids::kVoiceMode } },
@@ -470,4 +501,78 @@ TEST_CASE("Effect panel controls present the effect's own parameters", "[gui][bi
         CHECK(f.registry.plain(bypass) == 0.0f);
         CHECK(binding.value() == 1.0f);
     }
+}
+
+TEST_CASE("Every Dream80 parameter has a control in the editor", "[gui][binding]")
+{
+    EditorFixture f;
+
+    std::set<std::string> bound;
+    for (const auto* control : f.view->controls().controls)
+        if (control->binding().isBound())
+            bound.emplace(control->binding().spec()->id);
+
+    int checked = 0;
+    for (int i = 0; i < f.registry.size(); ++i)
+    {
+        const std::string id{ f.registry.spec(i).id };
+        if (!id.starts_with("engine.dream80."))
+            continue;
+
+        CAPTURE(id);
+        CHECK(bound.count(id) == 1);
+        ++checked;
+    }
+
+    CHECK(checked > 0);
+}
+
+TEST_CASE("Without an engine the engine page cannot open", "[gui][binding]")
+{
+    test::EditorFixture f; // no engine name
+    REQUIRE(f.view->enginePage() != nullptr);
+    CHECK_FALSE(f.view->enginePage()->isVisible());
+
+    auto* button = f.view->action("header.engine.page");
+    auto* close = f.view->action("page.close");
+    REQUIRE(button != nullptr);
+    REQUIRE(close != nullptr);
+    CHECK_FALSE(button->isEnabled());
+    CHECK_FALSE(close->isEnabled());
+}
+
+TEST_CASE("The ENGINE button and CLOSE open and close the engine page", "[gui][binding]")
+{
+    ParameterRegistry registry;
+    addHostParameters(registry);
+    REQUIRE(registry.finalise().empty());
+    gui::RegistryParameterAccess access{ registry };
+    gui::MainView view{ &access,
+                        nullptr,
+                        gui::MainView::Options{
+                            .dimUnbound = true, .startTimer = false, .engineName = "Dream80" } };
+
+    auto* page = view.enginePage();
+    auto* button = view.action("header.engine.page");
+    auto* close = view.action("page.close");
+    REQUIRE(page != nullptr);
+    REQUIRE(button != nullptr);
+    REQUIRE(close != nullptr);
+    REQUIRE(button->onClick);
+    REQUIRE(close->onClick);
+    CHECK_FALSE(page->isVisible());
+
+    // onClick is what a click runs once JUCE dispatches it (triggerClick needs a message loop).
+    button->onClick();
+    CHECK(page->isVisible());
+    CHECK(button->getToggleState());
+
+    button->onClick();
+    CHECK_FALSE(page->isVisible());
+    CHECK_FALSE(button->getToggleState());
+
+    button->onClick();
+    close->onClick();
+    CHECK_FALSE(page->isVisible());
+    CHECK_FALSE(button->getToggleState());
 }

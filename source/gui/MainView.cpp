@@ -3,6 +3,7 @@
 #include "display/ModViews.h"
 #include "panels/CentrePanels.h"
 #include "panels/EffectPanels.h"
+#include "panels/EnginePage.h"
 #include "panels/HeaderBar.h"
 #include "panels/PresetBrowser.h"
 #include "panels/SynthPanels.h"
@@ -66,7 +67,12 @@ MainView::MainView(ParameterAccess* parameters,
         actions.copy = [this] { openSaveDialog(true); };
         actions.remove = [this] { deleteCurrentPreset(); };
     }
-    header = &add(std::make_unique<HeaderBar>(controlSet, options.dimUnbound, options.engineName, actions));
+    header =
+        &add(std::make_unique<HeaderBar>(controlSet,
+                                         options.dimUnbound,
+                                         options.engineName,
+                                         actions,
+                                         [this] { showEnginePage(page != nullptr && !page->isVisible()); }));
     add(std::make_unique<OscillatorPanel>(controlSet));
     add(std::make_unique<LfoPanel>(controlSet));
     add(std::make_unique<VoicePanel>(controlSet));
@@ -80,6 +86,17 @@ MainView::MainView(ParameterAccess* parameters,
     effectPanels.push_back(&add(std::make_unique<EffectPanel>(controlSet, EffectPanel::Kind::Chorus)));
     effectPanels.push_back(&add(std::make_unique<EffectPanel>(controlSet, EffectPanel::Kind::Delay)));
     effectPanels.push_back(&add(std::make_unique<EffectPanel>(controlSet, EffectPanel::Kind::Reverb)));
+
+    // The engine page last, so it covers the centre displays while open. It is built with or
+    // without an engine so every control exists for the tests and the review document; without
+    // one its button is disabled and it never opens.
+    {
+        auto engine = std::make_unique<EnginePage>(
+            controlSet, [this] { showEnginePage(false); }, options.engineName.isNotEmpty());
+        page = engine.get();
+        addChildComponent(*engine);
+        sections.push_back(std::move(engine));
+    }
 
     for (auto* c : controlSet.controls)
         c->connect(parameters, options.dimUnbound);
@@ -116,6 +133,15 @@ MainView::~MainView()
     matrixModel.removeChangeListener(this);
     stopTimer();
     setLookAndFeel(nullptr);
+}
+
+void MainView::showEnginePage(bool open)
+{
+    if (page == nullptr)
+        return;
+
+    page->setVisible(open);
+    header->showEnginePage(open);
 }
 
 BindableControl* MainView::control(std::string_view key) const noexcept

@@ -78,12 +78,14 @@ any block size (tested to the bit).
 - **Pressure to level is a swell above the played level** (+6 dB at full), never a cut. The
   original's touch-response level slider behaves this way in use; its exact law is not modelled.
 - **The ribbon is a parameter, not a gesture surface.** It is automatable and a mod destination;
-  the editor has no strip yet (RELIC-045), and it is not yet a mod-matrix source (RELIC-046).
+  the editor shows it as a knob on the engine page, not a strip, and it is not yet a mod-matrix
+  source (RELIC-046).
 
 ## Not modelled yet (RELIC-029)
 
 RELIC-029 is closed by ADR-031 and ADR-032. Left: the ribbon as a mod-matrix source needs
-engine-named sources in core (RELIC-046); editor controls for the new parameters (RELIC-045).
+engine-named sources in core (RELIC-046). Every parameter has an editor control, on the shared
+panels or the engine page (the header's ENGINE button).
 
 ## Measured
 
