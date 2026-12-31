@@ -551,3 +551,8 @@ budget column is the brief's 8 % of one core.
 
 **Memory**, both engines held at once (ADR-033): heap allocated from construction through
 `prepare` at 32 voices and 96 kHz, release build. Dream80 53.1 KiB, Matrix VC 38.0 KiB.
+
+**On the macOS runner** (tier 2: GitHub's virtual M1, not real hardware; run 52914020103, commit
+`9eec06d`): Matrix VC at 2 voices 666 ns per host sample (**39.9 %** of the budget), 8 voices
+2309 ns (138.5 %), the busy patch at 8 voices 3296 ns (197.8 %). Dream80 at 8 voices in the same run:
+957 ns (57.4 %). The ratio between the engines matches the Linux figures.
