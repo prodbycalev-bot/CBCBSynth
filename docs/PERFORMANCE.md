@@ -594,3 +594,12 @@ The filter on its own, ns per voice per sample at the filter's rate, two runs:
   fifth, the pin sums and the oscillators about a tenth each, control-rate work about a seventh.
   It is logged as RELIC-048. At its own polyphony, which is what the brief's budget is set for,
   Matrix VC is at 48 %.
+
+**On the macOS runner** (tier 2: GitHub's virtual M1, not real hardware; run 52996222969, commit
+`c4c2ce6`, a single run): Matrix VC at 2 voices 730 ns per host sample (43.8 %), 8 voices 1517 ns
+(**91.0 %**), the busy patch at 8 voices 2122 ns (127.3 %); Dream80 at 8 voices 1091 ns (65.4 %) in
+the same run. Before this change, on the same runner: 8 voices 138.5 %, busy patch 197.8 % (run
+52914020103). The diode ladder on its own: 146 to 148 ns per voice scalar, 41 to 48 ns in lanes
+(3.1 to 3.5x). So on that runner eight voices of the default patch fit the budget; on the local
+tier they do not yet (RELIC-048).
+
