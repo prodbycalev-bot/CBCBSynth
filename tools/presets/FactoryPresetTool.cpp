@@ -5,31 +5,41 @@
 // so every file is already in the form a load-and-save gives back. PresetFactoryTests checks that,
 // patch by patch, against the processor itself.
 //
-// Run it to change the bank, and commit the files it writes:
+// Run it to change a bank, and commit the files it writes:
 //   ./build/dev-debug/tools/relic_factory_presets resources/presets/factory
 //
 // Names, tags and descriptions are codenames and plain words only (ADR-001): no manufacturer,
 // model or product names, nothing that ships naming the hardware an engine is modelled on.
 
 #include "Dream80Bank.h"
+#include "MatrixVCBank.h"
 
 #include "core/fx/EffectFactory.h"
 #include "core/fx/FxParams.h"
 #include "core/modulation/ModParams.h"
 #include "core/params/ParameterRegistry.h"
 #include "core/presets/StateStore.h"
+#include "engines/EngineBase/Engine.h"
 #include "engines/EngineBase/EngineFactory.h"
 #include "engines/EngineBase/HostParameters.h"
+#include "engines/EngineBase/PinMatrix.h"
 
 #include <juce_core/juce_core.h>
 
 #include <cstdio>
 #include <string>
+#include <vector>
 
 using namespace relic;
 
 namespace
 {
+
+/** Every engine's bank, in the order they are written. */
+std::vector<const factory::Bank*> banks()
+{
+    return { &factory::dream80Bank(), &factory::mvc::matrixVcBank() };
+}
 
 bool fail(const juce::String& message)
 {
@@ -155,6 +165,48 @@ juce::String build(const factory::Patch& patch)
     metadata.description = text(patch.description);
 
     StateSaveOptions options;
+
+    // The engine, and its own state, as RelicProcessor::presetDocument writes them: the engine is
+    // named unless it is the first one, and its state is written unless it is the default one.
+    const auto engineId = juce::String{ std::string{ patch.engine } };
+    const auto& entries = EngineFactory::entries();
+    if (entries.empty() || EngineFactory::create(engineId.toStdString()) == nullptr)
+    {
+        fail("no engine " + engineId);
+        return {};
+    }
+
+    if (entries.front().describe().id != patch.engine)
+        options.activeEngine = engineId;
+
+    {
+        auto engine = EngineFactory::create(engineId.toStdString());
+        auto* pins = engine->pinMatrix();
+
+        if (pins == nullptr && !patch.pins.empty())
+        {
+            fail(engineId + " has no pin matrix");
+            return {};
+        }
+
+        if (pins != nullptr && !patch.pins.empty())
+        {
+            pins->clear();
+            for (const auto& pin : patch.pins)
+            {
+                if (pin.row < 0 || pin.row >= pins->rows() || pin.column < 0 || pin.column >= pins->columns())
+                {
+                    fail("pin outside the matrix in " + juce::String{ std::string{ patch.name } });
+                    return {};
+                }
+                pins->setPin(pin.row, pin.column, pin.level);
+            }
+        }
+
+        if (auto state = engine->getState(); !state.isVoid())
+            options.engineStates.push_back({ engineId, engine->describe().stateVersion, std::move(state) });
+    }
+
     options.pretty = true;
     options.modRouting = &routing;
     options.metadata = &metadata;
@@ -178,8 +230,9 @@ int main(int argc, char* argv[])
     const juce::File root{ juce::File::getCurrentWorkingDirectory().getChildFile(argv[1]) };
     int written = 0;
 
-    for (const auto& bank : factory::banks())
+    for (const auto* bankPointer : banks())
     {
+        const auto& bank = *bankPointer;
         const auto folder = root.getChildFile(juce::String{ std::string{ bank.folder } });
         if (!folder.createDirectory())
         {

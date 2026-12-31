@@ -47,6 +47,7 @@ target_sources(Relic
         HostModulationAccess.h
         HostParameterAccess.h
         HostPresetAccess.h
+        HeldNotes.h
         OutputTap.h
         presets/FactoryPresets.h)
 

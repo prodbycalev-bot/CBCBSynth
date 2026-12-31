@@ -34,6 +34,7 @@ RelicProcessor::RelicProcessor()
                                .withInput("Sidechain", juce::AudioChannelSet::stereo(), false))
 {
     buildParameters();
+    heldNotes.setDownstream(&allocator);
     publishModPlan();
 
     // Every engine, built here and prepared together in prepareToPlay, so a switch allocates
@@ -191,6 +192,7 @@ void RelicProcessor::prepareToPlay(double sampleRate, int maximumExpectedSamples
                            ids::kMpeBendRange,
                            ids::kVoiceMode,
                            ids::kVoices,
+                           ids::kExtendedVoices,
                            ids::kUnison,
                            ids::kUnisonDetune })
     {
@@ -212,6 +214,7 @@ void RelicProcessor::prepareToPlay(double sampleRate, int maximumExpectedSamples
     mpeBendRangeSlot = slotOf(ids::kMpeBendRange);
     voiceModeSlot = slotOf(ids::kVoiceMode);
     voicesSlot = slotOf(ids::kVoices);
+    extendedVoicesSlot = slotOf(ids::kExtendedVoices);
     unisonSlot = slotOf(ids::kUnison);
     unisonDetuneSlot = slotOf(ids::kUnisonDetune);
 
@@ -259,6 +262,7 @@ void RelicProcessor::prepareToPlay(double sampleRate, int maximumExpectedSamples
     // The voices are reset with the engine, so the notes they were playing are forgotten too.
     allocator.reset();
     midiRouter.reset();
+    heldNotes.clear();
     updateVoiceSettings();
 
     // The effects rack runs at the host rate, after the downsampler. Effects are rebuilt for the new
@@ -314,7 +318,16 @@ void RelicProcessor::updateVoiceSettings() noexcept
                        0,
                        static_cast<int>(VoiceModeSetting::Unison)));
 
-    const auto maxVoices = engine != nullptr ? engine->describe().maxVoices : VoiceAllocator::kMaxVoices;
+    // The engine's own polyphony is the ceiling; Extended Voices raises it to the engine's maximum
+    // (brief §1: true to the original by default, up to 32 with the Extended option).
+    const bool extended = extendedVoicesSlot >= 0 && globalFrame.base(extendedVoicesSlot) >= 0.5f;
+    auto maxVoices = VoiceAllocator::kMaxVoices;
+
+    if (engine != nullptr)
+    {
+        const auto& d = engine->describe();
+        maxVoices = extended ? d.maxVoices : std::min(d.nativeVoices, d.maxVoices);
+    }
 
     if (voicesSlot >= 0)
         settings.voices =
@@ -364,7 +377,7 @@ void RelicProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
         midiSettings.mpeBendRange = globalFrame.base(mpeBendRangeSlot);
 
     followEngineSelection();
-    midiRouter.setSettings(midiSettings, allocator);
+    midiRouter.setSettings(midiSettings, heldNotes);
     updateVoiceSettings();
 
     const auto numSamples = buffer.getNumSamples();
@@ -426,11 +439,12 @@ void RelicProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
         renderEngine(engineLeft, engineRight, rendered, position);
         rendered = std::max(rendered, position);
         midiRouter.handleMessage(std::span{ metadata.data, static_cast<std::size_t>(metadata.numBytes) },
-                                 allocator);
+                                 heldNotes);
     }
 
     renderEngine(engineLeft, engineRight, rendered, numSamples);
     applyEngineFade(engineLeft, engineRight);
+    soundingVoices.store(engine != nullptr ? engine->soundingVoiceCount() : 0, std::memory_order_relaxed);
     fxContext.noteOns = std::span<const int>{ noteOnPositions.data(), noteOnCount };
 
     // The host may hand us a buffer with more channels than the output bus uses (a stereo-out,
@@ -542,13 +556,19 @@ void RelicProcessor::followEngineSelection() noexcept
         return;
     }
 
-    // Silent: swap. The notes the old engine was playing are forgotten with it.
+    // Silent: swap. The old engine's voices go with it; the notes still held, including any that
+    // arrived during the fade, start again on the new engine as it fades in.
     engine->reset();
     allocator.reset();
     activeEngineIndex = wanted;
     engine = engines[static_cast<std::size_t>(wanted)].get();
     engine->reset();
     allocator.setTarget(engine);
+
+    // The new engine's own polyphony first: a change of voice count releases every note, so
+    // applied after the replay it would release the notes just handed over.
+    updateVoiceSettings();
+    heldNotes.replay(allocator);
     engineFadeTarget = 1.0f;
 }
 

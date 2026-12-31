@@ -287,7 +287,8 @@ Brought forward: the CBCB editor from the GUI handoff (`docs/design/gui_handoff/
       `activeEngine` and `engineState` in saved state
 - [~] Matrix VC: pin-matrix patching, diode ladder with self-oscillation, unstable oscillators, trapezoid
       envelope, ring mod (engine and tests done, ADR-033, DSP notes); spring reverb from the FX rack;
-      the editor's pin matrix and controls, and its presets, to come
+      25 factory presets (`tools/presets/MatrixVCBank.h`), voiced by measurement; the editor's pin
+      matrix and controls to come
 - [ ] Sixteen Steps: matrix-switch architecture, 4012-style filter, 1004-style oscillators, sequencer module
 - [ ] ≥ 25 factory presets each; DSP notes each; benchmarks each
 - [ ] **Abstraction audit:** if core code had to change, fix the abstraction and record it in DECISIONS.md

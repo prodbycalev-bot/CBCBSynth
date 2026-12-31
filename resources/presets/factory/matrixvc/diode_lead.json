@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "activeEngine": "matrixvc",
+  "preset": {
+    "name": "Diode Lead",
+    "author": "Relic Factory",
+    "engine": "matrixvc",
+    "category": "Lead",
+    "character": ["bright", "raw"],
+    "genre": ["electronic", "synthwave"],
+    "description": "The ramp through the diode filter, resonant and driven, held while the key is down. The cutoff follows the keyboard."
+  },
+  "parameters": [
+    {"id": "global.voiceMode", "value": 1.000000},
+    {"id": "global.glide", "value": 0.040000},
+    {"id": "engine.matrixvc.filter.cutoff", "value": 1799.999634},
+    {"id": "engine.matrixvc.filter.resonance", "value": 45.000000},
+    {"id": "engine.matrixvc.filter.drive", "value": 50.000000},
+    {"id": "engine.matrixvc.filter.keyTrack", "value": 70.000000},
+    {"id": "engine.matrixvc.env.attack", "value": 0.010000},
+    {"id": "engine.matrixvc.env.decay", "value": 0.300000},
+    {"id": "engine.matrixvc.env.mode", "value": 2.000000},
+    {"id": "fx.slot2.bypass", "value": 0.000000},
+    {"id": "fx.slot2.mix", "value": 25.000000},
+    {"id": "fx.slot2.p01", "value": 52.164860},
+    {"id": "fx.slot2.p03", "value": 31.818182}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""]
+}

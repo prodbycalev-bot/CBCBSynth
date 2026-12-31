@@ -1218,8 +1218,9 @@ structural be built off the audio thread and never constructed or destroyed on i
   them all in `prepareToPlay`. `selectEngine (id)` stores an index in an atomic. At each block start
   the audio thread compares it with the active index; if they differ it fades the engine output to
   zero over `kEngineFadeMs` (10 ms) at the engine's rate, then, at the next block start, resets the
-  old engine and the voice allocator (its notes are dropped with it), makes the new engine the
-  allocator's target and fades back in. Nothing is allocated, constructed or destroyed on the audio
+  old engine and the voice allocator, makes the new engine the allocator's target, applies its
+  voice settings and fades back in. Notes still held at the swap start again on the new engine
+  (amended below). Nothing is allocated, constructed or destroyed on the audio
   thread, so the `ReleasePool` is not needed for this.
 - **Shared settings.** One oversampler and one mod matrix serve every engine, so all engines must
   declare the same `defaultOversamplingLog2` and `controlInterval` (asserted in `prepareToPlay`
@@ -1256,4 +1257,19 @@ The next engine should need no core change; if Sixteen Steps does, this ADR was 
 
 **Consequences.** MODEL can be bound to `selectEngine` (RELIC-028 editor part). The
 `global.oversampling` setting is still to come; with it the oversampler is rebuilt for every engine
-at once (RELIC-028 stays open for that). Notes held across a switch are dropped, by design.
+at once (RELIC-028 stays open for that).
+
+**Amendment (Matrix VC presets).** As first written, the swap dropped held notes "by design". The
+factory bank's test found what that costs: a preset that changes engine, loaded with a chord in the
+same block (as a host's program change with its first note does), went silent, because the chord
+reached the old engine during the fade and was dropped with it. A `HeldNotes` tracker in the plugin
+now sits between the MidiRouter and the allocator, and at the swap the notes still held, sustain
+pedal included, are sent to the new engine with their latest expression. The new engine's voice
+settings are applied before the replay, since a change of voice count releases every note (the
+same test found that too, as a 32 dB drop on Dream80 presets loaded after a Matrix VC one).
+
+**Each engine's own polyphony.** `global.voices` is now capped at the engine's `nativeVoices`
+unless `global.extendedVoices` is on, when the cap is `maxVoices` (brief §1). Before, Extended
+Voices existed but did nothing, and Matrix VC played 8 voices where its default is 2. No preset set
+either parameter, so no saved sound changes. The editor's voice count display can read
+`RelicProcessor::soundingVoiceCount()`.

@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <string_view>
 #include <vector>
 
 using relic::RelicProcessor;
@@ -119,12 +120,16 @@ TEST_CASE("Switching engines fades the old one out, then plays the new one", "[p
     const auto level = peakOf(std::span{ playing }.last(static_cast<std::size_t>(kBlock) * 4));
     REQUIRE(level > 0.01f);
 
+    // Released as the switch starts, so the new engine has nothing to take over (a held note
+    // would be: see the next test).
     host.processor->selectEngine("matrixvc");
-    const auto across = host.run(8);
+    juce::MidiBuffer release;
+    release.addEvent(juce::MidiMessage::noteOff(1, 57), 0);
+    const auto across = host.run(8, release);
 
     // The fade is kEngineFadeMs (10 ms): 480 samples. After it the old engine is gone with its
-    // notes and the new one has none yet, so what is left is the oversampler's and the effects'
-    // own decay: 60 dB down within 2 ms of the fade's end.
+    // notes and the new one has none, so what is left is the oversampler's and the effects' own
+    // decay: 60 dB down within 2 ms of the fade's end.
     const auto fade = static_cast<std::size_t>(kRate * RelicProcessor::kEngineFadeMs / 1000.0);
     const auto settle = static_cast<std::size_t>(kRate * 0.002);
     const auto residual = peakOf(std::span{ across }.subspan(fade + settle));
@@ -144,6 +149,73 @@ TEST_CASE("Switching engines fades the old one out, then plays the new one", "[p
     // The new engine plays.
     const auto next = host.run(40, noteOn(57));
     CHECK(peakOf(next) > 0.01f);
+}
+
+TEST_CASE("Notes held across an engine switch carry on on the new engine", "[plugin][engine]")
+{
+    const auto fade = static_cast<std::size_t>(kRate * RelicProcessor::kEngineFadeMs / 1000.0);
+
+    SECTION("a chord held before the switch")
+    {
+        Host host;
+        juce::MidiBuffer chord;
+        for (const auto note : { 48, 55 })
+            chord.addEvent(juce::MidiMessage::noteOn(1, note, 0.8f), 0);
+        host.run(20, chord);
+        REQUIRE(host.processor->soundingVoiceCount() == 2);
+
+        host.processor->selectEngine("matrixvc");
+        const auto after = host.run(20);
+        CHECK(host.processor->currentEngineId() == "matrixvc");
+        CHECK(host.processor->soundingVoiceCount() == 2);
+        CHECK(peakOf(std::span{ after }.subspan(fade + 2 * static_cast<std::size_t>(kBlock))) > 0.01f);
+    }
+
+    SECTION("held on, not released, into an engine with more voices")
+    {
+        // Matrix VC has 2 voices and Dream80 8: the change of voice count must not release them.
+        Host host;
+        host.processor->selectEngine("matrixvc");
+        host.run(4);
+
+        juce::MidiBuffer chord;
+        for (const auto note : { 48, 55 })
+            chord.addEvent(juce::MidiMessage::noteOn(1, note, 0.8f), 0);
+        host.run(4, chord);
+
+        host.processor->selectEngine("dream80");
+        const auto early = host.run(20);
+        const auto late = host.run(100); // half a second on: a released note has gone by now
+        CHECK(host.processor->currentEngineId() == "dream80");
+        const auto earlyPeak = peakOf(std::span{ early }.last(static_cast<std::size_t>(kBlock) * 4));
+        const auto latePeak = peakOf(std::span{ late }.last(static_cast<std::size_t>(kBlock) * 4));
+        INFO("early " << earlyPeak << ", late " << latePeak);
+        CHECK(earlyPeak > 0.01f);
+        CHECK(latePeak > 0.5f * earlyPeak);
+    }
+
+    SECTION("a note that arrives in the same block as the switch")
+    {
+        Host host;
+        host.run(4);
+        host.processor->selectEngine("matrixvc");
+        const auto after = host.run(20, noteOn(57));
+        CHECK(host.processor->soundingVoiceCount() == 1);
+        CHECK(peakOf(std::span{ after }.subspan(fade + 2 * static_cast<std::size_t>(kBlock))) > 0.01f);
+    }
+
+    SECTION("but not a note released before the swap")
+    {
+        Host host;
+        host.run(4);
+        host.processor->selectEngine("matrixvc");
+
+        juce::MidiBuffer tap;
+        tap.addEvent(juce::MidiMessage::noteOn(1, 57, 0.8f), 0);
+        tap.addEvent(juce::MidiMessage::noteOff(1, 57), 16);
+        host.run(20, tap);
+        CHECK(host.processor->soundingVoiceCount() == 0);
+    }
 }
 
 TEST_CASE("Switching engines on the audio thread neither allocates nor locks", "[plugin][engine][rt-safety]")
@@ -240,4 +312,52 @@ TEST_CASE("A preset names its engine, and Init keeps the engine in use", "[plugi
     using relic::matrixvc::Row;
     CHECK(host.processor->enginePins()->pin(static_cast<int>(Row::Noise), static_cast<int>(Column::RingA)) ==
           0.0f);
+}
+
+TEST_CASE("Each engine plays its own polyphony, and Extended Voices raises it", "[plugin][engine][voices]")
+{
+    const auto chord = [](Host& host, int notes)
+    {
+        juce::MidiBuffer midi;
+
+        for (int n = 0; n < notes; ++n)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 48 + 3 * n, 0.8f), 0);
+
+        host.run(8, midi);
+        return host.processor->soundingVoiceCount();
+    };
+
+    const auto set = [](Host& host, std::string_view id, float plain)
+    {
+        auto& registry = host.processor->parameters();
+        registry.setPlain(registry.indexOf(id), plain);
+    };
+
+    // Dream80: 8 of its own; asking for 12 gives 8 until Extended Voices is on.
+    {
+        Host host;
+        set(host, "global.voices", 12.0f);
+        CHECK(chord(host, 12) == 8);
+    }
+    {
+        Host host;
+        set(host, "global.voices", 12.0f);
+        set(host, "global.extendedVoices", 1.0f);
+        CHECK(chord(host, 12) == 12);
+    }
+
+    // Matrix VC: 2 of its own, at the default Voices setting of 8.
+    {
+        Host host;
+        host.processor->selectEngine("matrixvc");
+        host.run(4);
+        CHECK(chord(host, 4) == 2);
+    }
+    {
+        Host host;
+        host.processor->selectEngine("matrixvc");
+        set(host, "global.extendedVoices", 1.0f);
+        host.run(4);
+        CHECK(chord(host, 4) == 4);
+    }
 }

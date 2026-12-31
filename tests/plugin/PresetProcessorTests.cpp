@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -52,6 +53,7 @@ struct Host
     struct Result
     {
         float rms = 0.0f;
+        float peak = 0.0f;
         bool finite = true;
     };
 
@@ -79,6 +81,7 @@ struct Host
                 {
                     const auto s = buffer.getSample(c, i);
                     r.finite = r.finite && std::isfinite(s);
+                    r.peak = std::max(r.peak, std::abs(s));
                     sum += static_cast<double>(s) * s;
                     ++count;
                 }
@@ -101,6 +104,9 @@ struct Host
     juce::File folder;
     std::unique_ptr<RelicProcessor> processor;
 };
+
+/** No factory preset reaches full scale on a three-note chord: 0 dBFS. */
+constexpr float kFactoryPeak = 1.0f;
 
 /** -60 dBFS RMS: well under any patch meant to be heard, well over a silent one's zeros. */
 constexpr float kAudibleRms = 0.001f;
@@ -195,23 +201,27 @@ TEST_CASE("The preset comparison allows float rounding and nothing more", "[plug
     CHECK_FALSE(differ(file + "\n").empty());
 }
 
-TEST_CASE("The factory bank holds the Dream80 presets", "[plugin][presets]")
+TEST_CASE("The factory bank holds every engine's presets", "[plugin][presets]")
 {
     Host h;
     const auto& entries = h.processor->presetLibrary().entries();
 
-    int dream80 = 0;
+    std::map<juce::String, int> perEngine;
     for (const auto& e : entries)
     {
+        CAPTURE(e.key.toStdString());
         CHECK(e.factory);
-        CHECK(e.key.startsWith("factory:dream80/"));
+        CHECK(e.key.startsWith("factory:" + e.metadata.engine + "/")); // each engine's own folder
         CHECK(e.metadata.author == "Relic Factory");
         CHECK(e.metadata.category.isNotEmpty());
         CHECK(e.metadata.description.isNotEmpty());
-        dream80 += e.metadata.engine == "dream80" ? 1 : 0;
+        ++perEngine[e.metadata.engine];
     }
 
-    CHECK(dream80 == 25); // brief §9: at least 25 per shipped engine
+    // brief §9: at least 25 per shipped engine
+    CHECK(perEngine.size() == 2);
+    CHECK(perEngine["dream80"] == 25);
+    CHECK(perEngine["matrixvc"] == 25);
     CHECK(h.processor->presetLibrary().skippedFiles().isEmpty());
 }
 
@@ -239,9 +249,13 @@ TEST_CASE("Every factory preset loads, plays and writes back the file it came fr
         const auto written = h.processor->presetDocument(entry.metadata);
         CHECK(documentsDiffer(written, library.document(i), h.processor->parameters()) == std::string{});
 
+        // Loading a preset selects its engine.
+        CHECK(h.processor->currentEngineId() == entry.metadata.engine);
+
         const auto played = h.chord(96); // half a second, past the slowest attack in the bank
         CHECK(played.finite);
         CHECK(played.rms > kAudibleRms);
+        CHECK(played.peak <= kFactoryPeak);
 
         // Silence between presets, so one's tail does not count for the next.
         h.processor->releaseResources();

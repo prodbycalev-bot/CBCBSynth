@@ -1,5 +1,6 @@
 #pragma once
 
+#include "HeldNotes.h"
 #include "OutputTap.h"
 #include "core/dsp/Oversampler.h"
 #include "core/fx/FxRack.h"
@@ -112,6 +113,13 @@ public:
     /** The selected engine's patch pins, or null when it has none. Message thread. */
     [[nodiscard]] PinMatrix* enginePins() noexcept;
 
+    /** Voices the active engine was sounding at the end of the last block. Published by the audio
+        thread; safe to read from any thread (a voice meter, tests). */
+    [[nodiscard]] int soundingVoiceCount() const noexcept
+    {
+        return soundingVoices.load(std::memory_order_relaxed);
+    }
+
     /** How long the switch fades the old engine out, and then the new one in. */
     static constexpr double kEngineFadeMs = 10.0;
 
@@ -223,6 +231,7 @@ private:
     int mpeBendRangeSlot = -1;
     int voiceModeSlot = -1;
     int voicesSlot = -1;
+    int extendedVoicesSlot = -1;
     int unisonSlot = -1;
     int unisonDetuneSlot = -1;
 
@@ -235,6 +244,7 @@ private:
 
     MidiRouter midiRouter;
     VoiceAllocator allocator;
+    HeldNotes heldNotes; ///< between the router and the allocator, for engine switches
 
     /** Every registered engine, in EngineFactory order: built in the constructor and prepared
         together in prepareToPlay, so switching allocates nothing (ADR-033). */
@@ -247,6 +257,7 @@ private:
 
     /** The engine the message thread has selected; the audio thread follows it. */
     std::atomic<int> requestedEngine{ 0 };
+    std::atomic<int> soundingVoices{ 0 };
     std::uint64_t engineChanges = 0;
 
     // The switch fade (audio thread): the engine's output gain, where it is heading, and how far it

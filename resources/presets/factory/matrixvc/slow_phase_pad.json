@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "activeEngine": "matrixvc",
+  "preset": {
+    "name": "Slow Phase Pad",
+    "author": "Relic Factory",
+    "engine": "matrixvc",
+    "category": "Pad",
+    "character": ["lush", "moving"],
+    "genre": ["ambient", "synthwave"],
+    "description": "A ramp and a slowly width-modulated pulse a few cents apart, swelling in and out, through chorus and plate."
+  },
+  "parameters": [
+    {"id": "engine.matrixvc.osc2.pitch", "value": -11.900002},
+    {"id": "engine.matrixvc.osc2.triangleLevel", "value": 0.000000},
+    {"id": "engine.matrixvc.osc3.pitch", "value": -90.000000},
+    {"id": "engine.matrixvc.filter.cutoff", "value": 1500.000122},
+    {"id": "engine.matrixvc.env.attack", "value": 0.300000},
+    {"id": "engine.matrixvc.env.decay", "value": 2.000000},
+    {"id": "engine.matrixvc.env.mode", "value": 2.000000},
+    {"id": "fx.slot1.bypass", "value": 0.000000},
+    {"id": "fx.slot3.bypass", "value": 0.000000},
+    {"id": "fx.slot3.mix", "value": 35.000000},
+    {"id": "fx.slot3.p03", "value": 75.000000}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""],
+  "engineState": {
+    "matrixvc": {"version": 1, "state": {"pins": [[1, 5, 0.600000023841858], [2, 5, 0.600000023841858], [5, 12, 0.5], [8, 2, 1.0], [9, 0, 1.0], [9, 1, 1.0]]}}
+  }
+}

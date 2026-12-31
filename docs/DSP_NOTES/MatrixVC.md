@@ -126,5 +126,9 @@ Only a person can judge these. Play each on a Mac in a DAW.
 7. Feedback: the filter into oscillator 2's pitch and oscillator 2 into the filter. It should grind
    and squeal without blowing up or going silent.
 8. The stick: patch X to the cutoff and Y to oscillator 1's pitch, then automate both.
-9. Switch engines from Dream80 to Matrix VC while holding a note: the note fades out in about
-   10 ms with no click; the next note plays Matrix VC.
+9. Switch engines from Dream80 to Matrix VC while holding a note: the sound crossfades in about
+   10 ms with no click, and the held note carries on as Matrix VC.
+10. The factory bank (`resources/presets/factory/matrixvc`, written from
+    `tools/presets/MatrixVCBank.h`): 25 patches, each listing its pin patch. Audition every one;
+    the levels were matched by measurement (median chord RMS −29 dB, Dream80's −27 dB), not by ear.
+    Stick Sweep needs the mod wheel; Repeating Pulse and Bubbles need the key held.

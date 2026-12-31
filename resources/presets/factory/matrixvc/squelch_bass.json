@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "activeEngine": "matrixvc",
+  "preset": {
+    "name": "Squelch Bass",
+    "author": "Relic Factory",
+    "engine": "matrixvc",
+    "category": "Bass",
+    "character": ["acid", "punchy"],
+    "genre": ["electronic", "techno"],
+    "description": "Oscillator 2's pulse an octave down into a resonant, driven filter, with the trapezoid snapping the cutoff open on every note. Play it legato for slides."
+  },
+  "parameters": [
+    {"id": "global.voiceMode", "value": 1.000000},
+    {"id": "global.glide", "value": 0.060000},
+    {"id": "engine.matrixvc.osc2.pitch", "value": -24.000000},
+    {"id": "engine.matrixvc.osc2.shape", "value": 20.000008},
+    {"id": "engine.matrixvc.osc2.triangleLevel", "value": 0.000000},
+    {"id": "engine.matrixvc.filter.cutoff", "value": 260.000061},
+    {"id": "engine.matrixvc.filter.resonance", "value": 62.000000},
+    {"id": "engine.matrixvc.filter.drive", "value": 70.000000},
+    {"id": "engine.matrixvc.env.attack", "value": 0.003000},
+    {"id": "engine.matrixvc.env.on", "value": 0.000000},
+    {"id": "engine.matrixvc.env.decay", "value": 0.280000},
+    {"id": "engine.matrixvc.env.mode", "value": 2.000000}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""],
+  "engineState": {
+    "matrixvc": {"version": 1, "state": {"pins": [[2, 5, 1.0], [8, 2, 1.0], [9, 0, 1.0], [9, 1, 1.0], [10, 9, 0.319999992847443]]}}
+  }
+}
