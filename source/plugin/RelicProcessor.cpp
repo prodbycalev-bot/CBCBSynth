@@ -36,6 +36,12 @@ RelicProcessor::RelicProcessor()
     buildParameters();
     publishModPlan();
 
+    // Every engine, built here and prepared together in prepareToPlay, so a switch allocates
+    // nothing (ADR-033). buildParameters() has registered them.
+    for (const auto& entry : EngineFactory::entries())
+        if (auto created = EngineFactory::create(entry.describe().id); created != nullptr)
+            engines.push_back(std::move(created));
+
     registerAllEffects();
     for (int s = 0; s < kNumFxSlots; ++s)
         fxTypes[static_cast<std::size_t>(s)] = std::string{ defaultFxSlotType(s) };
@@ -209,28 +215,44 @@ void RelicProcessor::prepareToPlay(double sampleRate, int maximumExpectedSamples
     unisonSlot = slotOf(ids::kUnison);
     unisonDetuneSlot = slotOf(ids::kUnisonDetune);
 
-    // The active engine. Created here, on the host's setup thread, never in processBlock.
-    // TODO(phase-5): the engine selector and the global.oversampling parameter. Until then the
-    // engine runs at its own default factor in Live mode. RELIC-028.
-    if (engine == nullptr && EngineFactory::count() > 0)
-        engine = EngineFactory::create(EngineFactory::entries().front().describe().id);
+    // Every engine is prepared here, on the host's setup thread, never in processBlock. They share
+    // one oversampler and one matrix, so they share its factor and control interval (ADR-033; a
+    // test checks it). TODO(phase-9): the global.oversampling setting, RELIC-028.
+    engine = nullptr;
 
-    if (engine != nullptr)
+    if (!engines.empty())
     {
-        const auto& d = engine->describe();
+        const auto& first = engines.front()->describe();
         oversampler = std::make_unique<dsp::Oversampler>(
-            2, d.defaultOversamplingLog2, dsp::OversamplingMode::Live, dsp::OversamplingUse::Source);
+            2, first.defaultOversamplingLog2, dsp::OversamplingMode::Live, dsp::OversamplingUse::Source);
         oversampler->prepare(maximumExpectedSamplesPerBlock);
 
         const auto factor = oversampler->factor();
-        engine->prepare(
-            EnginePrepare{ sampleRate * factor, maximumExpectedSamplesPerBlock * factor, d.maxVoices, 0 },
-            registry);
+        auto maxVoices = 1;
 
-        // The matrix ticks at the engine's control rate, at the engine's own rate. Re-preparing
-        // keeps the plan it is evaluating.
-        modMatrix.prepare(registry, sampleRate * factor, d.maxVoices, d.controlInterval);
-        allocator.setTarget(engine.get());
+        for (const auto& each : engines)
+        {
+            const auto& d = each->describe();
+            jassert(d.defaultOversamplingLog2 == first.defaultOversamplingLog2);
+            jassert(d.controlInterval == first.controlInterval);
+            each->prepare(
+                EnginePrepare{ sampleRate * factor, maximumExpectedSamplesPerBlock * factor, d.maxVoices, 0 },
+                registry);
+            maxVoices = std::max(maxVoices, d.maxVoices);
+        }
+
+        // The audio thread is stopped: the selection is adopted directly, with no fade.
+        activeEngineIndex = std::clamp(
+            requestedEngine.load(std::memory_order_acquire), 0, static_cast<int>(engines.size()) - 1);
+        engine = engines[static_cast<std::size_t>(activeEngineIndex)].get();
+        engineFadeGain = 1.0f;
+        engineFadeTarget = 1.0f;
+        engineFadeStep = static_cast<float>(1.0 / std::max(1.0, kEngineFadeMs * 0.001 * sampleRate * factor));
+
+        // The matrix ticks at the engines' control rate, at their own rate. Re-preparing keeps the
+        // plan it is evaluating.
+        modMatrix.prepare(registry, sampleRate * factor, maxVoices, first.controlInterval);
+        allocator.setTarget(engine);
         setLatencySamples(oversampler->latencyToReport());
     }
 
@@ -341,6 +363,7 @@ void RelicProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
     if (mpeBendRangeSlot >= 0)
         midiSettings.mpeBendRange = globalFrame.base(mpeBendRangeSlot);
 
+    followEngineSelection();
     midiRouter.setSettings(midiSettings, allocator);
     updateVoiceSettings();
 
@@ -407,6 +430,7 @@ void RelicProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
     }
 
     renderEngine(engineLeft, engineRight, rendered, numSamples);
+    applyEngineFade(engineLeft, engineRight);
     fxContext.noteOns = std::span<const int>{ noteOnPositions.data(), noteOnCount };
 
     // The host may hand us a buffer with more channels than the output bus uses (a stereo-out,
@@ -501,23 +525,131 @@ void RelicProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
         tap.push(buffer.getArrayOfReadPointers(), numOutputChannels, numSamples);
 }
 
+void RelicProcessor::followEngineSelection() noexcept
+{
+    const auto wanted = requestedEngine.load(std::memory_order_acquire);
+
+    if (engine == nullptr || wanted < 0 || wanted >= static_cast<int>(engines.size()) ||
+        wanted == activeEngineIndex)
+    {
+        engineFadeTarget = 1.0f;
+        return;
+    }
+
+    if (engineFadeGain > 0.0f)
+    {
+        engineFadeTarget = 0.0f; // still fading the old engine out
+        return;
+    }
+
+    // Silent: swap. The notes the old engine was playing are forgotten with it.
+    engine->reset();
+    allocator.reset();
+    activeEngineIndex = wanted;
+    engine = engines[static_cast<std::size_t>(wanted)].get();
+    engine->reset();
+    allocator.setTarget(engine);
+    engineFadeTarget = 1.0f;
+}
+
+void RelicProcessor::applyEngineFade(std::span<float> left, std::span<float> right) noexcept
+{
+    if (engineFadeGain >= 1.0f && engineFadeTarget >= 1.0f)
+        return;
+
+    const auto count = std::min(left.size(), right.size());
+
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        engineFadeGain = engineFadeTarget > engineFadeGain
+                             ? std::min(engineFadeTarget, engineFadeGain + engineFadeStep)
+                             : std::max(engineFadeTarget, engineFadeGain - engineFadeStep);
+        left[i] *= engineFadeGain;
+        right[i] *= engineFadeGain;
+    }
+}
+
+int RelicProcessor::engineIndex(const juce::String& id) const noexcept
+{
+    for (std::size_t i = 0; i < engines.size(); ++i)
+        if (id == juce::String{ std::string{ engines[i]->describe().id } })
+            return static_cast<int>(i);
+
+    return -1;
+}
+
+juce::StringArray RelicProcessor::engineIds() const
+{
+    juce::StringArray ids;
+    for (const auto& each : engines)
+        ids.add(juce::String{ std::string{ each->describe().id } });
+    return ids;
+}
+
+juce::String RelicProcessor::engineDisplayName(const juce::String& id) const
+{
+    const auto index = engineIndex(id);
+    return index < 0 ? juce::String{}
+                     : juce::String{ std::string{
+                           engines[static_cast<std::size_t>(index)]->describe().displayName } };
+}
+
 juce::String RelicProcessor::engineDisplayName() const
 {
-    if (engine != nullptr)
-        return juce::String{ std::string{ engine->describe().displayName } };
-
-    const auto entries = EngineFactory::entries();
-    return entries.empty() ? juce::String{}
-                           : juce::String{ std::string{ entries.front().describe().displayName } };
+    return engineDisplayName(currentEngineId());
 }
 
 juce::String RelicProcessor::currentEngineId() const
 {
-    if (engine != nullptr)
-        return juce::String{ std::string{ engine->describe().id } };
+    const auto index = requestedEngine.load(std::memory_order_acquire);
+    return index >= 0 && index < static_cast<int>(engines.size())
+               ? juce::String{ std::string{ engines[static_cast<std::size_t>(index)]->describe().id } }
+               : juce::String{};
+}
 
-    const auto entries = EngineFactory::entries();
-    return entries.empty() ? juce::String{} : juce::String{ std::string{ entries.front().describe().id } };
+bool RelicProcessor::selectEngine(const juce::String& id)
+{
+    const auto index = engineIndex(id);
+
+    if (index < 0)
+        return false;
+
+    if (index != requestedEngine.load(std::memory_order_acquire))
+    {
+        requestedEngine.store(index, std::memory_order_release);
+        ++engineChanges;
+        updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+    }
+
+    return true;
+}
+
+PinMatrix* RelicProcessor::enginePins() noexcept
+{
+    const auto index = requestedEngine.load(std::memory_order_acquire);
+    return index >= 0 && index < static_cast<int>(engines.size())
+               ? engines[static_cast<std::size_t>(index)]->pinMatrix()
+               : nullptr;
+}
+
+std::vector<StateSaveOptions::EngineState> RelicProcessor::engineStatesToSave(bool selectedOnly) const
+{
+    std::vector<StateSaveOptions::EngineState> states;
+    const auto selected = requestedEngine.load(std::memory_order_acquire);
+
+    for (std::size_t i = 0; i < engines.size(); ++i)
+    {
+        if (selectedOnly && static_cast<int>(i) != selected)
+            continue;
+
+        const auto& d = engines[i]->describe();
+        auto state = engines[i]->getState();
+
+        if (!state.isVoid())
+            states.push_back({ juce::String{ std::string{ d.id } }, d.stateVersion, std::move(state) });
+    }
+
+    return states;
 }
 
 juce::AudioProcessorEditor* RelicProcessor::createEditor()
@@ -597,6 +729,9 @@ void RelicProcessor::getStateInformation(juce::MemoryBlock& destData)
     options.fxSlots = fxStateSection();
     options.exactValues = true;
     options.metadata = &presetMetadata; // nothing written until a preset has been loaded
+    options.activeEngine =
+        requestedEngine.load(std::memory_order_acquire) > 0 ? currentEngineId() : juce::String{};
+    options.engineStates = engineStatesToSave(false);
     StateStore::writeToBlock(StateStore::save(registry, options), destData);
 }
 
@@ -630,6 +765,27 @@ void RelicProcessor::applyLoadedState(const StateLoadResult& result)
     if (!result.unknownModSources.isEmpty())
     {
         DBG("Relic: " << result.unknownModSources.size() << " mod slot(s) use a source this build lacks");
+    }
+
+    // The engine it was saved with (none named: the default, the first), and each engine's own
+    // state, or its defaults when the state has none for it (ADR-033).
+    const auto named = result.activeEngine.isEmpty() ? 0 : engineIndex(result.activeEngine);
+    // Not selectEngine(): a load is not a user edit, so the host is not told the project changed.
+    if (const auto index = std::max(named, 0); index != requestedEngine.load(std::memory_order_acquire))
+    {
+        requestedEngine.store(index, std::memory_order_release);
+        ++engineChanges;
+    }
+
+    for (const auto& each : engines)
+    {
+        const auto id = juce::String{ std::string{ each->describe().id } };
+        const auto found = std::find_if(result.engineStates.begin(),
+                                        result.engineStates.end(),
+                                        [&id](const auto& entry) { return entry.engineId == id; });
+
+        if (found == result.engineStates.end() || !each->setState(found->state, found->version))
+            each->resetState();
     }
 
     // A state from before the matrix existed has no modulation section: an empty matrix.
@@ -777,8 +933,10 @@ void RelicProcessor::loadInitPreset()
 {
     // An empty parameter list is every default; no modulation or fx section is an empty matrix and
     // the default effects.
-    const auto document =
-        juce::String{ "{\"schemaVersion\":" } + juce::String{ kStateSchemaVersion } + ",\"parameters\":[]}";
+    // It stays on the selected engine: Init resets that engine's sound, not the choice of engine.
+    const auto document = juce::String{ "{\"schemaVersion\":" } + juce::String{ kStateSchemaVersion } +
+                          ",\"activeEngine\":" + juce::JSON::toString(currentEngineId()) +
+                          ",\"parameters\":[]}";
     const auto before = normalisedSnapshot();
     const auto result = StateStore::load(registry, document);
     jassert(result.ok);
@@ -796,6 +954,9 @@ juce::String RelicProcessor::presetDocument(const PresetMetadata& metadata) cons
     options.pretty = true;
     options.modRouting = &routing;
     options.metadata = &metadata;
+    options.activeEngine =
+        requestedEngine.load(std::memory_order_acquire) > 0 ? currentEngineId() : juce::String{};
+    options.engineStates = engineStatesToSave(true);
 
     // Presets always say which effect is in each slot, default layout or not, so a preset sounds
     // the same if a later release changes the defaults.

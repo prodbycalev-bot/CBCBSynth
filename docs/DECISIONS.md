@@ -1203,3 +1203,57 @@ presets render bit-identically; with both new parts on, eight voices cost about 
 sample more than three oscillators (PERFORMANCE.md). The editor has no controls for them yet
 (RELIC-045).
 
+
+## ADR-033 — Every engine is built up front; switching is a faded index swap; engines keep their own state
+
+**Status:** accepted (Phase 8, partly closes RELIC-028)
+
+**Context.** Matrix VC is the second engine, so the plugin must switch between engines, and the
+pin matrix is the first engine state that is not a parameter: 256 pins as host parameters would be
+256 automation lanes whose meaning changes with every patch. ARCHITECTURE.md §8 asks that anything
+structural be built off the audio thread and never constructed or destroyed on it.
+
+**Decision.**
+- **Switching.** The processor constructs every registered engine in its constructor and prepares
+  them all in `prepareToPlay`. `selectEngine (id)` stores an index in an atomic. At each block start
+  the audio thread compares it with the active index; if they differ it fades the engine output to
+  zero over `kEngineFadeMs` (10 ms) at the engine's rate, then, at the next block start, resets the
+  old engine and the voice allocator (its notes are dropped with it), makes the new engine the
+  allocator's target and fades back in. Nothing is allocated, constructed or destroyed on the audio
+  thread, so the `ReleasePool` is not needed for this.
+- **Shared settings.** One oversampler and one mod matrix serve every engine, so all engines must
+  declare the same `defaultOversamplingLog2` and `controlInterval` (asserted in `prepareToPlay`
+  and checked by a test). The matrix is prepared for the largest `maxVoices`.
+- **Engine state.** `Engine` gains `getState`, `setState (state, version)`, `resetState` and
+  `pinMatrix`. An engine with nothing beyond its parameters keeps the defaults. An engine's state
+  at its default is no state: `getState` returns void, so it writes nothing.
+- **Saved form.** The project and preset JSON gain two optional keys, written only when needed:
+  `"activeEngine": "<id>"` when the engine is not the first registered (Dream80), and
+  `"engineState": { "<id>": { "version": n, "state": ... } }` for engines whose state is not the
+  default. A project saves every engine's state; a preset saves only its own engine's. Loading
+  sets the engine without notifying the host, then gives each engine its saved state or resets it.
+  So every Dream80 project and preset from before this resaves byte for byte (tested).
+- **Init** keeps the current engine and resets its state.
+- **Matrix VC's pins** are a `PinMatrix` (engines/EngineBase): atomic floats the editor writes and
+  the engine compiles into per-column lists when its version moves, at a block start.
+
+**Abstraction audit (CLAUDE.md, "Adding an engine").** Adding Matrix VC changed one thing under
+`source/core/`: `StateStore` gained the two optional keys above. That is the abstraction being
+fixed, not an engine special case: the brief's engine interface (§4.1) always had engine-local
+state with its own version, and the core had nowhere to keep it. Nothing in core names an engine.
+The next engine should need no core change; if Sixteen Steps does, this ADR was wrong.
+
+**Rejected.**
+- *Construct the new engine on demand off the audio thread and publish it by atomic pointer,
+  retiring the old one through the ReleasePool.* It saves the memory of idle engines, but that
+  is measured at 53 KiB for Dream80 and 38 KiB for Matrix VC at 32 voices, and it would make a
+  switch wait for a background prepare. Revisit if an engine's footprint grows by an order of
+  magnitude (a sample-based engine would).
+- *Pins as host parameters.* 256 automation lanes, most meaningless for most patches.
+- *An engine-selector host parameter.* Automating an engine change mid-song would drop every
+  note; hosts that automate it by accident would do so silently. It stays saved state, as the
+  brief's preset section implies.
+
+**Consequences.** MODEL can be bound to `selectEngine` (RELIC-028 editor part). The
+`global.oversampling` setting is still to come; with it the oversampler is rebuilt for every engine
+at once (RELIC-028 stays open for that). Notes held across a switch are dropped, by design.

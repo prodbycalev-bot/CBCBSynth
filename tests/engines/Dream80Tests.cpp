@@ -151,8 +151,10 @@ float cents(double measured, double expected)
 TEST_CASE("Dream80 registers itself and describes its parameters", "[engine][dream80]")
 {
     relic::registerAllEngines();
+    const auto once = EngineFactory::count();
     relic::registerAllEngines(); // idempotent
-    CHECK(EngineFactory::count() == 1);
+    CHECK(EngineFactory::count() == once);
+    CHECK(once >= 1);
 
     const auto entries = EngineFactory::entries();
     REQUIRE_FALSE(entries.empty());

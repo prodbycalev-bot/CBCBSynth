@@ -6,6 +6,7 @@ relic_add_module(relic_engine_base
     HEADERS
         Engine.h
         EngineFactory.h
+        PinMatrix.h
         # Defined in the generated relic_engines library: see relic_finalise_engines().
         HostParameters.h
     DEPS

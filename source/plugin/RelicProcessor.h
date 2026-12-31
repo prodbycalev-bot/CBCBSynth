@@ -89,12 +89,31 @@ public:
 
     [[nodiscard]] const ParameterRegistry& parameters() const noexcept { return registry; }
 
-    /** The active engine's display name: the engine that prepareToPlay creates, named even before
-        it has been created, so an editor opened before playback shows the right one. */
+    /** The selected engine's display name. The selection is the message thread's: the audio thread
+        follows it at its next block, after a short fade (ADR-033). */
     [[nodiscard]] juce::String engineDisplayName() const;
 
-    /** The active engine's id (`dream80`), named the same way as engineDisplayName(). */
+    /** The selected engine's id (`dream80`). */
     [[nodiscard]] juce::String currentEngineId() const;
+
+    /** Every registered engine's id, in EngineFactory order. */
+    [[nodiscard]] juce::StringArray engineIds() const;
+
+    /** The display name of the engine with @p id, or empty. */
+    [[nodiscard]] juce::String engineDisplayName(const juce::String& id) const;
+
+    /** Selects the engine the plugin plays. Message thread. Notes held at the switch are dropped,
+        and the old engine fades out and the new one in over kEngineFadeMs. False for an unknown id. */
+    bool selectEngine(const juce::String& id);
+
+    /** Changes whenever the selected engine changes, by the editor, a preset or a state load. */
+    [[nodiscard]] std::uint64_t engineVersion() const noexcept { return engineChanges; }
+
+    /** The selected engine's patch pins, or null when it has none. Message thread. */
+    [[nodiscard]] PinMatrix* enginePins() noexcept;
+
+    /** How long the switch fades the old engine out, and then the new one in. */
+    static constexpr double kEngineFadeMs = 10.0;
 
     /** A lossy copy of the output, for the editor's scope and analyser. The editor attaches to it
         when it opens and detaches when it closes. */
@@ -217,11 +236,36 @@ private:
     MidiRouter midiRouter;
     VoiceAllocator allocator;
 
-    /** The active engine. Built in prepareToPlay, never on the audio thread. There is one engine
-        so far; switching engines (an atomic swap with the old one retired through the
-        ReleasePool, ARCHITECTURE.md §8) arrives with the second. TODO(phase-8): engine switch,
-        tracked as RELIC-028. */
-    std::unique_ptr<Engine> engine;
+    /** Every registered engine, in EngineFactory order: built in the constructor and prepared
+        together in prepareToPlay, so switching allocates nothing (ADR-033). */
+    std::vector<std::unique_ptr<Engine>> engines;
+
+    /** The engine the audio thread renders, one of `engines`. Set by prepareToPlay and then only
+        by the audio thread, at a block start, once the old engine has faded to silence. */
+    Engine* engine = nullptr;
+    int activeEngineIndex = 0;
+
+    /** The engine the message thread has selected; the audio thread follows it. */
+    std::atomic<int> requestedEngine{ 0 };
+    std::uint64_t engineChanges = 0;
+
+    // The switch fade (audio thread): the engine's output gain, where it is heading, and how far it
+    // moves per sample at the engine's rate.
+    float engineFadeGain = 1.0f;
+    float engineFadeTarget = 1.0f;
+    float engineFadeStep = 1.0f;
+
+    /** At a block start: fades out towards a newly selected engine and, once silent, swaps it in. */
+    void followEngineSelection() noexcept;
+
+    /** Applies the switch fade to the engine's output for this block. */
+    void applyEngineFade(std::span<float> left, std::span<float> right) noexcept;
+
+    /** The index in `engines` of @p id, or -1. */
+    [[nodiscard]] int engineIndex(const juce::String& id) const noexcept;
+
+    /** The engines' own state for a save: every engine's, or only the selected one's. */
+    [[nodiscard]] std::vector<StateSaveOptions::EngineState> engineStatesToSave(bool selectedOnly) const;
 
     /** The engine renders at the oversampled rate into this, which brings it back down. */
     std::unique_ptr<dsp::Oversampler> oversampler;

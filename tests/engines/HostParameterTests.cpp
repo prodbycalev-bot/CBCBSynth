@@ -242,3 +242,25 @@ TEST_CASE("A state's exact value overrides its plain value, and a plain value al
     REQUIRE(relic::StateStore::load(target.registry, plainOnly).ok);
     CHECK(target.registry.plain(index) == Catch::Approx(2.0f).epsilon(1.0e-5));
 }
+
+TEST_CASE("Every engine shares the oversampling factor and control interval", "[engine][switching]")
+{
+    // The plugin builds every engine up front and swaps between them on the audio thread
+    // (ADR-033): one oversampler and one mod-matrix control rate serve them all, so an engine
+    // with its own would play at the wrong rate after a switch.
+    relic::registerAllEngines();
+    const auto entries = relic::EngineFactory::entries();
+    REQUIRE(entries.size() >= 2);
+
+    const auto& first = entries.front().describe();
+
+    for (const auto& entry : entries)
+    {
+        const auto& d = entry.describe();
+        INFO(std::string{ d.id });
+        CHECK(d.defaultOversamplingLog2 == first.defaultOversamplingLog2);
+        CHECK(d.controlInterval == first.controlInterval);
+        CHECK(d.nativeVoices >= 1);
+        CHECK(d.nativeVoices <= d.maxVoices);
+    }
+}

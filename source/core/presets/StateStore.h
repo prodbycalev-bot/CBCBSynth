@@ -7,6 +7,7 @@
 #include <juce_core/juce_core.h>
 
 #include <string>
+#include <vector>
 
 namespace relic
 {
@@ -47,6 +48,22 @@ struct StateSaveOptions
     /** Written as a `preset` section ahead of the parameters when not null and not empty: preset
         files always, host state once a preset has been loaded. */
     const PresetMetadata* metadata = nullptr;
+
+    /** The active engine's id, written as `activeEngine` after the plugin version when not empty
+        (ADR-033). The caller leaves it empty for the default engine, so a state from before engines
+        could be switched keeps its bytes. */
+    juce::String activeEngine;
+
+    /** Engines' own state (Engine::getState()), written as an `engineState` section, one entry per
+        engine id with its state version, when any is given. */
+    struct EngineState
+    {
+        juce::String engineId;
+        int version = 1;
+        juce::var state;
+    };
+
+    std::vector<EngineState> engineStates;
 };
 
 /** Outcome of StateStore::load. */
@@ -77,6 +94,12 @@ struct StateLoadResult
 
     /** The `preset` section; empty when the state has none. */
     PresetMetadata metadata;
+
+    /** `activeEngine`; empty when the state names none, which means the default engine. */
+    juce::String activeEngine;
+
+    /** The `engineState` section's entries; an engine with none in the state restores its defaults. */
+    std::vector<StateSaveOptions::EngineState> engineStates;
 };
 
 /** Serialises and restores plugin state.

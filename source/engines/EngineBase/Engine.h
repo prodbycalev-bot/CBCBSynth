@@ -1,9 +1,13 @@
 #pragma once
 
+#include "PinMatrix.h"
+
 #include "core/modulation/ModMatrix.h"
 #include "core/params/ParamSpec.h"
 #include "core/params/ParameterRegistry.h"
 #include "core/voice/VoiceAllocator.h"
+
+#include <juce_core/juce_core.h>
 
 #include <cstdint>
 #include <span>
@@ -27,7 +31,7 @@ struct EngineDescriptor
     int nativeVoices = 8;
     int maxVoices = 32;
 
-    /** Engine-local state version, for non-parameter state (none yet). */
+    /** Version of the engine's own saved state (getState()); start at 1 (ADR-033). */
     int stateVersion = 1;
 
     /** `engine.<id>.*` parameters. Static storage. */
@@ -102,6 +106,29 @@ public:
 
     /** Voices currently sounding, for the editor and tests. */
     [[nodiscard]] virtual int soundingVoiceCount() const noexcept = 0;
+
+    // ---- State beyond parameters (ADR-033, docs/ADDING_AN_ENGINE.md section 6) -----------------
+    //
+    // Message thread, while the audio thread may be rendering: what these touch must be safe to
+    // share (atomics, as PinMatrix is). An engine with no such state keeps the defaults.
+
+    /** The engine's own state, saved under its id with describe().stateVersion. Void: nothing. */
+    [[nodiscard]] virtual juce::var getState() const { return {}; }
+
+    /** Restores what getState() returned, written at @p version (migrating older versions). False,
+        with the engine unchanged, for anything it cannot read. */
+    virtual bool setState(const juce::var& state, int version)
+    {
+        juce::ignoreUnused(version);
+        return state.isVoid();
+    }
+
+    /** Returns the engine's state to its defaults, for Init and for a state that has none. */
+    virtual void resetState() {}
+
+    /** The engine's patch pins, for the editor, or null when it patches no other way than its
+        parameters. */
+    [[nodiscard]] virtual PinMatrix* pinMatrix() noexcept { return nullptr; }
 };
 
 } // namespace relic

@@ -39,6 +39,8 @@
 #include "engines/Dream80/Dream80Engine.h"
 #include "engines/EngineBase/EngineFactory.h"
 #include "engines/EngineBase/HostParameters.h"
+#include "engines/EngineBase/PinMatrix.h"
+#include "engines/MatrixVC/MatrixVCParams.h"
 
 #include <algorithm>
 #include <array>
@@ -651,7 +653,9 @@ std::vector<Result> runAll(const Options& options)
                                         const std::string& note,
                                         int voices,
                                         const std::function<void()>& configure,
-                                        const relic::ModRouting& routing = {})
+                                        const relic::ModRouting& routing = {},
+                                        std::string_view engineId = "dream80",
+                                        const std::function<void(relic::PinMatrix&)>& patch = {})
             {
                 registry.resetToDefaults();
                 configure();
@@ -663,7 +667,11 @@ std::vector<Result> runAll(const Options& options)
                 const auto plan = relic::compileModPlan(routing, registry);
                 matrix.setPlan(plan.get());
 
-                auto engine = relic::EngineFactory::create("dream80");
+                auto engine = relic::EngineFactory::create(engineId);
+
+                if (patch && engine->pinMatrix() != nullptr)
+                    patch(*engine->pinMatrix());
+
                 Oversampler os{ 2, 1, OversamplingMode::Live, OversamplingUse::Source };
                 os.prepare(kBlock);
                 engine->prepare(relic::EnginePrepare{ 2.0 * kRate, 2 * kBlock, 32, 0 }, registry);
@@ -781,6 +789,51 @@ std::vector<Result> runAll(const Options& options)
                         set(relic::modSlotAmountId(s), 25.0f);
                 },
                 eightSlots);
+
+            // Matrix VC (ADR-033 shares the rate and control interval with Dream80). Its own
+            // polyphony is 2; 8 voices compares it with Dream80 at the same count.
+            const auto noPatch = std::function<void(relic::PinMatrix&)>{};
+            engineCase(
+                "Matrix VC, 2 voices, default patch",
+                "osc 1 ramp, diode ladder, trapezoid, 2x live",
+                2,
+                [] {},
+                {},
+                "matrixvc",
+                noPatch);
+            engineCase(
+                "Matrix VC, 8 voices, default patch",
+                "osc 1 ramp, diode ladder, trapezoid, 2x live",
+                8,
+                [] {},
+                {},
+                "matrixvc",
+                noPatch);
+            engineCase(
+                "Matrix VC, 8 voices, busy patch",
+                "3 oscillators, noise, ring; CVs into cutoff and pitch every sample; filter "
+                "feeding osc 2's pitch, 2x live",
+                8,
+                [] {},
+                {},
+                "matrixvc",
+                [](relic::PinMatrix& m)
+                {
+                    using relic::matrixvc::Column;
+                    using relic::matrixvc::Row;
+                    const auto pin = [&](Row r, Column c, float level)
+                    { m.setPin(static_cast<int>(r), static_cast<int>(c), level); };
+                    pin(Row::Osc1Ramp, Column::FilterInput, 0.6f);
+                    pin(Row::Osc2Pulse, Column::FilterInput, 0.4f);
+                    pin(Row::Noise, Column::FilterInput, 0.1f);
+                    pin(Row::Osc1Sine, Column::RingA, 1.0f);
+                    pin(Row::Osc2Triangle, Column::RingB, 1.0f);
+                    pin(Row::Ring, Column::FilterInput, 0.3f);
+                    pin(Row::Osc3Triangle, Column::FilterCutoff, 0.3f);
+                    pin(Row::StickX, Column::Osc1Pitch, 0.1f);
+                    pin(Row::Filter, Column::Osc2Pitch, 0.05f);
+                    pin(Row::Trapezoid, Column::Osc3Shape, 0.5f);
+                });
         }
     }
 

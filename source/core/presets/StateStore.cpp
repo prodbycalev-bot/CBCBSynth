@@ -32,6 +32,10 @@ constexpr const char* kKeyFx = "fx";
 constexpr const char* kKeyValue = "value";
 constexpr const char* kKeyExactNormalised = "n";
 constexpr const char* kKeyPreset = "preset";
+constexpr const char* kKeyActiveEngine = "activeEngine";
+constexpr const char* kKeyEngineState = "engineState";
+constexpr const char* kKeyEngineStateVersion = "version";
+constexpr const char* kKeyEngineStateBody = "state";
 
 // The preset section's keys, in the order they are written.
 constexpr const char* kKeyName = "name";
@@ -219,6 +223,10 @@ juce::String StateStore::save(const ParameterRegistry& registry, const StateSave
     json << indent1 << "\"" << kKeyPluginVersion << "\":" << space << "\"" << kVersionString << "\","
          << newline;
 
+    if (options.activeEngine.isNotEmpty())
+        json << indent1 << "\"" << kKeyActiveEngine << "\":" << space
+             << juce::JSON::toString(options.activeEngine) << "," << newline;
+
     if (options.metadata != nullptr && !options.metadata->empty())
     {
         // One key a line, in a fixed order, so a preset file diffs cleanly.
@@ -268,6 +276,27 @@ juce::String StateStore::save(const ParameterRegistry& registry, const StateSave
 
         json << "," << newline;
         json << indent1 << "\"" << kKeyFx << "\":" << space << juce::JSON::toString(juce::var{ slots }, true);
+    }
+
+    if (!options.engineStates.empty())
+    {
+        // One engine a line, each a compact object, so a preset file stays readable.
+        juce::StringArray lines;
+
+        for (const auto& entry : options.engineStates)
+        {
+            auto* object =
+                new juce::DynamicObject(); // NOLINT(cppcoreguidelines-owning-memory): owned by the var
+            object->setProperty(kKeyEngineStateVersion, entry.version);
+            object->setProperty(kKeyEngineStateBody, entry.state);
+            lines.add(indent2 + juce::JSON::toString(entry.engineId) + ":" + space +
+                      juce::JSON::toString(juce::var{ object }, true));
+        }
+
+        json << "," << newline;
+        json << indent1 << "\"" << kKeyEngineState << "\":" << space << "{" << newline;
+        json << lines.joinIntoString("," + newline) << newline;
+        json << indent1 << "}";
     }
 
     json << newline << "}" << newline;
@@ -369,6 +398,24 @@ StateLoadResult StateStore::load(ParameterRegistry& registry, const juce::String
     }
 
     result.metadata = metadataFrom(parsed[kKeyPreset]);
+    result.activeEngine = parsed[kKeyActiveEngine].toString();
+
+    if (const auto* engines = parsed[kKeyEngineState].getDynamicObject(); engines != nullptr)
+    {
+        for (const auto& property : engines->getProperties())
+        {
+            const auto& entry = property.value;
+
+            if (!entry.isObject())
+                continue;
+
+            result.engineStates.push_back(StateSaveOptions::EngineState{
+                property.name.toString(),
+                static_cast<int>(entry[kKeyEngineStateVersion]),
+                entry[kKeyEngineStateBody],
+            });
+        }
+    }
 
     result.ok = true;
     return result;

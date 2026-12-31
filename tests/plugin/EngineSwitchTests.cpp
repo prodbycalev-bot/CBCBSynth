@@ -1,0 +1,243 @@
+// Engine switching in the plugin (RELIC-028, ADR-033): every engine is built up front, the audio
+// thread fades the old one out and swaps when silent, and the choice is saved state.
+
+#include "plugin/RelicProcessor.h"
+
+#include "engines/EngineBase/PinMatrix.h"
+#include "engines/MatrixVC/MatrixVCParams.h"
+
+#include "core/presets/StateStore.h"
+#include "core/util/RtGuard.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <vector>
+
+using relic::RelicProcessor;
+using relic::RtGuard;
+
+namespace
+{
+
+constexpr double kRate = 48000.0;
+constexpr int kBlock = 256;
+
+struct Host
+{
+    Host()
+    {
+        processor = std::make_unique<RelicProcessor>();
+        processor->setPlayConfigDetails(0, 2, kRate, kBlock);
+        processor->prepareToPlay(kRate, kBlock);
+    }
+
+    ~Host() { processor->releaseResources(); }
+
+    Host(const Host&) = delete;
+    Host& operator=(const Host&) = delete;
+
+    /** Runs @p blocks blocks and returns the left channel; @p midiAtStart goes into the first. */
+    // NOLINTNEXTLINE(readability-make-member-function-const): drives the processor it owns
+    std::vector<float> run(int blocks, const juce::MidiBuffer& midiAtStart = {})
+    {
+        std::vector<float> out;
+        out.reserve(static_cast<std::size_t>(blocks) * static_cast<std::size_t>(kBlock));
+
+        for (int b = 0; b < blocks; ++b)
+        {
+            juce::AudioBuffer<float> buffer(2, kBlock);
+            buffer.clear();
+            juce::MidiBuffer midi;
+
+            if (b == 0)
+                midi = midiAtStart;
+
+            processor->processBlock(buffer, midi);
+
+            for (int i = 0; i < kBlock; ++i)
+                out.push_back(buffer.getSample(0, i));
+        }
+
+        return out;
+    }
+
+    std::unique_ptr<RelicProcessor> processor;
+};
+
+juce::MidiBuffer noteOn(int note)
+{
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, note, 0.8f), 0);
+    return midi;
+}
+
+float peakOf(std::span<const float> x)
+{
+    float peak = 0.0f;
+
+    for (const auto v : x)
+        peak = std::max(peak, std::abs(v));
+
+    return peak;
+}
+
+void pinNoiseToRing(RelicProcessor& p)
+{
+    using relic::matrixvc::Column;
+    using relic::matrixvc::Row;
+    auto* pins = p.enginePins();
+    REQUIRE(pins != nullptr);
+    pins->setPin(static_cast<int>(Row::Noise), static_cast<int>(Column::RingA), -0.25f);
+}
+
+} // namespace
+
+TEST_CASE("The plugin offers every registered engine and starts on Dream80", "[plugin][engine]")
+{
+    Host host;
+    const auto ids = host.processor->engineIds();
+    CHECK(ids.contains("dream80"));
+    CHECK(ids.contains("matrixvc"));
+    CHECK(host.processor->currentEngineId() == "dream80");
+    CHECK(host.processor->engineDisplayName("matrixvc") == "Matrix VC");
+
+    const auto before = host.processor->engineVersion();
+    CHECK_FALSE(host.processor->selectEngine("noSuchEngine"));
+    CHECK(host.processor->currentEngineId() == "dream80");
+    CHECK(host.processor->selectEngine("matrixvc"));
+    CHECK(host.processor->currentEngineId() == "matrixvc");
+    CHECK(host.processor->engineVersion() > before);
+}
+
+TEST_CASE("Switching engines fades the old one out, then plays the new one", "[plugin][engine]")
+{
+    Host host;
+    const auto playing = host.run(40, noteOn(57));
+    const auto level = peakOf(std::span{ playing }.last(static_cast<std::size_t>(kBlock) * 4));
+    REQUIRE(level > 0.01f);
+
+    host.processor->selectEngine("matrixvc");
+    const auto across = host.run(8);
+
+    // The fade is kEngineFadeMs (10 ms): 480 samples. After it the old engine is gone with its
+    // notes and the new one has none yet, so what is left is the oversampler's and the effects'
+    // own decay: 60 dB down within 2 ms of the fade's end.
+    const auto fade = static_cast<std::size_t>(kRate * RelicProcessor::kEngineFadeMs / 1000.0);
+    const auto settle = static_cast<std::size_t>(kRate * 0.002);
+    const auto residual = peakOf(std::span{ across }.subspan(fade + settle));
+    INFO("playing peak " << level << ", residual after the fade " << residual);
+    CHECK(residual < 1.0e-3f * level);
+
+    // Ramped, not cut: the sound carries on into the fade. From 1 to 6 ms the gain is still 0.9
+    // to 0.4, and 5 ms holds a whole cycle of this note (A3). The first millisecond is left out:
+    // a cut would still ring through the oversampler's filter there.
+    const auto ms = static_cast<std::size_t>(kRate / 1000.0);
+    CHECK(peakOf(std::span{ across }.subspan(ms, 5 * ms)) > 0.3f * level);
+
+    // ... and the last millisecond of it is well below the playing level.
+    const auto lastMs = static_cast<std::size_t>(kRate / 1000.0);
+    CHECK(peakOf(std::span{ across }.subspan(fade - lastMs, lastMs)) < 0.2f * level);
+
+    // The new engine plays.
+    const auto next = host.run(40, noteOn(57));
+    CHECK(peakOf(next) > 0.01f);
+}
+
+TEST_CASE("Switching engines on the audio thread neither allocates nor locks", "[plugin][engine][rt-safety]")
+{
+    Host host;
+    host.run(4, noteOn(60));
+
+    const auto previousAbort = RtGuard::abortsOnViolation();
+    RtGuard::setAbortOnViolation(false);
+    RtGuard::resetViolationCount();
+
+    juce::AudioBuffer<float> buffer(2, kBlock);
+    juce::MidiBuffer midi;
+
+    for (int round = 0; round < 6; ++round)
+    {
+        host.processor->selectEngine(round % 2 == 0 ? "matrixvc" : "dream80");
+        midi.clear();
+        midi.addEvent(juce::MidiMessage::noteOn(1, 48 + round, 0.8f), 3);
+
+        for (int b = 0; b < 12; ++b)
+        {
+            buffer.clear();
+            const RtGuard::Scope scope;
+            host.processor->processBlock(buffer, midi);
+        }
+    }
+
+    const auto violations = RtGuard::violationCount();
+    RtGuard::setAbortOnViolation(previousAbort);
+    CHECK(violations == 0);
+}
+
+TEST_CASE("The selected engine and its patch are saved with the project", "[plugin][engine][state]")
+{
+    juce::MemoryBlock saved;
+    {
+        Host host;
+        host.processor->selectEngine("matrixvc");
+        host.run(4);
+        pinNoiseToRing(*host.processor);
+        host.processor->getStateInformation(saved);
+    }
+
+    Host restored;
+    restored.processor->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(restored.processor->currentEngineId() == "matrixvc");
+    restored.run(4);
+
+    using relic::matrixvc::Column;
+    using relic::matrixvc::Row;
+    const auto* pins = restored.processor->enginePins();
+    REQUIRE(pins != nullptr);
+    CHECK(pins->pin(static_cast<int>(Row::Noise), static_cast<int>(Column::RingA)) == -0.25f);
+
+    // And it resaves to the same bytes.
+    juce::MemoryBlock again;
+    restored.processor->getStateInformation(again);
+    CHECK(again == saved);
+
+    // A Dream80 project names no engine, so its bytes are what they were before engines could be
+    // switched; loading it from Matrix VC goes back to Dream80.
+    Host dream;
+    juce::MemoryBlock dreamState;
+    dream.processor->getStateInformation(dreamState);
+    const auto dreamJson =
+        relic::StateStore::readFromBlock(dreamState.getData(), static_cast<int>(dreamState.getSize()));
+    REQUIRE(dreamJson.isNotEmpty());
+    CHECK_FALSE(dreamJson.contains("activeEngine"));
+    CHECK_FALSE(dreamJson.contains("engineState"));
+    CHECK(relic::StateStore::readFromBlock(saved.getData(), static_cast<int>(saved.getSize()))
+              .contains("\"activeEngine\""));
+    restored.processor->setStateInformation(dreamState.getData(), static_cast<int>(dreamState.getSize()));
+    CHECK(restored.processor->currentEngineId() == "dream80");
+}
+
+TEST_CASE("A preset names its engine, and Init keeps the engine in use", "[plugin][engine][presets]")
+{
+    Host host;
+    host.processor->selectEngine("matrixvc");
+    host.run(4);
+    pinNoiseToRing(*host.processor);
+
+    const auto document = host.processor->presetDocument({});
+    CHECK(document.contains("\"activeEngine\""));
+    CHECK(document.contains("matrixvc"));
+
+    host.processor->loadInitPreset();
+    CHECK(host.processor->currentEngineId() == "matrixvc");
+    host.run(4);
+
+    // Init restores the engine's default patch.
+    using relic::matrixvc::Column;
+    using relic::matrixvc::Row;
+    CHECK(host.processor->enginePins()->pin(static_cast<int>(Row::Noise), static_cast<int>(Column::RingA)) ==
+          0.0f);
+}

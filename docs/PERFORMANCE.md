@@ -526,3 +526,28 @@ The filter on its own, ns per voice per sample at the filter's rate:
   its own 62 ns per voice in lanes against 189 to 235 ns scalar. The ladder patch with three
   oscillators read 1634 ns in the same run, so on that runner too the two filter types now cost
   about the same. Single-run figures on a shared runner: the spread within the run was up to 40 %.
+
+## Matrix VC (ADR-033)
+
+Linux container (Intel Xeon 2.60 GHz, 4 cores), `ci-release`, two runs, same session as the Dream80
+rows beside them. Per host sample at 48 kHz, 2x live oversampling, notes held as for Dream80. The
+budget column is the brief's 8 % of one core.
+
+| Case | ns per host sample | Budget |
+|---|---:|---:|
+| Matrix VC, 2 voices (its own polyphony), default patch | 1018–1057 | 61–63 % |
+| Matrix VC, 8 voices, default patch | 3765–3811 | 226–229 % |
+| Matrix VC, 8 voices, busy patch (3 oscillators, noise, ring, CVs every sample, filter feedback) | 5384–5457 | 323–327 % |
+| Dream80, 8 voices, default patch (same runs) | 1406–1439 | 84–86 % |
+
+- **At its own polyphony Matrix VC is within the brief's budget**, which is set for an engine at its
+  original polyphony (§5). The original is monophonic; Matrix VC defaults to two voices.
+- **Per voice it costs about 2.6 times a Dream80 voice** (470 against 180 ns per host sample). Most
+  of it is the diode ladder, which runs one voice at a time: about 120 ns per engine-rate sample on
+  its own (the "Diode ladder" section), twice per host sample at 2x. Dream80's ladders run four
+  voices at once. The four-voice diode ladder is RELIC-026; eight voices of Matrix VC fit only after it.
+- **The busy patch** adds about 200 ns per voice: per-sample CV reads (a `setCutoff` and two
+  `setFrequency` per sample), the other oscillators, noise and the ring modulator.
+
+**Memory**, both engines held at once (ADR-033): heap allocated from construction through
+`prepare` at 32 voices and 96 kHz, release build. Dream80 53.1 KiB, Matrix VC 38.0 KiB.
