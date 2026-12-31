@@ -652,6 +652,17 @@ PinMatrix* RelicProcessor::enginePins() noexcept
                : nullptr;
 }
 
+PinMatrix* RelicProcessor::enginePins(const juce::String& id) noexcept
+{
+    const auto index = engineIndex(id);
+    return index >= 0 ? engines[static_cast<std::size_t>(index)]->pinMatrix() : nullptr;
+}
+
+void RelicProcessor::notifyEngineStateEdited()
+{
+    updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+}
+
 std::vector<StateSaveOptions::EngineState> RelicProcessor::engineStatesToSave(bool selectedOnly) const
 {
     std::vector<StateSaveOptions::EngineState> states;

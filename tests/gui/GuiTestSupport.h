@@ -4,6 +4,7 @@
 // registry (addHostParameters), with no host and no audio. JUCE's GUI subsystem is started once per test
 // process by the listener in GuiTestListener.cpp.
 
+#include "EngineView.h"
 #include "MainView.h"
 #include "binding/RegistryModulationAccess.h"
 #include "binding/RegistryParameterAccess.h"
@@ -50,7 +51,8 @@ struct EditorFixture
 {
     EditorFixture()
     {
-        addHostParameters(registry); // the plugin's own layout: globals and every engine
+        gui::registerAllEngineViews(); // every engine's view, as the plugin builds them
+        addHostParameters(registry);   // the plugin's own layout: globals and every engine
         REQUIRE(registry.finalise().empty());
         access = std::make_unique<gui::RegistryParameterAccess>(registry);
         modulation = std::make_unique<gui::RegistryModulationAccess>(registry);

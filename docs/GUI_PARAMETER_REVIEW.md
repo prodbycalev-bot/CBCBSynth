@@ -133,6 +133,56 @@ plate (ADR-027). Each knob is the slot's Nth parameter, shown as the Nth paramet
 effect the slot holds: the delays and the reverbs share an order for the panel's knobs (SIZE is the
 spring's Length; DAMP the spring's Tone; LPF the BBD delay's Tone).
 
+### Matrix VC view
+
+Matrix VC's own panels (ADR-034, `source/gui/engine_views/MatrixVC`). Choosing it in MODEL, or
+loading one of its presets, swaps them in for the built-in oscillator, LFO, filter, envelope and
+filter display panels; the voice panel, mod list, scope, mod graph and effects stay. None of this is
+in the reference image, which shows one engine (see "Deviations"). The pin matrix is on its engine
+page, listed under "Working action buttons".
+
+| Control key | Caption | Parameter | Notes |
+|---|---|---|---|
+| `mvc.osc1.pitch` | PITCH | `engine.matrixvc.osc1.pitch` | Semitones from the played note, -96 to +48. With KEY off, from middle C. |
+| `mvc.osc1.shape` | SHAPE | `engine.matrixvc.osc1.shape` | The sine's symmetry, the original's shape control. |
+| `mvc.osc1.sine` | SINE | `engine.matrixvc.osc1.sineLevel` | Level of the sine output into the patch (pin row Osc 1 sine). |
+| `mvc.osc1.ramp` | RAMP | `engine.matrixvc.osc1.rampLevel` | Level of the ramp output (pin row Osc 1 ramp). |
+| `mvc.osc1.key` | KEY | `engine.matrixvc.osc1.keyTrack` | Follows the keyboard, or holds its pitch (a drone, a sub-audio LFO). |
+| `mvc.osc2.pitch` | PITCH | `engine.matrixvc.osc2.pitch` |  |
+| `mvc.osc2.shape` | SHAPE | `engine.matrixvc.osc2.shape` | Pulse width and triangle symmetry. |
+| `mvc.osc2.pulse` | PULSE | `engine.matrixvc.osc2.pulseLevel` |  |
+| `mvc.osc2.triangle` | TRI | `engine.matrixvc.osc2.triangleLevel` |  |
+| `mvc.osc2.key` | KEY | `engine.matrixvc.osc2.keyTrack` |  |
+| `mvc.osc3.pitch` | PITCH | `engine.matrixvc.osc3.pitch` | Starts low: oscillator 3 is the patch's LFO unless pitched up. |
+| `mvc.osc3.shape` | SHAPE | `engine.matrixvc.osc3.shape` |  |
+| `mvc.osc3.pulse` | PULSE | `engine.matrixvc.osc3.pulseLevel` |  |
+| `mvc.osc3.triangle` | TRI | `engine.matrixvc.osc3.triangleLevel` |  |
+| `mvc.osc3.key` | KEY | `engine.matrixvc.osc3.keyTrack` | Off by default, so it runs as an LFO. |
+| `mvc.instability` | DRIFT | `engine.matrixvc.osc.instability` | How much the oscillators wander, on top of AGE (ADR-023). |
+| `mvc.noise.level` | NOISE | `engine.matrixvc.noise.level` |  |
+| `mvc.noise.colour` | COLOUR | `engine.matrixvc.noise.colour` | Dark to bright noise; centre is white. |
+| `mvc.ring.level` | RING | `engine.matrixvc.ring.level` | The ring modulator's output level (pin row Ring mod). |
+| `mvc.unison.voices` | UNISON | `global.unison` | The global unison setting, also on the built-in oscillator panel; Matrix VC's view replaces that panel, so it has its own control. |
+| `mvc.unison.detune` | DETUNE | `global.unisonDetune` | The global unison detune, as above. |
+| `mvc.filter.cutoff` | CUTOFF | `engine.matrixvc.filter.cutoff` | The diode filter's self-oscillation pitch (ADR-024). |
+| `mvc.filter.resonance` | RES | `engine.matrixvc.filter.resonance` | Self-oscillates near the top of its range. |
+| `mvc.filter.drive` | DRIVE | `engine.matrixvc.filter.drive` |  |
+| `mvc.filter.level` | LEVEL | `engine.matrixvc.filter.level` |  |
+| `mvc.filter.key` | KEY | `engine.matrixvc.filter.keyTrack` | How far the cutoff follows the keyboard. |
+| `mvc.env.attack` | ATTACK | `engine.matrixvc.env.attack` |  |
+| `mvc.env.on` | ON | `engine.matrixvc.env.on` | Time held at the top of the trapezoid. |
+| `mvc.env.decay` | DECAY | `engine.matrixvc.env.decay` |  |
+| `mvc.env.off` | OFF | `engine.matrixvc.env.off` | Time between repeats in Repeat mode. |
+| `mvc.env.signal` | SIGNAL | `engine.matrixvc.env.signalLevel` | How much the envelope opens the signal it shapes (pin column Env in). |
+| `mvc.env.trapezoid` | TRAP | `engine.matrixvc.env.trapezoidLevel` | Level of the trapezoid as a patch source (pin row Trapezoid). |
+| `mvc.env.velocity` | VELOCITY | `engine.matrixvc.env.velocity` | How much velocity scales the envelope. |
+| `mvc.env.mode` | MODE | `engine.matrixvc.env.mode` | Single, Repeat or Gated (the trapezoid holds while the key does). |
+| `mvc.stick.x` | X | `engine.matrixvc.stick.x` | The joystick's X axis (pin row Stick X). Dragging the JOYSTICK pad moves X and Y together. |
+| `mvc.stick.y` | Y | `engine.matrixvc.stick.y` | The joystick's Y axis (pin row Stick Y). |
+| `mvc.env.mode` | MODE | `engine.matrixvc.env.mode` | Single, Repeat or Gated (the trapezoid holds while the key does). |
+| `mvc.stick.x` | X | `engine.matrixvc.stick.x` | The joystick's X axis (pin row Stick X). Dragging the JOYSTICK pad moves X and Y together. |
+| `mvc.stick.y` | Y | `engine.matrixvc.stick.y` | The joystick's Y axis (pin row Stick Y). |
+
 ### Effect type menus
 
 Which effect a slot holds is state, not a host parameter (ADR-007), so these are menus over the
@@ -159,12 +209,6 @@ the host's generic parameter list and are automatable; giving them controls is a
 
 Phase is when the project's roadmap builds the system that owns the parameter.
 
-### Header
-
-| Control key | Caption | Needs | Namespace | Phase |
-|---|---|---|---|---|
-| `header.model` | MODEL | The engine selector. Not a host parameter: switching engines is structural (ARCHITECTURE.md §8, swap protocol) and is stored as `activeEngineId` in plugin state (§9). With one engine it names the active engine, Dream80, and offers no choice. | (state, not a parameter) | 8 |
-
 ### Voice and mixer
 
 | Control key | Caption | Needs | Namespace | Phase |
@@ -185,9 +229,10 @@ rather than catalogue controls, so they are not listed by key.
 
 ### Engine parameters with no control
 
-None: every Dream80 parameter has a control, on its panel or on the engine page. A test
-(`BindingTests.cpp`, "Every Dream80 parameter has a control in the editor") fails when one is added
-without.
+None: every Dream80 parameter has a control, on its panel or on the engine page, and every Matrix
+VC parameter has one in its view. Two tests (`BindingTests.cpp`, "Every Dream80 parameter has a
+control in the editor", and `EngineViewGuiTests.cpp`, "Every Matrix VC parameter has a control in
+its view") fail when one is added without.
 
 ## Not bound yet: action buttons
 
@@ -229,8 +274,19 @@ browser opened.
 
 | Key | What it does |
 |---|---|
-| `header.engine.page` | ENGINE: opens and closes the engine page, lit while it is open. Disabled without an engine |
-| `page.close` | CLOSE on the engine page: hides it |
+| `header.model` | MODEL: the menu of engines, the selected one ticked. Choosing one switches the plugin to it (a 10 ms crossfade; held notes carry over, ADR-033) and swaps in its panels; an engine whose view has a page (Matrix VC's pins) opens on it. Not a host parameter: the engine is saved state. Disabled, naming the engine, when there is only one or none |
+| `header.engine.page` | ENGINE: opens and closes the selected engine's page, lit while it is open: Dream80's engine page, or Matrix VC's pin matrix. Disabled without an engine |
+| `page.close` | CLOSE on Dream80's engine page: hides it |
+| `mvc.pins.close` | CLOSE on Matrix VC's pin matrix page: hides it |
+
+Matrix VC's pin matrix (`components/PinMatrixGrid.h`) is the patch panel: 16 sources down the side,
+16 destinations along the top, as the engine names them. Click an empty cell for a full pin, click a
+pin to remove it, drag up or down to set its level from -100 % to +100 % (shift for fine), the
+wheel to nudge it, right-click for levels (100 % down to 1 %), invert and remove. The keyboard does
+the same: arrows, Space, Page Up / Page Down or + / -, I, Delete. A negative pin is a ring, a
+positive one a disc, and both grow with their level. Every edit is one step on the editor's undo
+history and marks the project changed. Pins are engine state, saved with the project and presets,
+not host parameters (ADR-033).
 
 ### Mod matrix
 
@@ -261,11 +317,12 @@ like the reference's, for comparing against the image only.
 |---|---|---|---|
 | Voice knob label | ANALOG | AGE | It is `global.age`, the brief's Age control. The project's name wins (handoff: "Project decisions win"). |
 | Effects chain chip | DLV | DLY | The handoff's own text says "CH → DLY → REV"; DLV reads as a typo in the image. |
-| MODEL | "Relic L-70 · 1970 Ladder Mono" | "Dream80" | The active engine. The reference's name is not an engine the project has. |
+| MODEL | "Relic L-70 · 1970 Ladder Mono" | The selected engine, "Dream80" or "Matrix VC", as a menu | The reference's name is not an engine the project has; with two engines MODEL chooses between them (ADR-034). |
 | PRESET | A preset name and a previous arrow | The current preset's name, with previous and next arrows | The brief asks for prev/next (§8.2); the next arrow takes the field's right end. |
 | Preset browser | — | A panel over the centre of the editor | The reference does not show what the preset field opens. |
 | MODEL field | Runs to the divider | Ends 54 px sooner, for an ENGINE button | The engine page needs a way in, and MODEL is where the engine is named. |
 | Engine page | — | A page over the centre frame, opened by ENGINE | The reference has no place for 30 of Dream80's parameters (RELIC-045). |
+| Matrix VC | — | Its own panels in the oscillator, LFO, filter, envelope and filter display places, and a pin matrix page | The reference shows one engine's layout. Matrix VC has no LFO or ADSR envelopes and is patched by pins, so it brings its own view in the same plates and knob sizes (ADR-034). |
 | Voice mode menu | Poly / Mono / Legato | Poly / Mono / Legato / Unison | The menu lists the parameter's choices. |
 | Knob scale labels | The design's numbers (e.g. RANGE 64' to 2', FINE -12 to +12); some garbled ("0,3", "0 5" around RATE) | A bound knob's minimum and maximum, from its parameter (RANGE 32' to 1', FINE -100 to +100); an unbound knob keeps the design's legible labels | A scale has to describe the parameter it controls. Tested in `BindingTests.cpp` |
 | Right-click on a knob | — | "Modulate with" menu, and a dotted modulation ring | Brief §6.3. Dragging a source onto a knob, and the ring showing the live modulated value, are still to come (RELIC-014, RELIC-034). |

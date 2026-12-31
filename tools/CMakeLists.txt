@@ -13,6 +13,8 @@ target_link_libraries(relic_gui_snapshot PRIVATE relic_gui_kit relic_params reli
 target_include_directories(relic_gui_snapshot PRIVATE "${RELIC_SOURCE_ROOT}")
 relic_set_warnings(relic_gui_snapshot)
 relic_link_engines(relic_gui_snapshot)
+relic_link_engine_views(relic_gui_snapshot)
+target_include_directories(relic_gui_snapshot PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 set_target_properties(relic_gui_snapshot PROPERTIES FOLDER "tools")
 
 # Writes the factory preset bank from tools/presets/*Bank.h (see FactoryPresetTool.cpp).

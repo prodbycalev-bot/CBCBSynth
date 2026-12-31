@@ -1,6 +1,7 @@
 // relic_gui_snapshot — renders the editor to a PNG without a host.
 //
 //   relic_gui_snapshot --out editor.png [--scale 2] [--design] [--browser] [--engine-page]
+//                      [--engine <id>]
 //
 // Used to compare the editor against the handoff reference
 // (docs/design/gui_handoff/reference/gui_dark_cbcb_1200x760.png, which is 2x) and to check every
@@ -13,6 +14,8 @@
 // unbound controls are faded and disabled, the graph is empty until the Phase 3 matrix, and the
 // scope shows the real output. A design render is a picture of the layout, not of the product.
 
+#include "EngineView.h"
+#include "FactoryEngineAccess.h"
 #include "MainView.h"
 #include "binding/RegistryModulationAccess.h"
 #include "binding/RegistryParameterAccess.h"
@@ -22,6 +25,8 @@
 #include "engines/EngineBase/EngineFactory.h"
 #include "engines/EngineBase/HostParameters.h"
 #include "panels/PresetBrowser.h"
+#include "presets/Dream80Bank.h"
+#include "presets/MatrixVCBank.h"
 
 #include <RelicPresets.h>
 
@@ -184,7 +189,7 @@ public:
 void usage()
 {
     (void)std::fputs("usage: relic_gui_snapshot --out <file.png> [--scale <0.75..2>] [--design] [--browser] "
-                     "[--engine-page]\n",
+                     "[--engine-page] [--engine <id>]\n",
                      stderr);
 }
 
@@ -218,6 +223,7 @@ int main(int argc, char** argv)
     bool design = false;
     bool browse = false;
     bool enginePage = false;
+    juce::String engineId;
 
     for (int i = 1; i < argc; ++i)
     {
@@ -233,6 +239,8 @@ int main(int argc, char** argv)
             browse = true;
         else if (arg == "--engine-page")
             enginePage = true;
+        else if (arg == "--engine" && i + 1 < argc)
+            engineId = argv[++i];
         else
         {
             usage();
@@ -270,8 +278,43 @@ int main(int argc, char** argv)
     relic::gui::RegistryModulationAccess modulation{ registry };
     BankListing bank;
     SlotTypes slots;
-    relic::gui::MainView view{ &access,     design ? &signal : nullptr, options,
-                               &modulation, browse ? &bank : nullptr,   &slots };
+
+    // --engine: that engine selected, with its first factory preset's pins in place, so a
+    // modular engine's pin page has a patch to show.
+    relic::tools::FactoryEngineAccess engines;
+    if (engineId.isNotEmpty())
+    {
+        engines.selectEngine(engineId);
+        if (engines.currentEngine() != engineId)
+        {
+            (void)std::fprintf(stderr, "unknown engine: %s\n", engineId.toRawUTF8());
+            return 2;
+        }
+        const auto placePins = [&](relic::PinMatrix& matrix)
+        {
+            for (const auto* bankOf :
+                 { &relic::factory::dream80Bank(), &relic::factory::mvc::matrixVcBank() })
+                for (const auto& patch : bankOf->patches)
+                    if (patch.engine == engineId.toStdString() && !patch.pins.empty())
+                    {
+                        matrix.clear();
+                        for (const auto& pin : patch.pins)
+                            matrix.setPin(pin.row, pin.column, pin.level);
+                        return;
+                    }
+        };
+        if (auto* matrix = engines.matrix(engineId))
+            placePins(*matrix);
+    }
+
+    relic::gui::registerAllEngineViews();
+    relic::gui::MainView view{ &access,
+                               design ? &signal : nullptr,
+                               options,
+                               &modulation,
+                               browse ? &bank : nullptr,
+                               &slots,
+                               engineId.isNotEmpty() ? &engines : nullptr };
     view.setBounds(0, 0, 1200, 760);
 
     if (browse && view.presetBrowser() != nullptr && !bank.library.entries().empty())

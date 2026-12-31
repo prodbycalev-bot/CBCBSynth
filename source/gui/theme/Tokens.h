@@ -164,6 +164,30 @@ inline constexpr float kModRingDash = 2.0f;
 inline constexpr float kWheelStep = 0.02f;
 } // namespace knob
 
+// ------------------------------------------------------------------------------------- pin matrix
+
+/** The pin matrix grid (components/PinMatrixGrid.h), the patch panel of modular engines. */
+namespace pins
+{
+inline constexpr float kPinFraction = 0.36f;    ///< a full pin's radius as a fraction of the cell
+inline constexpr float kMinPinFraction = 0.16f; ///< the smallest pin drawn, however low its level
+inline constexpr float kNegativeRing = 1.6f;    ///< a negative pin is a ring of this width, not a disc
+inline constexpr float kCrossAlpha = 0.10f;     ///< the hovered row and column's highlight
+inline constexpr float kMajorEvery = 4.0f;      ///< a stronger rule every this many cells
+inline constexpr float kNewPinLevel = 1.0f;     ///< a click on an empty cell places a full pin
+inline constexpr float kAlphaFloor = 0.45f;     ///< the faintest pin; brightness rises to 1 with level
+inline constexpr float kHalo = 1.5f;            ///< the dark rim around a pin, so it reads on a rule
+inline constexpr float kLabelGap = 0.3f;        ///< space between the names and the grid, in cells
+inline constexpr float kDragThreshold = 2.0f;   ///< pixels a press moves before it is a drag, not a click
+
+/** Pixels of vertical drag from -100 % to +100 %, and with shift held. */
+inline constexpr float kDragPixels = 200.0f;
+inline constexpr float kFineDragPixels = 2000.0f;
+
+/** One wheel notch or Page Up / Page Down: 5 % of the level. */
+inline constexpr float kStep = 0.05f;
+} // namespace pins
+
 // ------------------------------------------------------------------------------------------ motion
 
 namespace motion

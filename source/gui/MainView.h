@@ -1,6 +1,8 @@
 #pragma once
 
+#include "EngineView.h"
 #include "binding/EffectSlotAccess.h"
+#include "binding/EngineAccess.h"
 #include "binding/ModulationAccess.h"
 #include "binding/ParameterAccess.h"
 #include "binding/PresetAccess.h"
@@ -29,11 +31,16 @@ class EnginePage;
 /** The whole editor at its 1200 x 760 base size (ADR-015). The plugin's editor scales it with a
     transform; nothing in here knows about the processor.
 
-    What it touches of the plugin is exactly five interfaces: ParameterAccess, to bind controls to
+    What it touches of the plugin is exactly six interfaces: ParameterAccess, to bind controls to
     parameters, AudioTap, to feed the displays from the audio thread's lock-free FIFO (handoff,
     "Architecture notes"), ModulationAccess, the mod matrix's routing (ADR-026), PresetAccess,
-    the preset library (ADR-028), and EffectSlotAccess, which effect each FX slot holds. Any may
-    be null, which is how the tests and the snapshot tool build it.
+    the preset library (ADR-028), EffectSlotAccess, which effect each FX slot holds, and
+    EngineAccess, which engine plays and its pins (ADR-034). Any may be null, which is how the
+    tests and the snapshot tool build it.
+
+    Every registered engine view (EngineViewRegistry) is built once, its controls bound with the
+    rest, and shown while its engine is selected, in place of the built-in panels for the regions
+    it takes (ADR-034). The built-in panels are Dream80's, and show for an engine with no view.
 */
 class MainView final : public juce::Component,
                        public ValuePopupHost,
@@ -51,9 +58,9 @@ public:
         /** Start the display/poll timer. Tests drive tick() by hand instead. */
         bool startTimer = true;
 
-        /** The active engine's display name, for the MODEL field. Empty when there is none. The
-            plugin passes it in, so the GUI never depends on engine code (ADR-018).
-            TODO(phase-8): MODEL becomes a selector once a second engine exists. RELIC-028. */
+        /** The active engine's display name, for the MODEL field when there is no EngineAccess.
+            Empty when there is none. The plugin passes it in, so the GUI never depends on engine
+            code (ADR-018). */
         juce::String engineName;
     };
 
@@ -62,7 +69,8 @@ public:
              const Options& options,
              ModulationAccess* modulation = nullptr,
              PresetAccess* presets = nullptr,
-             EffectSlotAccess* effectSlots = nullptr);
+             EffectSlotAccess* effectSlots = nullptr,
+             EngineAccess* engines = nullptr);
     ~MainView() override;
 
     void paint(juce::Graphics& g) override;
@@ -95,11 +103,29 @@ public:
     /** The header button with this action key (header.preset.save...), or null. */
     [[nodiscard]] juce::Button* action(std::string_view key) const noexcept;
 
-    /** Opens or closes the engine page (the header's ENGINE button). */
+    /** Opens or closes the selected engine's page (the header's ENGINE button): its view's page,
+        or the built-in engine page for an engine with no view. */
     void showEnginePage(bool open);
 
-    /** The engine page; null when there is no engine. */
+    /** The built-in (Dream80) engine page. */
     [[nodiscard]] EnginePage* enginePage() const noexcept { return page; }
+
+    /** The page the ENGINE button opens for the engine shown now; null when there is none. */
+    [[nodiscard]] juce::Component* currentEnginePage() const noexcept;
+
+    /** The engine whose panels are shown (empty without an EngineAccess). */
+    [[nodiscard]] const juce::String& shownEngine() const noexcept { return engineShown; }
+
+    /** The view built for @p engineId, or null when the engine has none. */
+    [[nodiscard]] EngineView* engineView(const juce::String& engineId) const noexcept;
+
+    /** The MODEL menu, built here so tests can read and trigger it. Item ids are 1 + the index
+        into EngineAccess::engines(). */
+    [[nodiscard]] juce::PopupMenu modelMenu() const;
+
+    /** What choosing MODEL menu item @p itemId does: select that engine, show its panels and,
+        when its view has a page, open it. */
+    void chooseModel(int itemId);
 
     /** The preset browser, or null without a PresetAccess. */
     [[nodiscard]] PresetBrowser* presetBrowser() const noexcept { return browser.get(); }
@@ -122,6 +148,18 @@ private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
 
     void syncPreset();
+    void showEngine(const juce::String& engineId);
+
+    /** One engine's view, its panels and its page. */
+    struct ViewEntry
+    {
+        juce::String engineId;
+        std::unique_ptr<EngineView> view;
+        std::vector<std::unique_ptr<juce::Component>> panels;
+        std::unique_ptr<juce::Component> page;
+    };
+
+    [[nodiscard]] const ViewEntry* entryFor(const juce::String& engineId) const noexcept;
     void openSaveDialog(bool asCopy);
     void showMessage(const juce::String& title, const juce::String& text);
 
@@ -139,6 +177,15 @@ private:
     PresetAccess* presetAccess = nullptr;
     HeaderBar* header = nullptr;
     EnginePage* page = nullptr;
+
+    EngineAccess* engineAccess = nullptr;
+    std::vector<ViewEntry> views;
+    // The built-in panels each engine view region replaces (EngineView::Region).
+    std::vector<juce::Component*> leftColumn;
+    std::vector<juce::Component*> rightColumn;
+    juce::Component* filterDisplayRegion = nullptr;
+    juce::String engineShown;
+    std::uint64_t engineVersionShown = ~std::uint64_t{ 0 };
     std::unique_ptr<PresetBrowser> browser;
     std::unique_ptr<juce::AlertWindow> dialog;
     std::uint64_t presetVersionShown = ~std::uint64_t{ 0 };

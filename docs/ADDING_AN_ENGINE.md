@@ -158,8 +158,19 @@ in `theme/Tokens.h` and every position in `theme/Layout.h`. Bind every control t
 `docs/GUI_PARAMETER_REVIEW.md`; `tests/gui` checks both, and checks that every one of the engine's
 parameters has a control.
 
-A modular engine's patching uses the reusable `PinMatrix` component, bound to the engine's `PinMatrix`
-state through the processor, with every pin edit undoable.
+The view is a class named `<Name>View`, derived from `gui::EngineView` (`source/gui/EngineView.h`),
+registered with `RELIC_REGISTER_ENGINE_VIEW("<id>", <Name>View)` in its .cpp inside
+`namespace relic::gui`, and built by a `CMakeLists.txt` in its folder that defines
+`relic_view_<Name>` with `relic_add_module(... DEPS relic_gui_kit)`. `relic_add_engine(<Name>)`
+picks the folder up and the generated `registerAllEngineViews()` registers it (ADR-034). The view
+says which regions it takes (`kLeftColumn`, `kFilterDisplay`, `kRightColumn`), builds its panels
+at positions from its own `<Name>Layout.h`, and may return an engine page from `takePage()`, which
+the header's ENGINE button opens. Its controls' `ControlDef`s live in the view's .cpp, not the
+shared catalogue; spell parameter ids out rather than including engine headers.
+`source/gui/engine_views/MatrixVC` is the worked example.
+
+A modular engine's patching uses the reusable `PinMatrixGrid` component over the `gui::PinAccess`
+the view is given (the engine's `PinMatrix`, through the processor), with every pin edit undoable.
 
 ## 9. Before calling it done
 

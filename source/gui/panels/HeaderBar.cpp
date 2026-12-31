@@ -1,6 +1,5 @@
 #include "HeaderBar.h"
 
-#include "ControlCatalogue.h"
 #include "theme/Paint.h"
 #include "theme/Tokens.h"
 
@@ -8,7 +7,6 @@ namespace relic::gui
 {
 
 namespace t = tokens;
-namespace cat = catalogue;
 namespace H = layout::header;
 
 namespace
@@ -21,21 +19,28 @@ HeaderBar::HeaderBar(ControlSet& set,
                      bool dim,
                      const juce::String& engineName,
                      const PresetActions& actions,
-                     std::function<void()> toggleEnginePage)
+                     std::function<void()> toggleEnginePage,
+                     std::function<void()> chooseModel)
     : Panel(H::kBar, {}, 0, false)
 {
     logo.setBounds(H::kLogo.in(box()));
     addAndMakeVisible(logo);
 
-    // MODEL: the active engine. With one engine there is nothing to choose between, so it names
-    // the engine and stays unbound; with none it says so rather than naming one that does not
-    // exist. TODO(phase-8): an engine selector once a second engine exists (RELIC-028).
+    // MODEL: the selected engine, and the menu that switches engines (ADR-034). Switching is
+    // structural state, not a parameter (ADR-033). With nothing to choose from it names the
+    // engine, or says there is none, and is disabled.
     const auto modelText = engineName.isEmpty() ? juce::String{ "No engine loaded" } : engineName;
-    auto& model = choice(set, cat::kModel, modelText, H::kModel, TextStyle::HeaderValue);
-    model.setDescription(engineName.isEmpty()
-                             ? juce::String{ "Engine selector. No engines are registered yet." }
-                             : "Active engine: " + engineName +
-                                   ". It is the only engine so far, so there is nothing to choose.");
+    const auto modelAvailable = static_cast<bool>(chooseModel);
+    auto& modelMenu = liveAction<PlateButton>(set,
+                                              "header.model",
+                                              H::kModel,
+                                              modelAvailable,
+                                              std::move(chooseModel),
+                                              modelText,
+                                              TextStyle::HeaderValue,
+                                              PlateButton::Look::Menu);
+    modelMenu.setTitle("Engine");
+    model = &modelMenu;
 
     // ENGINE: the engine page, for the engine's controls the shared panels have no place for.
     const auto pageAvailable = static_cast<bool>(toggleEnginePage) && engineName.isNotEmpty();
@@ -46,10 +51,9 @@ HeaderBar::HeaderBar(ControlSet& set,
                                          std::move(toggleEnginePage),
                                          juce::String("ENGINE"),
                                          TextStyle::Small);
-    page.setTooltip("Open " + (engineName.isEmpty() ? juce::String{ "the engine" } : engineName) +
-                    "'s other controls");
     page.setTitle("Engine page");
     enginePage = &page;
+    showEngine(engineName);
 
     // PRESET: previous arrow, the name (which opens the browser) and the next arrow. The
     // reference shows only the previous arrow; the brief asks for both, so next takes the
@@ -132,9 +136,31 @@ HeaderBar::HeaderBar(ControlSet& set,
         action<IconButton>(set, "header.power", H::kPower, juce::String("Bypass"), Icon::Power, true);
 
     if (!dim)
-        for (juce::Component* c : std::initializer_list<juce::Component*>{
-                 &previous, &next, &name, &fav, &save, &copy, &del, &a, &b, &swap, &power, &page })
+        for (juce::Component* c : std::initializer_list<juce::Component*>{ &previous,
+                                                                           &next,
+                                                                           &name,
+                                                                           &fav,
+                                                                           &save,
+                                                                           &copy,
+                                                                           &del,
+                                                                           &a,
+                                                                           &b,
+                                                                           &swap,
+                                                                           &power,
+                                                                           &page,
+                                                                           &modelMenu })
             c->setAlpha(1.0f);
+}
+
+void HeaderBar::showEngine(const juce::String& name)
+{
+    const auto shown = name.isEmpty() ? juce::String{ "No engine loaded" } : name;
+    model->setButtonText(shown);
+    model->setTooltip(model->isEnabled() ? "Engine: " + shown + ". Click to choose another."
+                                         : "Engine: " + shown);
+    model->setDescription(model->isEnabled() ? "Selected engine: " + shown : "Engine: " + shown);
+    enginePage->setTooltip("Open " + (name.isEmpty() ? juce::String{ "the engine" } : name) +
+                           "'s engine page");
 }
 
 void HeaderBar::showEnginePage(bool open)

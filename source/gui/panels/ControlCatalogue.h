@@ -205,10 +205,6 @@ inline constexpr ControlDef kRibbon[] = {
 };
 inline constexpr ControlDef kGlissando{ "page.glissando", "GLISS", "engine.dream80.glissando", 0.0f, 2 };
 
-// ---------------------------------------------------------------------------- Header (selectors)
-
-inline constexpr ControlDef kModel{ "header.model", "MODEL", {}, 0.0f, 0 };
-
 // -------------------------------------------------------------------- View state (not parameters)
 
 inline constexpr ControlDef kScopeMode{ "view.scope.mode", "DISPLAY", {}, 0.0f, 3 };

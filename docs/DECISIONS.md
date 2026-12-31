@@ -1273,3 +1273,60 @@ unless `global.extendedVoices` is on, when the cap is `maxVoices` (brief §1). B
 Voices existed but did nothing, and Matrix VC played 8 voices where its default is 2. No preset set
 either parameter, so no saved sound changes. The editor's voice count display can read
 `RelicProcessor::soundingVoiceCount()`.
+
+---
+
+## ADR-034 — Engine views: each engine brings its own panels, registered like engines; MODEL chooses
+
+**Status:** accepted (Phase 8, Matrix VC editor)
+
+**Context.** The reference design is one engine's layout: three oscillators, an LFO, a filter, two
+ADSR envelopes and a filter display. Matrix VC has none of those as such. It has three different
+oscillators, a diode filter, a trapezoid envelope, a joystick and a 16 x 16 pin matrix, and its
+sound is mostly in the pins. The brief and ARCHITECTURE.md §11 give each engine its own view in
+`gui/engine_views/<Id>`, "self-registered by engine ID", and adding an engine must need no edit to
+shared code. Until now nothing implemented that: the editor was Dream80's panels and MODEL only
+named the engine.
+
+**Decision.**
+- `gui::EngineView`: a view says which canvas regions it takes (left column, filter display, right
+  column), builds its panels from the kit at fixed places from its own layout header, and may
+  provide an engine page. The voice panel, the mod list, the scope, the mod graph, the effects and
+  the header are the shell's and stay.
+- Views register like engines (ADR-025): `RELIC_REGISTER_ENGINE_VIEW("matrixvc", MatrixVCView)` in
+  the view's .cpp, and `relic_add_engine(<Name>)` builds `source/gui/engine_views/<Name>` when it
+  has a CMakeLists.txt. `relic_finalise_engines()` generates `registerAllEngineViews()` into a
+  separate `relic_engine_views` library, linked with `relic_link_engine_views()`, so what links
+  only engines (the preset tool, engine tests) never pulls in the GUI.
+- MainView builds every registered view once, whether or not its engine is selected, and binds its
+  controls with the rest: every control exists for binding, the tests and the review document.
+  It shows a view's panels while its engine is selected and hides the built-in panels of the
+  regions the view takes. An engine with no view gets the built-in panels, which are Dream80's.
+- `gui::EngineAccess` is the editor's sixth interface (ADR-018): the engines, the selected one,
+  selection, a version that changes with any switch, and each engine's pins as `gui::PinAccess`.
+  The plugin implements it over the processor (`HostEngineAccess`); a pin edit calls
+  `RelicProcessor::notifyEngineStateEdited()` so the host marks the project changed.
+- MODEL is a menu of engines. Choosing one selects it and swaps the panels at once; an engine
+  whose view has a page opens on it, because a modular engine's pins are where its sound is. An
+  engine change from elsewhere (a preset, a state load) swaps the panels on the next 30 Hz poll
+  and opens no page.
+- `PinMatrixGrid` (`components/`) is the reusable patch panel for any modular engine: click to place
+  or remove, drag for level, wheel, a menu of levels, full keyboard control, a disc for a positive
+  pin and a ring for a negative one (sign by shape, not only colour), and every edit one step on the
+  editor's undo history.
+
+**Rejected.**
+- *Show every engine's controls in one layout, greying out the other engine's.* Twice the controls,
+  most of them dead at any moment, and still no place for 256 pins.
+- *Pins in the shared mod matrix.* They are a different thing: fixed sources into fixed
+  destinations inside one engine's voice, at audio rate, saved as engine state (ADR-033). The mod
+  matrix is the plugin-wide modulation system.
+- *Move Dream80's panels into `engine_views/Dream80` now.* It is the right end state, so that no
+  engine is special, but it moves 13 files and every Dream80 GUI test for no change a user sees.
+  Logged as RELIC-047.
+
+**Consequences.** Adding an engine's editor is a folder under `gui/engine_views` with a
+CMakeLists.txt, a layout header and a view, and nothing else: the Matrix VC view changed no shared
+panel. What did change in shared code is general mechanism: `EngineView`, `EngineAccess`,
+`PinMatrixGrid`, MODEL as a menu, and MainView's region swap. Dream80's panels remain the built-in
+default until RELIC-047.

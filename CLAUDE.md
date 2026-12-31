@@ -179,7 +179,8 @@ it first). The contract:
 3. `RELIC_REGISTER_ENGINE(<Id>Engine)` in the engine's `.cpp`, inside `namespace relic`, and
    `relic_add_engine(<Id>)` in `source/engines/engines.cmake`. The class must be named `<Id>Engine`:
    the generated `registerAllEngines()` calls `relicRegisterEngine_<Id>Engine()` (ADR-025). Views:
-   `RELIC_REGISTER_ENGINE_VIEW (…)`, when engine views exist.
+   `RELIC_REGISTER_ENGINE_VIEW("<id>", <Id>View)` in the view's .cpp, inside `namespace relic::gui`,
+   with a `CMakeLists.txt` in `source/gui/engine_views/<Id>/` (ADR-034).
 4. `docs/DSP_NOTES/<Id>.md`: original topology, what is modelled, what is approximated, listening checklist.
 5. Factory presets, benchmark, golden renders.
 

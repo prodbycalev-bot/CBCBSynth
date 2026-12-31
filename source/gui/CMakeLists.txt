@@ -11,9 +11,11 @@
 
 relic_add_module(relic_gui_kit
     SOURCES
+        EngineView.cpp
         MainView.cpp
         binding/ParamBinding.cpp
         components/BindableControl.cpp
+        components/PinMatrixGrid.cpp
         components/RotaryKnob.cpp
         components/Switches.cpp
         components/Widgets.cpp
@@ -36,15 +38,18 @@ relic_add_module(relic_gui_kit
         theme/Paint.cpp
         theme/RelicLookAndFeel.cpp
     HEADERS
+        EngineView.h
         MainView.h
         binding/ParamBinding.h
         binding/EffectSlotAccess.h
+        binding/EngineAccess.h
         binding/ModulationAccess.h
         binding/PresetAccess.h
         binding/ParameterAccess.h
         binding/RegistryModulationAccess.h
         binding/RegistryParameterAccess.h
         components/BindableControl.h
+        components/PinMatrixGrid.h
         components/RotaryKnob.h
         components/Switches.h
         components/Widgets.h

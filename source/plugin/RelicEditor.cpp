@@ -1,11 +1,13 @@
 #include "RelicEditor.h"
 
 #include "HostEffectSlotAccess.h"
+#include "HostEngineAccess.h"
 #include "HostModulationAccess.h"
 #include "HostParameterAccess.h"
 #include "HostPresetAccess.h"
 #include "RelicProcessor.h"
 
+#include "EngineView.h"
 #include "MainView.h"
 #include "theme/Tokens.h"
 
@@ -73,8 +75,15 @@ RelicEditor::RelicEditor(RelicProcessor& processorToUse)
     modulation = std::make_unique<HostModulationAccess>(processor);
     presets = std::make_unique<HostPresetAccess>(processor);
     effectSlots = std::make_unique<HostEffectSlotAccess>(processor);
-    view = std::make_unique<gui::MainView>(
-        access.get(), tapAdapter.get(), options, modulation.get(), presets.get(), effectSlots.get());
+    engines = std::make_unique<HostEngineAccess>(processor);
+    gui::registerAllEngineViews();
+    view = std::make_unique<gui::MainView>(access.get(),
+                                           tapAdapter.get(),
+                                           options,
+                                           modulation.get(),
+                                           presets.get(),
+                                           effectSlots.get(),
+                                           engines.get());
     addAndMakeVisible(*view);
 
     constrainer.setFixedAspectRatio(static_cast<double>(kBaseWidth) / static_cast<double>(kBaseHeight));

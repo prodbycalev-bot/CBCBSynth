@@ -31,9 +31,11 @@ MainView::MainView(ParameterAccess* parameters,
                    const Options& options,
                    ModulationAccess* modulation,
                    PresetAccess* presets,
-                   EffectSlotAccess* effectSlots)
+                   EffectSlotAccess* effectSlots,
+                   EngineAccess* engines)
     : matrixModel(modulation, parameters)
     , presetAccess(presets)
+    , engineAccess(engines)
 {
     setLookAndFeel(&lookAndFeel);
     setSize(L::kWidth, L::kHeight);
@@ -67,20 +69,52 @@ MainView::MainView(ParameterAccess* parameters,
         actions.copy = [this] { openSaveDialog(true); };
         actions.remove = [this] { deleteCurrentPreset(); };
     }
-    header =
-        &add(std::make_unique<HeaderBar>(controlSet,
-                                         options.dimUnbound,
-                                         options.engineName,
-                                         actions,
-                                         [this] { showEnginePage(page != nullptr && !page->isVisible()); }));
-    add(std::make_unique<OscillatorPanel>(controlSet));
-    add(std::make_unique<LfoPanel>(controlSet));
+    // MODEL is a menu only when there are engines to choose between.
+    std::function<void()> chooseEngine;
+    if (engineAccess != nullptr && engineAccess->engines().size() > 1)
+        chooseEngine = [this]
+        {
+            if (header == nullptr)
+                return;
+
+            const juce::Component::SafePointer<MainView> self(this);
+            modelMenu().showMenuAsync(juce::PopupMenu::Options{}.withTargetComponent(&header->modelButton()),
+                                      [self](int result)
+                                      {
+                                          if (self != nullptr && result > 0)
+                                              self->chooseModel(result);
+                                      });
+        };
+    const auto startName = [&]
+    {
+        if (engineAccess == nullptr)
+            return options.engineName;
+        const auto current = engineAccess->currentEngine();
+        for (const auto& e : engineAccess->engines())
+            if (e.id == current)
+                return e.name;
+        return options.engineName;
+    }();
+    header = &add(std::make_unique<HeaderBar>(
+        controlSet,
+        options.dimUnbound,
+        startName,
+        actions,
+        [this]
+        {
+            const auto* current = currentEnginePage();
+            showEnginePage(current != nullptr && !current->isVisible());
+        },
+        std::move(chooseEngine)));
+    leftColumn.push_back(&add(std::make_unique<OscillatorPanel>(controlSet)));
+    leftColumn.push_back(&add(std::make_unique<LfoPanel>(controlSet)));
     add(std::make_unique<VoicePanel>(controlSet));
     scopePanel = &add(std::make_unique<ScopePanel>(controlSet));
     filterDisplay = &add(std::make_unique<FilterDisplayPanel>(controlSet));
+    filterDisplayRegion = filterDisplay;
     add(std::make_unique<ModGraphPanel>(controlSet, matrixModel, options.dimUnbound));
-    add(std::make_unique<FilterPanel>(controlSet));
-    add(std::make_unique<EnvelopePanel>(controlSet));
+    rightColumn.push_back(&add(std::make_unique<FilterPanel>(controlSet)));
+    rightColumn.push_back(&add(std::make_unique<EnvelopePanel>(controlSet)));
     add(std::make_unique<ModListPanel>(controlSet, matrixModel, options.dimUnbound));
     add(std::make_unique<ChainPanel>(controlSet, options.dimUnbound));
     effectPanels.push_back(&add(std::make_unique<EffectPanel>(controlSet, EffectPanel::Kind::Chorus)));
@@ -96,6 +130,38 @@ MainView::MainView(ParameterAccess* parameters,
         page = engine.get();
         addChildComponent(*engine);
         sections.push_back(std::move(engine));
+    }
+
+    // Every engine view the build has, built whether or not its engine is selected so that each
+    // control exists for binding, the tests and the review document. Hidden until shown.
+    for (const auto id : EngineViewRegistry::ids())
+    {
+        ViewEntry entry;
+        entry.engineId = juce::String{ std::string{ id } };
+        entry.view = EngineViewRegistry::create(id);
+        if (entry.view == nullptr)
+            continue;
+
+        EngineViewContext context{
+            .controls = controlSet,
+            .engineId = entry.engineId,
+            .pins = engineAccess != nullptr ? engineAccess->pins(entry.engineId) : nullptr,
+            .undo = &matrixModel.undoManager(),
+            // A view's page opens only for a selected engine, so
+            // without engines its CLOSE is as unavailable as the page.
+            .closePage = engineAccess != nullptr ? std::function<void()>{ [this] { showEnginePage(false); } }
+                                                 : std::function<void()>{},
+            .dimUnbound = options.dimUnbound
+        };
+        entry.panels = entry.view->build(context);
+        entry.page = entry.view->takePage();
+
+        for (auto& panel : entry.panels)
+            addChildComponent(*panel);
+        if (entry.page != nullptr)
+            addChildComponent(*entry.page);
+
+        views.push_back(std::move(entry));
     }
 
     for (auto* c : controlSet.controls)
@@ -122,6 +188,12 @@ MainView::MainView(ParameterAccess* parameters,
     }
     syncPreset();
 
+    if (engineAccess != nullptr)
+    {
+        engineVersionShown = engineAccess->version();
+        showEngine(engineAccess->currentEngine());
+    }
+
     if (options.startTimer)
         startTimerHz(t::motion::kDisplayHz);
 }
@@ -135,13 +207,106 @@ MainView::~MainView()
     setLookAndFeel(nullptr);
 }
 
+const MainView::ViewEntry* MainView::entryFor(const juce::String& engineId) const noexcept
+{
+    for (const auto& entry : views)
+        if (entry.engineId == engineId)
+            return &entry;
+
+    return nullptr;
+}
+
+EngineView* MainView::engineView(const juce::String& engineId) const noexcept
+{
+    const auto* entry = entryFor(engineId);
+    return entry != nullptr ? entry->view.get() : nullptr;
+}
+
+juce::Component* MainView::currentEnginePage() const noexcept
+{
+    if (const auto* entry = entryFor(engineShown))
+        return entry->page.get();
+
+    return page;
+}
+
 void MainView::showEnginePage(bool open)
 {
-    if (page == nullptr)
+    auto* current = currentEnginePage();
+
+    // Only one page is ever open: the shown engine's.
+    if (page != nullptr && page != current)
+        page->setVisible(false);
+    for (const auto& entry : views)
+        if (entry.page != nullptr && entry.page.get() != current)
+            entry.page->setVisible(false);
+
+    if (current != nullptr)
+        current->setVisible(open);
+    header->showEnginePage(current != nullptr && open);
+}
+
+void MainView::showEngine(const juce::String& engineId)
+{
+    engineShown = engineId;
+    const auto* shown = entryFor(engineId);
+    const auto regions = shown != nullptr ? shown->view->regions() : 0u;
+
+    for (auto* c : leftColumn)
+        c->setVisible((regions & EngineView::kLeftColumn) == 0u);
+    for (auto* c : rightColumn)
+        c->setVisible((regions & EngineView::kRightColumn) == 0u);
+    filterDisplayRegion->setVisible((regions & EngineView::kFilterDisplay) == 0u);
+
+    for (const auto& entry : views)
+        for (const auto& panel : entry.panels)
+            panel->setVisible(&entry == shown);
+
+    showEnginePage(false);
+
+    juce::String name;
+    if (engineAccess != nullptr)
+        for (const auto& e : engineAccess->engines())
+            if (e.id == engineId)
+                name = e.name;
+    header->showEngine(name);
+}
+
+juce::PopupMenu MainView::modelMenu() const
+{
+    juce::PopupMenu menu;
+    if (engineAccess == nullptr)
+        return menu;
+
+    const auto current = engineAccess->currentEngine();
+    const auto all = engineAccess->engines();
+    for (std::size_t i = 0; i < all.size(); ++i)
+        menu.addItem(static_cast<int>(i) + 1, all[i].name, true, all[i].id == current);
+
+    return menu;
+}
+
+void MainView::chooseModel(int itemId)
+{
+    if (engineAccess == nullptr)
         return;
 
-    page->setVisible(open);
-    header->showEnginePage(open);
+    const auto all = engineAccess->engines();
+    if (itemId < 1 || itemId > static_cast<int>(all.size()))
+        return;
+
+    const auto& chosen = all[static_cast<std::size_t>(itemId - 1)];
+    if (chosen.id == engineAccess->currentEngine())
+        return;
+
+    engineAccess->selectEngine(chosen.id);
+    engineVersionShown = engineAccess->version();
+    showEngine(chosen.id);
+
+    // An engine with its own page (a modular engine's pins) opens on it: that is where its sound
+    // is made, and nothing else on the canvas shows it.
+    if (const auto* entry = entryFor(chosen.id); entry != nullptr && entry->page != nullptr)
+        showEnginePage(true);
 }
 
 BindableControl* MainView::control(std::string_view key) const noexcept
@@ -165,6 +330,16 @@ void MainView::tick()
 
     matrixModel.poll();
     syncPreset();
+
+    // A preset or a state load can change the engine behind the editor's back.
+    if (engineAccess != nullptr && engineAccess->version() != engineVersionShown)
+    {
+        engineVersionShown = engineAccess->version();
+        if (const auto current = engineAccess->currentEngine(); current != engineShown)
+            showEngine(current);
+    }
+    if (const auto* entry = entryFor(engineShown))
+        entry->view->poll();
     filterDisplay->refresh();
     for (auto* fx : effectPanels)
         fx->refresh();

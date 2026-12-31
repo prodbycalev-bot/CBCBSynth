@@ -44,6 +44,7 @@ target_sources(Relic
         presets/FactoryPresets.cpp
         # Header-only, listed for IDEs.
         HostEffectSlotAccess.h
+        HostEngineAccess.h
         HostModulationAccess.h
         HostParameterAccess.h
         HostPresetAccess.h
@@ -93,6 +94,8 @@ relic_set_warnings(Relic JUCE_SOURCES)
 
 # Every engine, the generated registerAllEngines() and addHostParameters() (ADR-025).
 relic_link_engines(Relic)
+# Every engine's editor view and the generated registerAllEngineViews() (ADR-034).
+relic_link_engine_views(Relic)
 
 # ------------------------------------------------------------------------------------------------
 # CLAP

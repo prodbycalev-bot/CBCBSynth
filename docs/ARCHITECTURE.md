@@ -127,7 +127,7 @@ Refinements versus the brief's sketch, and why:
 - **Registration** is two lines total for a new engine:
   ```cpp
   RELIC_REGISTER_ENGINE (Dream80Engine);               // in Dream80Engine.cpp
-  RELIC_REGISTER_ENGINE_VIEW ("dream80", Dream80View); // in Dream80View.cpp
+  RELIC_REGISTER_ENGINE_VIEW ("matrixvc", MatrixVCView); // in MatrixVCView.cpp (ADR-034)
   ```
   plus `relic_add_engine (Dream80)` in `source/engines/engines.cmake` — the brief's "one registration line".
 
@@ -342,9 +342,13 @@ drops frames rather than blocking the audio thread.
   is the default rather than per-control discipline.
 - `gui/panels` — `HeaderBar`, `MacroStrip`, `BottomDock` (ModMatrix · Modulators · FxRack · Macros ·
   Keyboard/MPE), `PresetBrowser`, `SettingsPanel`.
-- `gui/engine_views/<Id>` — built only from the kit, self-registered by engine ID.
-- The kit never sees the processor. It reads and writes parameters through `gui::ParameterAccess` and
-  pulls display audio through `gui::AudioTap`; the plugin implements both (ADR-018).
+- `gui/engine_views/<Id>` — built only from the kit, self-registered by engine ID (ADR-034). A view
+  takes some of the canvas regions (left column, filter display, right column) and may bring an
+  engine page; MainView shows it while its engine is selected. Dream80's panels are still the
+  built-in default for an engine with no view (RELIC-047).
+- The kit never sees the processor. It reads and writes parameters through `gui::ParameterAccess`,
+  pulls display audio through `gui::AudioTap`, and selects engines and edits their pins through
+  `gui::EngineAccess`; the plugin implements each (ADR-018, ADR-034).
 - Base size 1200 × 760 logical px (aspect 30:19). Scale 75–200 % in steps plus free drag at fixed aspect,
   applied as a root `AffineTransform`; size persisted per user in a settings file.
 - Repaint discipline: static layers cached per scale, one 60 Hz `juce::Timer` (ADR-018; not a

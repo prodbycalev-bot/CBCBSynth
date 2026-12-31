@@ -113,6 +113,14 @@ public:
     /** The selected engine's patch pins, or null when it has none. Message thread. */
     [[nodiscard]] PinMatrix* enginePins() noexcept;
 
+    /** The patch pins of the engine with @p id, selected or not, or null when it has none or the
+        id is unknown. The matrix lives as long as the processor. Message thread. */
+    [[nodiscard]] PinMatrix* enginePins(const juce::String& id) noexcept;
+
+    /** Tells the host the project changed in a way no parameter shows: the editor calls it after
+        a pin edit. Message thread. */
+    void notifyEngineStateEdited();
+
     /** Voices the active engine was sounding at the end of the last block. Published by the audio
         thread; safe to read from any thread (a voice meter, tests). */
     [[nodiscard]] int soundingVoiceCount() const noexcept
