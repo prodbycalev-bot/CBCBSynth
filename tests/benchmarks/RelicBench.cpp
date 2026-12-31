@@ -21,6 +21,7 @@
 #include "core/dsp/LadderFilterLanes.h"
 #include "core/dsp/Oscillator.h"
 #include "core/dsp/OtaCascadeFilter.h"
+#include "core/dsp/OtaCascadeFilterLanes.h"
 #include "core/dsp/Oversampler.h"
 #include "core/dsp/SallenKeyFilter.h"
 #include "core/dsp/Saturator.h"
@@ -496,6 +497,51 @@ std::vector<Result> runAll(const Options& options)
         OtaCascadeFilter ota;
         ota.setSlope(OtaCascadeFilter::Slope::FourPole);
         filterPair("OTA cascade 4-pole", "tanh per stage, 1 Newton step", ota);
+    }
+    {
+        // As the ladder's lanes: four voices per call, each with its own settings; ns per voice.
+        OtaCascadeFilterLanes lanes;
+        lanes.prepare(kRate);
+        for (auto lane = 0; lane < OtaCascadeFilterLanes::kNumLanes; ++lane)
+        {
+            lanes.setCutoff(lane, 500.0f * static_cast<float>(lane + 1));
+            lanes.setResonance(lane, 0.5f);
+        }
+        const auto laneInput = [&](int offset, std::size_t i)
+        {
+            const auto x = at(sig.noise, offset, i);
+            return FloatLanes(x, -x, 0.5f * x, -0.5f * x);
+        };
+        add(
+            "filter",
+            "OTA cascade 4-pole, 4 voices per SIMD batch, fixed cutoff",
+            "OtaCascadeFilterLanes; ns per voice",
+            1.0,
+            [&](int offset, std::span<float> out)
+            {
+                for (std::size_t i = 0; i < out.size(); ++i)
+                    out[i] = xsimd::reduce_add(lanes.processSample(laneInput(offset, i)));
+            },
+            OtaCascadeFilterLanes::kNumLanes);
+        lanes.reset();
+        add(
+            "filter",
+            "OTA cascade 4-pole, 4 voices per SIMD batch, cutoff and resonance every sample",
+            "OtaCascadeFilterLanes; ns per voice",
+            1.0,
+            [&](int offset, std::span<float> out)
+            {
+                for (std::size_t i = 0; i < out.size(); ++i)
+                {
+                    for (auto lane = 0; lane < OtaCascadeFilterLanes::kNumLanes; ++lane)
+                    {
+                        lanes.setCutoff(lane, at(sig.cutoffs, offset, i) * static_cast<float>(lane + 1));
+                        lanes.setResonance(lane, at(sig.resonances, offset, i));
+                    }
+                    out[i] = xsimd::reduce_add(lanes.processSample(laneInput(offset, i)));
+                }
+            },
+            OtaCascadeFilterLanes::kNumLanes);
     }
     {
         SallenKeyFilter sk;

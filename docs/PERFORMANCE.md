@@ -490,3 +490,34 @@ deterministic), for the engine before ADR-031, after it, and after ADR-032:
   (run 52753233033) and 1123, 1433 and 1600 ns after it (run 52813077573): on that runner too, the
   differences between runs are as large as the change.
 
+
+## OTA cascade in four-voice lanes (RELIC-024)
+
+Local Linux container, `Intel(R) Xeon(R) Processor @ 2.60GHz`, 4 cores, 2026-12-31, `ci-release`.
+Another fresh machine, so these rows are compared only with each other: the same benchmark built
+from the engine before this change (`116aa22`) and after it, run alternately three times each.
+Ns per host sample at 48 kHz, 2x, fastest run; the share is of the brief's 1,667 ns.
+
+| Case | Before | After |
+|---|---:|---:|
+| Dream80, 8 voices, default patch | 1361 (82 %) | 1361 (82 %) |
+| Dream80, 8 voices, 3 oscillators, OTA | 4122 (247 %) | 1851 (111 %) |
+| Dream80, 8 voices, 3 oscillators + noise (ladder), for comparison | — | 1828 (110 %) |
+
+The filter on its own, ns per voice per sample at the filter's rate:
+
+| Block | Scalar `OtaCascadeFilter` | `OtaCascadeFilterLanes` |
+|---|---:|---:|
+| OTA cascade 4-pole, fixed cutoff | 210 | 60 (3.5x) |
+| OTA cascade 4-pole, cutoff and resonance every sample | 210 | 75 (2.8x) |
+
+- The OTA patch is 2.2 times cheaper and now costs what the ladder patch with the same three
+  oscillators does. What remains over budget in that row is the oscillators and the rest of the
+  voice, not the filter: the same as the ladder patch, so it is no longer a filter-specific gap.
+- The sound is unchanged. Each lane matches the scalar filter with a difference of exactly 0 on
+  this machine (OtaCascadeFilterLanesTests), and the default patch, all 25 factory presets, and each
+  of those 26 forced onto the OTA filter rendered bit-identical before and after (52 hashes of 400
+  blocks each).
+- On this machine every engine row is about 25 % slower than on the one the earlier sections were
+  measured on (the default patch reads 1361 ns here against 1074 there), which is why the 3-oscillator
+  rows read over 100 % here and not there.

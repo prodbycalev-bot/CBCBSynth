@@ -13,6 +13,7 @@ relic_add_test(relic_dsp_tests
         LadderFilterTests.cpp
         OscillatorSyncTests.cpp
         OscillatorTests.cpp
+        OtaCascadeFilterLanesTests.cpp
         OtaCascadeFilterTests.cpp
         OversamplerTests.cpp
         SallenKeyFilterTests.cpp

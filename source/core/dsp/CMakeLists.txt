@@ -18,11 +18,13 @@ relic_add_module(relic_dsp
         DiodeLadderFilter.h
         DriftSource.h
         DspMath.h
+        FloatLanes.h
         Envelope.h
         LadderFilter.h
         LadderFilterLanes.h
         Oscillator.h
         OtaCascadeFilter.h
+        OtaCascadeFilterLanes.h
         Oversampler.h
         SallenKeyFilter.h
         Saturator.h

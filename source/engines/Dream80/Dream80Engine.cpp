@@ -15,7 +15,6 @@ namespace relic
 using dream80::Param;
 using dsp::EnvelopeParams;
 using dsp::Oscillator;
-using dsp::OtaCascadeFilter;
 
 namespace
 {
@@ -147,8 +146,6 @@ void Dream80Engine::prepare(const EnginePrepare& spec, ParameterRegistry& regist
         voice.highPass.setQ(0.7071f);
         voice.snarl.prepare(sampleRate);
         voice.morph.prepare(sampleRate);
-        voice.ota.prepare(sampleRate);
-        voice.ota.setSlope(OtaCascadeFilter::Slope::FourPole);
         voice.ampEnv.prepare(sampleRate);
         voice.filterEnv.prepare(sampleRate);
 
@@ -166,6 +163,11 @@ void Dream80Engine::prepare(const EnginePrepare& spec, ParameterRegistry& regist
                         dsp::LadderFilterLanes{});
 
     for (auto& group : ladderGroups)
+        group.prepare(sampleRate);
+
+    otaGroups.assign(ladderGroups.size(), dsp::OtaCascadeFilterLanes{});
+
+    for (auto& group : otaGroups)
         group.prepare(sampleRate);
 
     // The engine's own parameters plus the globals it reads.
@@ -210,12 +212,14 @@ void Dream80Engine::reset() noexcept
     for (auto& group : ladderGroups)
         group.reset();
 
+    for (auto& group : otaGroups)
+        group.reset();
+
     for (auto& voice : voices)
     {
         voice.highPass.reset();
         voice.snarl.reset();
         voice.morph.reset();
-        voice.ota.reset();
         voice.ampEnv.reset();
         voice.filterEnv.reset();
         voice.layer2Filter.reset();
@@ -657,10 +661,14 @@ void Dream80Engine::updateVoiceControl(int v, Voice& voice, const Tick& tick) no
         voice.morph.setResonance(resonance);
         break;
     case dream80::FilterModel::Ota24:
-        voice.ota.setCutoff(cutoff);
-        voice.ota.setResonance(resonance);
-        voice.ota.setDrive(voice.drive);
+    {
+        auto& group = otaGroups[static_cast<std::size_t>(v / dsp::OtaCascadeFilterLanes::kNumLanes)];
+        const auto lane = v % dsp::OtaCascadeFilterLanes::kNumLanes;
+        group.setCutoff(lane, cutoff);
+        group.setResonance(lane, resonance);
+        group.setDrive(lane, voice.drive);
         break;
+    }
     }
 
     if (voice.highPassHz > kHighPassBypassHz)
@@ -751,10 +759,10 @@ float Dream80Engine::renderVoiceSample(Voice& voice) noexcept
 
     switch (filterModel)
     {
-    case dream80::FilterModel::Ladder24: break; // rendered by renderLadderGroups()
+    case dream80::FilterModel::Ladder24: break; // rendered by renderFilterGroups()
     case dream80::FilterModel::Snarl12: y = voice.snarl.processSample(mix); break;
     case dream80::FilterModel::Morph12: y = voice.morph.processSample(mix).lowpass; break;
-    case dream80::FilterModel::Ota24: y = voice.ota.processSample(mix) * std::max(1.0f, voice.drive); break;
+    case dream80::FilterModel::Ota24: break; // rendered by renderFilterGroups()
     }
 
     return voiceOutput(voice, y);
@@ -777,17 +785,20 @@ void Dream80Engine::finishVoiceIfDone(Voice& voice) noexcept
     }
 }
 
-void Dream80Engine::renderLadderGroups(std::span<float> left, std::span<float> right) noexcept
+template<typename Lanes>
+void Dream80Engine::renderFilterGroups(std::vector<Lanes>& groups,
+                                       std::span<float> left,
+                                       std::span<float> right) noexcept
 {
     // Sample-major within a group of four, groups in voice order. For any one output sample the
     // voices are still summed in voice order 0, 1, 2, ..., exactly as the one-voice-at-a-time path
     // sums them, so the mix is bit-identical as well as each voice.
     //
     // A group with no sounding voice is skipped, so its ladders hold their state as an idle
-    // LadderFilter does. A silent voice in a group that is playing is fed zeros: its leftover
-    // state decays, where an idle LadderFilter's would have frozen. It is inaudible either way
+    // filter does. A silent voice in a group that is playing is fed zeros: its leftover state
+    // decays, where an idle scalar filter's would have frozen. It is inaudible either way
     // (the state is from a finished release) and is the one place the grouping can differ.
-    constexpr auto kLanes = dsp::LadderFilterLanes::kNumLanes;
+    constexpr auto kLanes = Lanes::kNumLanes;
     const auto length = static_cast<int>(left.size());
 
     for (int g = 0; g * kLanes < maxVoices; ++g)
@@ -821,7 +832,7 @@ void Dream80Engine::renderLadderGroups(std::span<float> left, std::span<float> r
         if (!anySounding)
             continue;
 
-        auto& group = ladderGroups[static_cast<std::size_t>(g)];
+        auto& group = groups[static_cast<std::size_t>(g)];
 
         for (int i = 0; i < length; ++i)
         {
@@ -885,11 +896,15 @@ void Dream80Engine::render(std::span<float> left, std::span<float> right) noexce
 
         const auto length = std::min(controlCountdown, n - position);
 
-        if (filterModel == dream80::FilterModel::Ladder24)
+        if (filterModel == dream80::FilterModel::Ladder24 || filterModel == dream80::FilterModel::Ota24)
         {
             const auto start = static_cast<std::size_t>(position);
             const auto count = static_cast<std::size_t>(length);
-            renderLadderGroups(left.subspan(start, count), right.subspan(start, count));
+
+            if (filterModel == dream80::FilterModel::Ladder24)
+                renderFilterGroups(ladderGroups, left.subspan(start, count), right.subspan(start, count));
+            else
+                renderFilterGroups(otaGroups, left.subspan(start, count), right.subspan(start, count));
         }
         else
         {

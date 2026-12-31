@@ -8,7 +8,7 @@
 #include "core/dsp/Envelope.h"
 #include "core/dsp/LadderFilterLanes.h"
 #include "core/dsp/Oscillator.h"
-#include "core/dsp/OtaCascadeFilter.h"
+#include "core/dsp/OtaCascadeFilterLanes.h"
 #include "core/dsp/SallenKeyFilter.h"
 #include "core/dsp/StateVariableFilter.h"
 #include "core/params/ParamFrame.h"
@@ -74,7 +74,6 @@ private:
         dsp::StateVariableFilter highPass;
         dsp::SallenKeyFilter snarl;
         dsp::StateVariableFilter morph;
-        dsp::OtaCascadeFilter ota;
 
         dsp::Envelope ampEnv;
         dsp::Envelope filterEnv;
@@ -178,7 +177,11 @@ private:
     [[nodiscard]] float renderVoiceSample(Voice& voice) noexcept;
     [[nodiscard]] float voiceSource(Voice& voice) noexcept;
     [[nodiscard]] float voiceOutput(Voice& voice, float filtered) const noexcept;
-    void renderLadderGroups(std::span<float> left, std::span<float> right) noexcept;
+    /** Renders every voice through @p groups, four voices to a register (the ladder's or the OTA
+        cascade's lanes). */
+    template<typename Lanes>
+    void
+    renderFilterGroups(std::vector<Lanes>& groups, std::span<float> left, std::span<float> right) noexcept;
     static void finishVoiceIfDone(Voice& voice) noexcept;
 
     double sampleRate = 96000.0;
@@ -191,6 +194,10 @@ private:
         v % 4 of group v / 4. Per voice the arithmetic is LadderFilter's, bit for bit (tested in
         LadderFilterLanesTests), so grouping changes the cost and not the sound. */
     std::vector<dsp::LadderFilterLanes> ladderGroups;
+
+    /** The OTA cascades, grouped the same way (RELIC-024). Per voice, OtaCascadeFilter's four-pole
+        arithmetic bit for bit (OtaCascadeFilterLanesTests). */
+    std::vector<dsp::OtaCascadeFilterLanes> otaGroups;
 
     ParamFrame frame;
     std::array<int, dream80::kNumParams> slots{};

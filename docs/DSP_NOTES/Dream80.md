@@ -98,7 +98,8 @@ panels or the engine page (the header's ENGINE button).
 - Pressure at full: the share of energy above 2 kHz rises from 1e-9 to 1e-2 at a 300 Hz cutoff.
 - CPU: docs/PERFORMANCE.md, "Whole engine". With the transistor ladder grouped four voices to a
   register, 8 voices at 2x take 0.8 to 1.0 µs per host sample on the local tier, 48 to 59 % of the
-  brief's budget there. The OTA model is still 2.4 to 3.0 µs (RELIC-024).
+  brief's budget there. The OTA model is grouped the same way since RELIC-024 and now costs what the
+  ladder does with the same oscillators (PERFORMANCE.md, "OTA cascade in four-voice lanes").
 - RELIC-029, first part (ADR-031), all in `tests/engines/Dream80Tests.cpp`:
   - High-pass resonance 0 to 100 % lifts the harmonic at a 1 kHz cutoff by 21.072 dB (predicted
     21.07) and one two octaves up by 0.566 dB (predicted 0.57).
