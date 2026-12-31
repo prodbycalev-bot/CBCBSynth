@@ -521,3 +521,8 @@ The filter on its own, ns per voice per sample at the filter's rate:
 - On this machine every engine row is about 25 % slower than on the one the earlier sections were
   measured on (the default patch reads 1361 ns here against 1074 there), which is why the 3-oscillator
   rows read over 100 % here and not there.
+- **On the macOS runner** (run 52893949271, a virtual M1, not real hardware): the OTA patch read
+  1839 ns (110 %), against 3387 to 3472 ns (206 to 208 %) in the runs after ADR-026; the filter on
+  its own 62 ns per voice in lanes against 189 to 235 ns scalar. The ladder patch with three
+  oscillators read 1634 ns in the same run, so on that runner too the two filter types now cost
+  about the same. Single-run figures on a shared runner: the spread within the run was up to 40 %.
