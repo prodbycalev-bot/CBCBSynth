@@ -78,7 +78,15 @@ constexpr std::array<LaneSettings, kLanes> kVoices{ {
 
 /** Renders every lane through DiodeLadderFilterLanes and through a scalar DiodeLadderFilter each, and
     returns the worst sample difference per lane. @p modulate sets cutoff and resonance every
-    sample from a 3 Hz sweep, the audio-rate case. */
+    sample from a 3 Hz sweep, the audio-rate case.
+
+    The sweep stays below self-oscillation (resonance up to 0.8, against a threshold of 0.889) and
+    at or below 8 kHz. Above both, driven hard by noise, the diode ladder magnifies a last-bit
+    difference: one input sample moved by one float ulp changes the scalar filter's later output by
+    up to 0.16 (measured). There, two compilers that round one multiply-add differently disagree for
+    that reason alone, as Apple clang's FMA in the scalar code and not the SIMD code did (CI run
+    52989656614), so a comparison there tests rounding, not the port. The fixed lanes still include
+    one at the self-oscillation point and one at full resonance and maximum drive. */
 [[nodiscard]] std::array<double, kLanes> worstLaneDifference(int iterations, bool modulate, int samples)
 {
     const auto inputs = laneInputs(samples, 0.8f);
@@ -115,8 +123,8 @@ constexpr std::array<LaneSettings, kLanes> kVoices{ {
             const auto lfo = 0.5 + 0.5 * std::sin(2.0 * std::numbers::pi * 3.0 * i / kSampleRate);
             for (auto lane = 0; lane < kLanes; ++lane)
             {
-                const auto cutoff = static_cast<float>(80.0 * std::pow(100.0, lfo) * (1 + lane));
-                const auto resonance = static_cast<float>(0.2 + 0.75 * lfo);
+                const auto cutoff = static_cast<float>(80.0 * std::pow(25.0, lfo) * (1 + lane));
+                const auto resonance = static_cast<float>(0.2 + 0.6 * lfo);
                 lanes.setCutoff(lane, cutoff);
                 lanes.setResonance(lane, resonance);
                 scalar[static_cast<std::size_t>(lane)].setCutoff(cutoff);
@@ -140,9 +148,10 @@ constexpr std::array<LaneSettings, kLanes> kVoices{ {
 
 TEST_CASE("Every lane matches a scalar DiodeLadderFilter", "[dsp][diode][lanes]")
 {
-    // Not required to be bit-identical: with -ffp-contract=fast a compiler may fuse a scalar
-    // multiply-add into an FMA and not the vector one, or the other way round, on targets that
-    // have FMA. The bound is measured, with headroom for that.
+    // Not required to be bit-identical: a compiler may fuse a scalar multiply-add into an FMA and
+    // not the vector one, or the other way round, on targets that have FMA. With the scalar code
+    // fused and the vector code not (as Apple clang does), this sweep measured at most 1.2e-7 on
+    // x86 (clang -march=haswell); the bound leaves a thousandfold headroom.
     for (const auto iterations : { 1, 2, DiodeLadderFilter::kMaxSolverIterations })
     {
         for (const auto modulate : { false, true })

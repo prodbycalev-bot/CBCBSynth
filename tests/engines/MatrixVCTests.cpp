@@ -636,8 +636,10 @@ relic::VoiceStart voiceStart(int note)
 TEST_CASE("Matrix VC voices are independent across filter groups", "[engine][matrixvc]")
 {
     // The filters run four voices to a SIMD call (RELIC-026). A voice must still hear only its own
-    // filter: a chord on slots in two different groups and different lanes is, bit for bit, the
-    // sum of each note rendered alone on the same slot, added in slot order as the engine adds.
+    // filter: a chord on slots in two different groups and different lanes is the sum of each note
+    // rendered alone on the same slot. Bit for bit where multiply-adds are not fused; to the last
+    // bit or two where they are, since the engine adds each voice as one fused l * gain + sum and
+    // this sum adds already-rounded renders (Apple clang, CI run 52989656614).
     constexpr std::array<int, 4> kSlots{ 0, 2, 5, 7 };
     constexpr std::array<int, 4> kNotes{ 48, 55, 60, 67 };
     constexpr int kSamples = 24000;
@@ -660,10 +662,13 @@ TEST_CASE("Matrix VC voices are independent across filter groups", "[engine][mat
     }
 
     CHECK(relic::test::peakMagnitude(together) > 0.01f);
-    auto mismatches = 0;
+    // A voice given another voice's filter output differs by the signal's own size, not 1e-6.
+    constexpr float kRounding = 1.0e-6f;
+    auto worst = 0.0f;
     for (std::size_t s = 0; s < sum.size(); ++s)
-        mismatches += together[s] == sum[s] ? 0 : 1;
-    CHECK(mismatches == 0);
+        worst = std::max(worst, std::abs(together[s] - sum[s]));
+    WARN("chord against the sum of its notes alone: worst difference " << worst);
+    CHECK(worst < kRounding);
 }
 
 TEST_CASE("Matrix VC clears a voice's filter when the voice starts again", "[engine][matrixvc]")

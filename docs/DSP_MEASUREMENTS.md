@@ -1047,6 +1047,17 @@ negative figure; both are fixed.
 A four-voice SIMD version (RELIC-026), until Matrix VC uses it. (Since done: `DiodeLadderFilterLanes`,
 which matches this filter with a difference of exactly 0 in every lane; DiodeLadderFilterLanesTests.)
 
+### Sensitivity to rounding above self-oscillation
+
+At high cutoff and resonance past the self-oscillation threshold, driven hard by noise, the diode
+ladder magnifies a last-bit difference: moving one input sample by one float ulp, at about 14 kHz
+and resonance 0.82 under the 3 Hz sweep of DiodeLadderFilterLanesTests, changes later output by up
+to 0.16 (scalar filter against itself, x86, clang). Below the threshold the same change stays under
+1e-7. So two builds that round one multiply-add differently (FMA on one, not the other) render the
+same patch differently there, though each is deterministic. Found when CI's macOS run compared the
+lanes with the scalar filter (run 52989656614). Consequence for golden files of Matrix VC renders:
+compare them per platform, or keep their patches out of that region.
+
 ## Effects (`source/core/fx`)
 
 Measured by `relic_fx_tests` (dev-debug, Linux container, 2026-12-29); every figure below is asserted
