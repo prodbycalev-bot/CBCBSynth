@@ -84,6 +84,9 @@ constexpr float kRail = 4.0f;
     a stacked patch can open it to twice its full gain, no further. */
 constexpr float kMaxVcaGain = 2.0f;
 
+/** The most voices any setting gives this engine; kDescriptor.maxVoices says the same. */
+constexpr int kMaxEngineVoices = 32;
+
 const EngineDescriptor kDescriptor{
     .id = "matrixvc",
     .displayName = "Matrix VC",
@@ -91,7 +94,7 @@ const EngineDescriptor kDescriptor{
     // The original is monophonic; its later keyboard was duophonic. Two voices by default, more
     // with Extended Voices.
     .nativeVoices = 2,
-    .maxVoices = 32,
+    .maxVoices = kMaxEngineVoices,
     .stateVersion = 1,
     .params = {},
     .defaultOversamplingLog2 = 1,
@@ -228,9 +231,13 @@ void MatrixVCEngine::prepare(const EnginePrepare& spec, ParameterRegistry& regis
         voice.osc3Triangle.setShape(Oscillator::Shape::Triangle);
         voice.osc3Triangle.reset(phase3);
 
-        voice.filter.prepare(sampleRate);
         voice.trapezoid.prepare(sampleRate);
     }
+
+    filterGroups.assign(static_cast<std::size_t>((maxVoices + kFilterLanes - 1) / kFilterLanes),
+                        dsp::DiodeLadderFilterLanes{});
+    for (auto& group : filterGroups)
+        group.prepare(sampleRate);
 
     std::vector<int> indices;
     indices.reserve(static_cast<std::size_t>(matrixvc::kNumParams) + 3);
@@ -279,9 +286,11 @@ void MatrixVCEngine::prepare(const EnginePrepare& spec, ParameterRegistry& regis
 
 void MatrixVCEngine::reset() noexcept
 {
+    for (auto& group : filterGroups)
+        group.reset();
+
     for (auto& voice : voices)
     {
-        voice.filter.reset();
         voice.trapezoid.reset();
         voice.noiseLowpass = 0.0f;
         voice.sources = {};
@@ -471,7 +480,8 @@ void MatrixVCEngine::updateVoiceControl(int v, Voice& voice) noexcept
     c.signalLevel = value(Param::EnvSignalLevel) * 0.01f;
     c.trapezoidLevel = value(Param::EnvTrapezoidLevel) * 0.01f;
 
-    voice.filter.setDrive(kMinDriveFactor * std::exp2(value(Param::FilterDrive) * 0.01f * kDriveOctaves));
+    filterGroup(v).setDrive(filterLane(v),
+                            kMinDriveFactor * std::exp2(value(Param::FilterDrive) * 0.01f * kDriveOctaves));
     voice.velocityGain = 1.0f - value(Param::EnvVelocity) * 0.01f * (1.0f - voice.velocity);
 
     // Settings a pin does not move are set here, once a tick; those a pin moves, every sample.
@@ -489,10 +499,10 @@ void MatrixVCEngine::updateVoiceControl(int v, Voice& voice) noexcept
     }
 
     if (pinCount[static_cast<std::size_t>(Column::FilterCutoff)] == 0)
-        voice.filter.setCutoff(std::clamp(c.cutoffHz, kMinCutoffHz, maxCutoffHz()));
+        filterGroup(v).setCutoff(filterLane(v), std::clamp(c.cutoffHz, kMinCutoffHz, maxCutoffHz()));
 
     if (pinCount[static_cast<std::size_t>(Column::FilterResonance)] == 0)
-        voice.filter.setResonance(c.resonance);
+        filterGroup(v).setResonance(filterLane(v), c.resonance);
 
     configureEnvelope(v, voice);
     voice.noiseLowpass = flushDenormal(voice.noiseLowpass);
@@ -571,21 +581,7 @@ void MatrixVCEngine::setOscillatorShape(Voice& voice, int oscillator, float shap
 
 // ----------------------------------------------------------------------------------------- audio
 
-float MatrixVCEngine::column(const Voice& voice, Column c) const noexcept
-{
-    const auto ci = static_cast<std::size_t>(c);
-    float sum = 0.0f;
-
-    for (int k = 0; k < pinCount[ci]; ++k)
-    {
-        const auto& pin = pinsByColumn[ci][static_cast<std::size_t>(k)];
-        sum += pin.gain * voice.sources[static_cast<std::size_t>(pin.row)];
-    }
-
-    return sum;
-}
-
-void MatrixVCEngine::renderVoiceSample(Voice& voice, float& left, float& right) noexcept
+float MatrixVCEngine::renderVoiceToFilter(int v, Voice& voice) noexcept
 {
     auto& s = voice.sources;
     const auto& c = voice.controls;
@@ -642,8 +638,8 @@ void MatrixVCEngine::renderVoiceSample(Voice& voice, float& left, float& right) 
         s[at(Row::Noise)] = coloured * c.noiseLevel;
     }
 
-    const auto trapezoid = voice.trapezoid.nextSample();
-    s[at(Row::Trapezoid)] = trapezoid * c.trapezoidLevel;
+    voice.trapezoidNow = voice.trapezoid.nextSample();
+    s[at(Row::Trapezoid)] = voice.trapezoidNow * c.trapezoidLevel;
     s[at(Row::StickX)] = stickX;
     s[at(Row::StickY)] = stickY;
     s[at(Row::Keyboard)] = (voice.pitch - kReferenceNote) / (12.0f * kCvOctaves);
@@ -654,24 +650,40 @@ void MatrixVCEngine::renderVoiceSample(Voice& voice, float& left, float& right) 
     if (used(Row::Ring))
         s[at(Row::Ring)] = rail(column(voice, Column::RingA) * column(voice, Column::RingB) * c.ringLevel);
 
-    if (used(Row::Filter))
-    {
-        if (pinCount[static_cast<std::size_t>(Column::FilterCutoff)] > 0)
-            voice.filter.setCutoff(
-                std::clamp(c.cutoffHz * std::exp2(kCvOctaves * column(voice, Column::FilterCutoff)),
-                           kMinCutoffHz,
-                           maxCutoffHz()));
+    // The filter's settings and input: it runs in renderVoiceFromFilter's caller, four voices at
+    // once, and its output comes back there.
+    if (!used(Row::Filter))
+        return 0.0f;
 
-        if (pinCount[static_cast<std::size_t>(Column::FilterResonance)] > 0)
-            voice.filter.setResonance(
-                std::clamp(c.resonance + column(voice, Column::FilterResonance), 0.0f, 1.0f));
+    auto& filter = filterGroup(v);
+    const auto lane = filterLane(v);
 
-        const auto y = voice.filter.processSample(column(voice, Column::FilterInput));
-        s[at(Row::Filter)] = rail(y * filterMakeup(voice.filter.resonanceRaw()) * c.filterLevel);
-    }
+    if (pinCount[static_cast<std::size_t>(Column::FilterCutoff)] > 0)
+        filter.setCutoff(lane,
+                         std::clamp(c.cutoffHz * std::exp2(kCvOctaves * column(voice, Column::FilterCutoff)),
+                                    kMinCutoffHz,
+                                    maxCutoffHz()));
 
-    const auto vca =
-        std::clamp(trapezoid * voice.velocityGain + column(voice, Column::EnvLevel), 0.0f, kMaxVcaGain);
+    if (pinCount[static_cast<std::size_t>(Column::FilterResonance)] > 0)
+        filter.setResonance(lane,
+                            std::clamp(c.resonance + column(voice, Column::FilterResonance), 0.0f, 1.0f));
+
+    return column(voice, Column::FilterInput);
+}
+
+void MatrixVCEngine::renderVoiceFromFilter(
+    int v, Voice& voice, float filterOutput, float& left, float& right) noexcept
+{
+    auto& s = voice.sources;
+    const auto& c = voice.controls;
+    const auto at = [](Row r) { return static_cast<std::size_t>(r); };
+
+    if (rowUsed[at(Row::Filter)])
+        s[at(Row::Filter)] =
+            rail(filterOutput * filterMakeup(filterGroup(v).resonanceRaw(filterLane(v))) * c.filterLevel);
+
+    const auto vca = std::clamp(
+        voice.trapezoidNow * voice.velocityGain + column(voice, Column::EnvLevel), 0.0f, kMaxVcaGain);
     s[at(Row::EnvSignal)] = rail(column(voice, Column::EnvInput) * vca * c.signalLevel);
 
     left = rail(column(voice, Column::OutLeft));
@@ -698,37 +710,87 @@ void MatrixVCEngine::render(std::span<float> left, std::span<float> right) noexc
 
         const auto length = std::min(controlCountdown, n - position);
 
+        // Sample by sample, and in each sample voice by voice in voice order, as before the filters
+        // were grouped: every voice's output adds into the block in the same order, so the
+        // grouping cannot change the sum's rounding.
+        std::array<bool, kMaxEngineVoices> active{};
+        std::array<float, kMaxEngineVoices> gainLeft{};
+        std::array<float, kMaxEngineVoices> gainRight{};
+
         for (int v = 0; v < maxVoices; ++v)
         {
-            auto& voice = voices[static_cast<std::size_t>(v)];
-
-            if (!voice.sounding)
-                continue;
+            const auto& voice = voices[static_cast<std::size_t>(v)];
+            const auto i = static_cast<std::size_t>(v);
+            active[i] = voice.sounding;
 
             const auto gain = kVoiceGain * age.vcaGainRatio(v);
-            const auto gainLeft = gain * voice.panLeft;
-            const auto gainRight = gain * voice.panRight;
+            gainLeft[i] = gain * voice.panLeft;
+            gainRight[i] = gain * voice.panRight;
+        }
 
-            for (int i = 0; i < length; ++i)
+        const auto filterUsed = rowUsed[static_cast<std::size_t>(Row::Filter)];
+        const auto groups = static_cast<int>(filterGroups.size());
+
+        for (int i = 0; i < length; ++i)
+        {
+            const auto at = static_cast<std::size_t>(position) + static_cast<std::size_t>(i);
+
+            for (int g = 0; g < groups; ++g)
             {
-                float l = 0.0f;
-                float r = 0.0f;
-                renderVoiceSample(voice, l, r);
+                const auto first = g * kFilterLanes;
+                const auto last = std::min(first + kFilterLanes, maxVoices);
 
-                if (voice.killing)
+                // A lane with no voice sounding gets silence; its filter is cleared when a voice
+                // starts on it (startVoice), so what it does meanwhile is never heard.
+                std::array<float, kFilterLanes> filterInput{};
+                auto anyActive = false;
+
+                for (int v = first; v < last; ++v)
                 {
-                    voice.killGain = std::max(0.0f, voice.killGain - killStep);
-                    l *= voice.killGain;
-                    r *= voice.killGain;
+                    if (!active[static_cast<std::size_t>(v)])
+                        continue;
+
+                    anyActive = true;
+                    filterInput[static_cast<std::size_t>(v - first)] =
+                        renderVoiceToFilter(v, voices[static_cast<std::size_t>(v)]);
                 }
 
-                const auto at = static_cast<std::size_t>(position) + static_cast<std::size_t>(i);
-                left[at] += l * gainLeft;
-                right[at] += r * gainRight;
-            }
+                if (!anyActive)
+                    continue;
 
-            finishVoiceIfDone(voice);
+                std::array<float, kFilterLanes> filterOutput{};
+                if (filterUsed)
+                    filterGroups[static_cast<std::size_t>(g)]
+                        .processSample(dsp::FloatLanes::load_unaligned(filterInput.data()))
+                        .store_unaligned(filterOutput.data());
+
+                for (int v = first; v < last; ++v)
+                {
+                    const auto vi = static_cast<std::size_t>(v);
+                    if (!active[vi])
+                        continue;
+
+                    auto& voice = voices[vi];
+                    float l = 0.0f;
+                    float r = 0.0f;
+                    renderVoiceFromFilter(v, voice, filterOutput[static_cast<std::size_t>(v - first)], l, r);
+
+                    if (voice.killing)
+                    {
+                        voice.killGain = std::max(0.0f, voice.killGain - killStep);
+                        l *= voice.killGain;
+                        r *= voice.killGain;
+                    }
+
+                    left[at] += l * gainLeft[vi];
+                    right[at] += r * gainRight[vi];
+                }
+            }
         }
+
+        for (int v = 0; v < maxVoices; ++v)
+            if (active[static_cast<std::size_t>(v)])
+                finishVoiceIfDone(voices[static_cast<std::size_t>(v)]);
 
         position += length;
         controlCountdown -= length;
@@ -792,7 +854,7 @@ void MatrixVCEngine::startVoice(int slot, const VoiceStart& start) noexcept
     if (!wasSounding)
     {
         // A voice at rest starts clean: no ringing filter or stale feedback from its last note.
-        voice.filter.reset();
+        filterGroup(slot).resetLane(filterLane(slot));
         voice.sources = {};
         voice.noiseLowpass = 0.0f;
         voice.trapezoid.reset();

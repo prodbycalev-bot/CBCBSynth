@@ -16,6 +16,7 @@
 #include "core/dsp/AgeModel.h"
 #include "core/dsp/AnalogDrift.h"
 #include "core/dsp/DiodeLadderFilter.h"
+#include "core/dsp/DiodeLadderFilterLanes.h"
 #include "core/dsp/Envelope.h"
 #include "core/dsp/LadderFilter.h"
 #include "core/dsp/LadderFilterLanes.h"
@@ -552,6 +553,51 @@ std::vector<Result> runAll(const Options& options)
     {
         DiodeLadderFilter diode;
         filterPair("diode ladder", "coupled 4-pole, tanh per coupling, 2 Newton steps", diode);
+    }
+    {
+        // As the other lanes: four voices per call, each with its own settings; ns per voice.
+        DiodeLadderFilterLanes lanes;
+        lanes.prepare(kRate);
+        for (auto lane = 0; lane < DiodeLadderFilterLanes::kNumLanes; ++lane)
+        {
+            lanes.setCutoff(lane, 500.0f * static_cast<float>(lane + 1));
+            lanes.setResonance(lane, 0.5f);
+        }
+        const auto laneInput = [&](int offset, std::size_t i)
+        {
+            const auto x = at(sig.noise, offset, i);
+            return FloatLanes(x, -x, 0.5f * x, -0.5f * x);
+        };
+        add(
+            "filter",
+            "diode ladder, 4 voices per SIMD batch, fixed cutoff",
+            "DiodeLadderFilterLanes; ns per voice",
+            1.0,
+            [&](int offset, std::span<float> out)
+            {
+                for (std::size_t i = 0; i < out.size(); ++i)
+                    out[i] = xsimd::reduce_add(lanes.processSample(laneInput(offset, i)));
+            },
+            DiodeLadderFilterLanes::kNumLanes);
+        lanes.reset();
+        add(
+            "filter",
+            "diode ladder, 4 voices per SIMD batch, cutoff and resonance every sample",
+            "DiodeLadderFilterLanes; ns per voice",
+            1.0,
+            [&](int offset, std::span<float> out)
+            {
+                for (std::size_t i = 0; i < out.size(); ++i)
+                {
+                    for (auto lane = 0; lane < DiodeLadderFilterLanes::kNumLanes; ++lane)
+                    {
+                        lanes.setCutoff(lane, at(sig.cutoffs, offset, i) * static_cast<float>(lane + 1));
+                        lanes.setResonance(lane, at(sig.resonances, offset, i));
+                    }
+                    out[i] = xsimd::reduce_add(lanes.processSample(laneInput(offset, i)));
+                }
+            },
+            DiodeLadderFilterLanes::kNumLanes);
     }
 
     // --- Saturators -------------------------------------------------------------------------------

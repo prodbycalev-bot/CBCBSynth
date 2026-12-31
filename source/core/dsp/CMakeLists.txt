@@ -16,6 +16,7 @@ relic_add_module(relic_dsp
         AnalogDrift.h
         DelayLine.h
         DiodeLadderFilter.h
+        DiodeLadderFilterLanes.h
         DriftSource.h
         DspMath.h
         FloatLanes.h

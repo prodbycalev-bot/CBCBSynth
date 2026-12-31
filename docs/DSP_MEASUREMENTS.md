@@ -1044,7 +1044,8 @@ negative figure; both are fixed.
 
 ### Not yet implemented
 
-A four-voice SIMD version (RELIC-026), until Matrix VC uses it.
+A four-voice SIMD version (RELIC-026), until Matrix VC uses it. (Since done: `DiodeLadderFilterLanes`,
+which matches this filter with a difference of exactly 0 in every lane; DiodeLadderFilterLanesTests.)
 
 ## Effects (`source/core/fx`)
 

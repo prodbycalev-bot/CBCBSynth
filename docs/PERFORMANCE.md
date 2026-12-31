@@ -238,7 +238,7 @@ near 3.4 ns. That is about 0.2 % of the 8 % budget (1667 ns per host sample).
 
 Linux container, Release, three runs. Per sample: 112 to 141 ns with a fixed cutoff, 115 to 146 ns
 with cutoff and resonance set every sample, within 10 % of the scalar transistor ladder in the same
-runs (115 to 154 ns). It has no four-voice version yet (RELIC-026).
+runs (115 to 154 ns). Its four-voice version is in "Matrix VC in four-voice lanes (RELIC-026)".
 
 ## Whole engine: Dream80 (RELIC-022)
 
@@ -546,6 +546,7 @@ budget column is the brief's 8 % of one core.
   of it is the diode ladder, which runs one voice at a time: about 120 ns per engine-rate sample on
   its own (the "Diode ladder" section), twice per host sample at 2x. Dream80's ladders run four
   voices at once. The four-voice diode ladder is RELIC-026; eight voices of Matrix VC fit only after it.
+  (Since done: see "Matrix VC in four-voice lanes". Eight voices went from 218 % to 123 %.)
 - **The busy patch** adds about 200 ns per voice: per-sample CV reads (a `setCutoff` and two
   `setFrequency` per sample), the other oscillators, noise and the ring modulator.
 
@@ -556,3 +557,40 @@ budget column is the brief's 8 % of one core.
 `9eec06d`): Matrix VC at 2 voices 666 ns per host sample (**39.9 %** of the budget), 8 voices
 2309 ns (138.5 %), the busy patch at 8 voices 3296 ns (197.8 %). Dream80 at 8 voices in the same run:
 957 ns (57.4 %). The ratio between the engines matches the Linux figures.
+
+## Matrix VC in four-voice lanes (RELIC-026)
+
+Local Linux container, `Intel(R) Xeon(R) Processor @ 2.60GHz`, 4 cores, 2026-12-31, `ci-release`.
+The same benchmark built from the engine before this change (`754ea72`) and after it, run
+alternately three times each; the range of the three runs. Ns per host sample at 48 kHz, 2x; the
+share is of the brief's 1,667 ns.
+
+| Case | Before | After |
+|---|---:|---:|
+| Matrix VC, 2 voices (its own polyphony), default patch | 998–1007 (60 %) | 805–811 (48 %) |
+| Matrix VC, 8 voices, default patch | 3638–3681 (218–221 %) | 2037–2088 (122–125 %) |
+| Matrix VC, 8 voices, busy patch | 5167–5188 (310–311 %) | 3266–3324 (196–199 %) |
+
+The filter on its own, ns per voice per sample at the filter's rate, two runs:
+
+| Block | Scalar `DiodeLadderFilter` | `DiodeLadderFilterLanes` |
+|---|---:|---:|
+| diode ladder, fixed cutoff | 175–180 | 46–53 (3.4–3.8x) |
+| diode ladder, cutoff and resonance every sample | 200–211 | 62–77 (2.7–3.2x) |
+
+- **What changed.** `DiodeLadderFilterLanes` runs four voices' diode ladders in one SIMD register.
+  Matrix VC's voices are patched per sample, and the filter's output feeds the same sample's
+  amplifier and outputs, so the voice loop is now sample by sample: every voice up to its filter's
+  input, one filter call per group of four voices, then every voice's remainder. The pin sum was
+  also moved inline, a further 4 to 7 %.
+- **The sound is unchanged.** Each lane matches the scalar filter with a difference of exactly 0
+  on this machine (DiodeLadderFilterLanesTests). The default patch, all 50 factory presets, and
+  each Matrix VC preset again at 12 and at 6 voices with a 10-note chord, stealing and a note added
+  mid-chord rendered bit-identical before and after: 101 hashes of 400 blocks each. Voices still
+  add into the output in voice order each sample, so the sum rounds as before; a test checks a
+  chord across two filter groups is, bit for bit, the sum of its notes rendered alone.
+- **Eight voices are still over the budget**, at about 123 %. What remains is spread across the
+  voice rather than in one block (callgrind, 8 voices): the voice code around the filter about a
+  fifth, the pin sums and the oscillators about a tenth each, control-rate work about a seventh.
+  It is logged as RELIC-048. At its own polyphony, which is what the brief's budget is set for,
+  Matrix VC is at 48 %.

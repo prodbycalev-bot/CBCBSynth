@@ -6,7 +6,7 @@
 
 #include "core/dsp/AgeModel.h"
 #include "core/dsp/AnalogDrift.h"
-#include "core/dsp/DiodeLadderFilter.h"
+#include "core/dsp/DiodeLadderFilterLanes.h"
 #include "core/dsp/Envelope.h"
 #include "core/dsp/Oscillator.h"
 #include "core/params/ParamFrame.h"
@@ -131,8 +131,8 @@ private:
         dsp::Oscillator osc3Triangle;
         Rng noise{ 1 };
         float noiseLowpass = 0.0f;
-        dsp::DiodeLadderFilter filter;
         dsp::Envelope trapezoid;
+        float trapezoidNow = 0.0f; ///< this sample's trapezoid, read again after the filter
 
         /** Every source's latest value, by Row: what a pin into an earlier module reads. */
         std::array<float, kNumRows> sources{};
@@ -176,8 +176,35 @@ private:
     static void setOscillatorShape(Voice& voice, int oscillator, float shape) noexcept;
 
     // ---- audio rate
-    [[nodiscard]] float column(const Voice& voice, Column c) const noexcept;
-    void renderVoiceSample(Voice& voice, float& left, float& right) noexcept;
+    /** What is patched into a column: the sum of its pins' sources. Defined here so it inlines into
+        the per-sample code, which calls it for every patched input of every voice. */
+    [[nodiscard]] float column(const Voice& voice, Column c) const noexcept
+    {
+        const auto ci = static_cast<std::size_t>(c);
+        float sum = 0.0f;
+
+        for (int k = 0; k < pinCount[ci]; ++k)
+        {
+            const auto& pin = pinsByColumn[ci][static_cast<std::size_t>(k)];
+            sum += pin.gain * voice.sources[static_cast<std::size_t>(pin.row)];
+        }
+
+        return sum;
+    }
+
+    /** One sample of a voice in two halves around its filter, so the filters of four voices run
+        as one call (RELIC-026): first every source and processor up to the filter's input, which
+        it returns, then, given the filter's output, the rest. */
+    [[nodiscard]] float renderVoiceToFilter(int v, Voice& voice) noexcept;
+    void renderVoiceFromFilter(int v, Voice& voice, float filterOutput, float& left, float& right) noexcept;
+
+    [[nodiscard]] dsp::DiodeLadderFilterLanes& filterGroup(int v) noexcept
+    {
+        return filterGroups[static_cast<std::size_t>(v / kFilterLanes)];
+    }
+
+    [[nodiscard]] static int filterLane(int v) noexcept { return v % kFilterLanes; }
+
     static void finishVoiceIfDone(Voice& voice) noexcept;
 
     double sampleRate = 96000.0;
@@ -185,6 +212,12 @@ private:
     std::uint32_t unitSeed = 0;
 
     std::vector<Voice> voices;
+
+    /** Every voice's diode ladder, four voices to a group: voice v is lane v % 4 of group v / 4.
+        Each lane is the scalar DiodeLadderFilter bit for bit (DiodeLadderFilterLanesTests), so the
+        grouping changes the cost and not the sound. */
+    static constexpr int kFilterLanes = dsp::DiodeLadderFilterLanes::kNumLanes;
+    std::vector<dsp::DiodeLadderFilterLanes> filterGroups;
 
     PinMatrix pins{ matrixvc::rowNames(), matrixvc::columnNames() };
     std::uint32_t compiledVersion = 0;

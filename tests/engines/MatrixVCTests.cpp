@@ -14,6 +14,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <set>
@@ -603,4 +604,105 @@ TEST_CASE("Matrix VC takes a pin moved while it plays at the next block", "[engi
     rig.pin(Row::Osc1Sine, Column::EnvInput, 0.25f);
     const auto again = rig.render(9600);
     CHECK(db(tailRms(again) / tailRms(before)) == Approx(-12.0412f).margin(0.02f));
+}
+
+namespace
+{
+/** A filter-heavy patch: oscillator 1's ramp through a resonant, driven diode ladder and the
+    amplifier, held while the key is down. */
+void filteredRampPatch(Rig& rig)
+{
+    rig.clearPins();
+    rig.pin(Row::Osc1Ramp, Column::FilterInput, 1.0f);
+    rig.pin(Row::Filter, Column::EnvInput, 1.0f);
+    rig.pin(Row::EnvSignal, Column::OutLeft, 1.0f);
+    rig.set(Param::FilterResonance, 70.0f);
+    rig.set(Param::FilterDrive, 50.0f);
+    rig.set(Param::FilterCutoff, 1500.0f);
+    rig.set(Param::EnvMode, static_cast<float>(EnvMode::Gated));
+    rig.settle();
+}
+
+relic::VoiceStart voiceStart(int note)
+{
+    relic::VoiceStart start;
+    start.noteId = static_cast<std::uint32_t>(note);
+    start.note = static_cast<std::uint8_t>(note);
+    start.velocity = 0.8f;
+    return start;
+}
+} // namespace
+
+TEST_CASE("Matrix VC voices are independent across filter groups", "[engine][matrixvc]")
+{
+    // The filters run four voices to a SIMD call (RELIC-026). A voice must still hear only its own
+    // filter: a chord on slots in two different groups and different lanes is, bit for bit, the
+    // sum of each note rendered alone on the same slot, added in slot order as the engine adds.
+    constexpr std::array<int, 4> kSlots{ 0, 2, 5, 7 };
+    constexpr std::array<int, 4> kNotes{ 48, 55, 60, 67 };
+    constexpr int kSamples = 24000;
+
+    Rig chord;
+    filteredRampPatch(chord);
+    for (std::size_t i = 0; i < kSlots.size(); ++i)
+        chord.engine->startVoice(kSlots[i], voiceStart(kNotes[i]));
+    const auto together = chord.render(kSamples, 97);
+
+    std::vector<float> sum(static_cast<std::size_t>(kSamples), 0.0f);
+    for (std::size_t i = 0; i < kSlots.size(); ++i)
+    {
+        Rig alone;
+        filteredRampPatch(alone);
+        alone.engine->startVoice(kSlots[i], voiceStart(kNotes[i]));
+        const auto out = alone.render(kSamples, 97);
+        for (std::size_t s = 0; s < sum.size(); ++s)
+            sum[s] += out[s];
+    }
+
+    CHECK(relic::test::peakMagnitude(together) > 0.01f);
+    auto mismatches = 0;
+    for (std::size_t s = 0; s < sum.size(); ++s)
+        mismatches += together[s] == sum[s] ? 0 : 1;
+    CHECK(mismatches == 0);
+}
+
+TEST_CASE("Matrix VC clears a voice's filter when the voice starts again", "[engine][matrixvc]")
+{
+    // A filter left self-oscillating when its voice ended must not carry into the voice's next
+    // note: a voice at rest starts clean (startVoice), and with four voices sharing one SIMD
+    // filter that means clearing that voice's lane.
+    Rig rig;
+    rig.clearPins();
+    rig.pin(Row::Osc1Sine, Column::EnvInput, 1.0f);
+    rig.pin(Row::EnvSignal, Column::FilterInput, 1.0f);
+    rig.pin(Row::Filter, Column::OutLeft, 1.0f);
+    rig.set(Param::FilterResonance, 100.0f);
+    rig.set(Param::FilterCutoff, 1000.0f);
+    rig.set(Param::EnvMode, static_cast<float>(EnvMode::Gated));
+    rig.settle();
+
+    constexpr int kSlot = 1;
+    rig.engine->startVoice(kSlot, voiceStart(60));
+    (void)rig.render(48000);
+    rig.engine->releaseVoice(kSlot, 0.0f);
+
+    // Its trapezoid closes and the voice ends, with the filter still ringing on its own.
+    auto ended = false;
+    std::vector<float> ringing;
+    for (int i = 0; i < 40 && !ended; ++i)
+    {
+        ringing = rig.render(9600);
+        ended = !rig.engine->isVoiceSounding(kSlot);
+    }
+    REQUIRE(ended);
+
+    rig.engine->startVoice(kSlot, voiceStart(60));
+    const auto restart = rig.render(64);
+
+    const auto oscillating =
+        relic::test::peakMagnitude(std::vector<float>(ringing.begin(), ringing.begin() + 2400));
+    WARN("filter peak as the voice ended " << oscillating << ", first 64 samples of its next note "
+                                           << relic::test::peakMagnitude(restart));
+    CHECK(oscillating > 0.05f);
+    CHECK(relic::test::peakMagnitude(restart) < 1.0e-3f);
 }

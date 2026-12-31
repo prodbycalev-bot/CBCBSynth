@@ -6,6 +6,7 @@ relic_add_test(relic_dsp_tests
         AgeTests.cpp
         AnalogDriftTests.cpp
         DelayLineTests.cpp
+        DiodeLadderFilterLanesTests.cpp
         DiodeLadderFilterTests.cpp
         EnvelopeTests.cpp
         FastTanhTests.cpp
