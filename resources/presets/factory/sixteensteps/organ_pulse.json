@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "activeEngine": "sixteensteps",
+  "preset": {
+    "name": "Organ Pulse",
+    "author": "Relic Factory",
+    "engine": "sixteensteps",
+    "category": "Keys",
+    "character": ["bright", "steady"],
+    "genre": ["pop", "rock"],
+    "description": "Square waves an octave apart with an organ's instant envelope, bright and steady, the filter nearly open."
+  },
+  "parameters": [
+    {"id": "engine.sixteensteps.osc1.sawLevel", "value": 0.000000},
+    {"id": "engine.sixteensteps.osc2.pitch", "value": 12.000000},
+    {"id": "engine.sixteensteps.osc2.sawLevel", "value": 0.000000},
+    {"id": "engine.sixteensteps.osc2.pulseLevel", "value": 60.000004},
+    {"id": "engine.sixteensteps.filter.cutoff", "value": 4999.999512},
+    {"id": "engine.sixteensteps.filter.resonance", "value": 0.000000},
+    {"id": "engine.sixteensteps.env1.attack", "value": 0.002000},
+    {"id": "engine.sixteensteps.env1.decay", "value": 0.100000},
+    {"id": "engine.sixteensteps.env1.sustain", "value": 100.000000},
+    {"id": "engine.sixteensteps.env1.release", "value": 0.050000},
+    {"id": "fx.slot1.bypass", "value": 0.000000},
+    {"id": "fx.slot1.mix", "value": 30.000002}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""],
+  "engineState": {
+    "sixteensteps": {"version": 1, "state": {"pins": [[1, 4, 0.699999988079071], [3, 4, 0.600000023841858], [8, 5, 1.0], [9, 0, 1.0], [9, 1, 1.0], [10, 13, 1.0]]}}
+  }
+}

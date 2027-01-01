@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "activeEngine": "sixteensteps",
+  "preset": {
+    "name": "Syncopated Stabs",
+    "author": "Relic Factory",
+    "engine": "sixteensteps",
+    "category": "Sequence",
+    "character": ["funky", "percussive"],
+    "genre": ["house", "electronic"],
+    "description": "Rests in the gate row make the rhythm: short, bright stabs of a two-oscillator chord, the ring modulator adding a metallic top, and row C accenting the off-beats."
+  },
+  "parameters": [
+    {"id": "engine.sixteensteps.osc2.pitch", "value": 7.000000},
+    {"id": "engine.sixteensteps.osc3.pitch", "value": 19.000000},
+    {"id": "engine.sixteensteps.osc3.keyTrack", "value": 1.000000},
+    {"id": "engine.sixteensteps.filter.cutoff", "value": 2199.999756},
+    {"id": "engine.sixteensteps.filter.resonance", "value": 35.000000},
+    {"id": "engine.sixteensteps.env1.attack", "value": 0.001000},
+    {"id": "engine.sixteensteps.env1.decay", "value": 0.120000},
+    {"id": "engine.sixteensteps.env1.sustain", "value": 0.000000},
+    {"id": "engine.sixteensteps.env1.release", "value": 0.050000},
+    {"id": "engine.sixteensteps.env2.decay", "value": 0.100000},
+    {"id": "engine.sixteensteps.seq.gateLength", "value": 35.000000},
+    {"id": "engine.sixteensteps.seq.gatesEnvelopes", "value": 1.000000},
+    {"id": "fx.slot3.bypass", "value": 0.000000},
+    {"id": "fx.slot3.mix", "value": 20.000000},
+    {"id": "fx.slot3.p03", "value": 40.000000}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""],
+  "engineState": {
+    "sixteensteps": {"version": 1, "state": {"pins": [[0, 2, 1.0], [0, 4, 0.699999988079071], [2, 4, 0.600000023841858], [5, 3, 1.0], [7, 4, 0.300000011920929], [8, 5, 1.0], [9, 0, 1.0], [9, 1, 1.0], [10, 13, 1.0], [11, 11, 0.300000011920929], [14, 13, 0.5]], "steps": [[2, 3, 0.5], [2, 6, 0.5], [3, 0, 1.0], [3, 3, 1.0], [3, 6, 1.0], [3, 8, 1.0], [3, 11, 1.0], [3, 13, 1.0]]}}
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "activeEngine": "sixteensteps",
+  "preset": {
+    "name": "Triplet Machine",
+    "author": "Relic Factory",
+    "engine": "sixteensteps",
+    "category": "Sequence",
+    "character": ["rolling", "punchy"],
+    "genre": ["techno", "electronic"],
+    "description": "Six steps in eighth-note triplets over a four-four beat, oscillator 2 synced to 1 and its pitch stepped by row B for a tearing, vocal edge."
+  },
+  "parameters": [
+    {"id": "global.voiceMode", "value": 1.000000},
+    {"id": "engine.sixteensteps.osc1.sawLevel", "value": 0.000000},
+    {"id": "engine.sixteensteps.osc2.pitch", "value": 7.000000},
+    {"id": "engine.sixteensteps.osc2.sync", "value": 1.000000},
+    {"id": "engine.sixteensteps.filter.cutoff", "value": 1399.999878},
+    {"id": "engine.sixteensteps.filter.resonance", "value": 25.000000},
+    {"id": "engine.sixteensteps.env1.attack", "value": 0.002000},
+    {"id": "engine.sixteensteps.env1.decay", "value": 0.220000},
+    {"id": "engine.sixteensteps.env1.sustain", "value": 15.000001},
+    {"id": "engine.sixteensteps.env1.release", "value": 0.060000},
+    {"id": "engine.sixteensteps.seq.division", "value": 2.000000},
+    {"id": "engine.sixteensteps.seq.length", "value": 6.000000},
+    {"id": "engine.sixteensteps.seq.gateLength", "value": 55.000000},
+    {"id": "engine.sixteensteps.seq.gatesEnvelopes", "value": 1.000000}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""],
+  "engineState": {
+    "sixteensteps": {"version": 1, "state": {"pins": [[2, 4, 1.0], [8, 5, 1.0], [9, 0, 1.0], [9, 1, 1.0], [10, 13, 1.0], [12, 6, 1.0], [12, 7, 1.0], [13, 7, 0.25]], "steps": [[0, 2, 0.25], [0, 4, 0.10416666418314], [0, 5, 0.14583332836628], [1, 1, 0.400000005960464], [1, 2, 0.200000002980232], [1, 3, 0.699999988079071], [1, 4, 0.100000001490116], [1, 5, 0.5], [3, 0, 1.0], [3, 1, 1.0], [3, 2, 1.0], [3, 3, 1.0], [3, 4, 1.0], [3, 5, 1.0], [3, 6, 1.0], [3, 7, 1.0], [3, 8, 1.0], [3, 9, 1.0], [3, 10, 1.0], [3, 11, 1.0], [3, 12, 1.0], [3, 13, 1.0], [3, 14, 1.0], [3, 15, 1.0]]}}
+  }
+}

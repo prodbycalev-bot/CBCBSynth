@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -219,10 +220,34 @@ TEST_CASE("The factory bank holds every engine's presets", "[plugin][presets]")
     }
 
     // brief §9: at least 25 per shipped engine
-    CHECK(perEngine.size() == 2);
+    CHECK(perEngine.size() == 3);
     CHECK(perEngine["dream80"] == 25);
     CHECK(perEngine["matrixvc"] == 25);
+    CHECK(perEngine["sixteensteps"] == 25);
     CHECK(h.processor->presetLibrary().skippedFiles().isEmpty());
+}
+
+TEST_CASE("A factory step pattern reaches the engine and comes back", "[plugin][presets]")
+{
+    // The round trip below would pass if the bank tool dropped the patterns altogether, so check
+    // that a sequence preset really carries one (ADR-035) and that loading it keeps it.
+    Host h;
+    const auto& entries = h.processor->presetLibrary().entries();
+    const auto found = std::find_if(entries.begin(),
+                                    entries.end(),
+                                    [](const auto& e) {
+                                        return e.factory && e.metadata.engine == "sixteensteps" &&
+                                               e.metadata.name == "First Steps";
+                                    });
+    REQUIRE(found != entries.end());
+    const auto key = found->key;
+
+    const auto index = static_cast<int>(std::distance(entries.begin(), found));
+    CHECK(h.processor->presetLibrary().document(index).contains("\"steps\""));
+
+    juce::String error;
+    REQUIRE(h.processor->loadPreset(key, error));
+    CHECK(h.processor->presetDocument(found->metadata).contains("\"steps\""));
 }
 
 TEST_CASE("Every factory preset loads, plays and writes back the file it came from", "[plugin][presets]")

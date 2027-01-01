@@ -626,6 +626,18 @@ rows within this table only. Per host sample at 48 kHz, 2x live oversampling; bu
   sequencer, against a cheaper filter. The transistor ladders already run four voices at a time.
 - **At 8 voices it is over the budget on this tier**, as Matrix VC is; both are RELIC-048.
 
+**macOS CI runner** (GitHub's virtual M1, not real hardware; a single run, CI run 53108079902 for
+`0e38153`). This run was slower than earlier ones on the same runner (Dream80's default patch 71 %
+here against 57 % before), so again compare rows within it only:
+
+| Case | ns per host sample | Budget |
+|---|---:|---:|
+| Sixteen Steps, 4 voices, default patch | 988 | 59.3 % |
+| Sixteen Steps, 8 voices, default patch | 1637 | 98.2 % |
+| Sixteen Steps, 8 voices, sequenced patch | 2624 | 157.4 % |
+| Matrix VC, 8 voices, default patch (same run) | 1699 | 101.9 % |
+| Dream80, 8 voices, default patch (same run) | 1185 | 71.1 % |
+
 **Memory**, all three engines held at once (ADR-033): heap allocated from construction through
 `prepare` at 32 voices and 96 kHz, release build, measured with `mallinfo2` in this session:
 Dream80 52.3 KiB, Matrix VC 35.8 KiB, Sixteen Steps 44.0 KiB.

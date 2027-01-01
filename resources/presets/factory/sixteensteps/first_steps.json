@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "activeEngine": "sixteensteps",
+  "preset": {
+    "name": "First Steps",
+    "author": "Relic Factory",
+    "engine": "sixteensteps",
+    "category": "Sequence",
+    "character": ["classic", "punchy"],
+    "genre": ["electronic", "synthwave"],
+    "description": "The sequencer's row A transposes oscillator 1 and gates both envelopes: hold one key and an eight-step bass line plays in sixteenths, the filter snapping open on every step."
+  },
+  "parameters": [
+    {"id": "global.voiceMode", "value": 1.000000},
+    {"id": "engine.sixteensteps.filter.cutoff", "value": 379.999969},
+    {"id": "engine.sixteensteps.filter.resonance", "value": 45.000000},
+    {"id": "engine.sixteensteps.filter.drive", "value": 55.000000},
+    {"id": "engine.sixteensteps.env1.attack", "value": 0.002000},
+    {"id": "engine.sixteensteps.env1.decay", "value": 0.180000},
+    {"id": "engine.sixteensteps.env1.sustain", "value": 30.000002},
+    {"id": "engine.sixteensteps.env1.release", "value": 0.050000},
+    {"id": "engine.sixteensteps.env2.decay", "value": 0.150000},
+    {"id": "engine.sixteensteps.seq.length", "value": 8.000000},
+    {"id": "engine.sixteensteps.seq.gateLength", "value": 45.000000},
+    {"id": "engine.sixteensteps.seq.gatesEnvelopes", "value": 1.000000},
+    {"id": "fx.slot2.bypass", "value": 0.000000},
+    {"id": "fx.slot2.mix", "value": 15.000001},
+    {"id": "fx.slot2.p03", "value": 22.727274}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""],
+  "engineState": {
+    "sixteensteps": {"version": 1, "state": {"pins": [[0, 4, 1.0], [8, 5, 1.0], [9, 0, 1.0], [9, 1, 1.0], [10, 13, 1.0], [11, 11, 0.449999988079071], [12, 6, 1.0]], "steps": [[0, 2, 0.25], [0, 4, 0.14583332836628], [0, 6, 0.20833332836628], [0, 7, 0.25], [3, 0, 1.0], [3, 1, 1.0], [3, 2, 1.0], [3, 3, 1.0], [3, 4, 1.0], [3, 5, 1.0], [3, 6, 1.0], [3, 7, 1.0], [3, 8, 1.0], [3, 9, 1.0], [3, 10, 1.0], [3, 11, 1.0], [3, 12, 1.0], [3, 13, 1.0], [3, 14, 1.0], [3, 15, 1.0]]}}
+  }
+}

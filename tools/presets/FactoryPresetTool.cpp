@@ -13,6 +13,7 @@
 
 #include "Dream80Bank.h"
 #include "MatrixVCBank.h"
+#include "SixteenStepsBank.h"
 
 #include "core/fx/EffectFactory.h"
 #include "core/fx/FxParams.h"
@@ -38,7 +39,7 @@ namespace
 /** Every engine's bank, in the order they are written. */
 std::vector<const factory::Bank*> banks()
 {
-    return { &factory::dream80Bank(), &factory::mvc::matrixVcBank() };
+    return { &factory::dream80Bank(), &factory::mvc::matrixVcBank(), &factory::ss::sixteenStepsBank() };
 }
 
 bool fail(const juce::String& message)
@@ -201,6 +202,27 @@ juce::String build(const factory::Patch& patch)
                 }
                 pins->setPin(pin.row, pin.column, pin.level);
             }
+        }
+
+        auto* pattern = engine->stepPattern();
+        if (pattern == nullptr && !patch.steps.empty())
+        {
+            fail(engineId + " has no step pattern");
+            return {};
+        }
+
+        // Only the listed cells change: the rest keep the engine's default pattern.
+        for (const auto& cell : patch.steps)
+        {
+            if (pattern == nullptr)
+                break;
+            if (cell.lane < 0 || cell.lane >= pattern->rows() || cell.step < 0 ||
+                cell.step >= pattern->columns() || cell.value < -1.0f || cell.value > 1.0f)
+            {
+                fail("step outside the pattern in " + juce::String{ std::string{ patch.name } });
+                return {};
+            }
+            pattern->setPin(cell.lane, cell.step, cell.value);
         }
 
         if (auto state = engine->getState(); !state.isVoid())

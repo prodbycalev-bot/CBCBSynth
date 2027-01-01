@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "activeEngine": "sixteensteps",
+  "preset": {
+    "name": "Pluck Bass",
+    "author": "Relic Factory",
+    "engine": "sixteensteps",
+    "category": "Bass",
+    "character": ["plucky", "tight"],
+    "genre": ["pop", "electronic"],
+    "description": "A pulse bass with no sustain: the filter and amplifier both decay quickly, so each note plucks and stops."
+  },
+  "parameters": [
+    {"id": "global.voiceMode", "value": 1.000000},
+    {"id": "engine.sixteensteps.osc1.sawLevel", "value": 0.000000},
+    {"id": "engine.sixteensteps.osc1.pulseLevel", "value": 90.000000},
+    {"id": "engine.sixteensteps.osc1.width", "value": 35.000000},
+    {"id": "engine.sixteensteps.osc2.pitch", "value": -12.000000},
+    {"id": "engine.sixteensteps.osc2.sawLevel", "value": 60.000004},
+    {"id": "engine.sixteensteps.filter.cutoff", "value": 250.000031},
+    {"id": "engine.sixteensteps.filter.resonance", "value": 40.000000},
+    {"id": "engine.sixteensteps.env1.attack", "value": 0.001000},
+    {"id": "engine.sixteensteps.env1.decay", "value": 0.350000},
+    {"id": "engine.sixteensteps.env1.sustain", "value": 0.000000},
+    {"id": "engine.sixteensteps.env1.release", "value": 0.200000},
+    {"id": "engine.sixteensteps.env2.decay", "value": 0.150000}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""],
+  "engineState": {
+    "sixteensteps": {"version": 1, "state": {"pins": [[1, 4, 0.899999976158142], [2, 4, 0.600000023841858], [8, 5, 1.0], [9, 0, 1.0], [9, 1, 1.0], [10, 13, 1.0], [11, 11, 0.600000023841858]]}}
+  }
+}

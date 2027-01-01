@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "activeEngine": "sixteensteps",
+  "preset": {
+    "name": "Sync Bass",
+    "author": "Relic Factory",
+    "engine": "sixteensteps",
+    "category": "Bass",
+    "character": ["growling", "punchy"],
+    "genre": ["electronic", "rock"],
+    "description": "Oscillator 2 synced to 1, its pitch swept down by envelope 2 on every note: a snarling bass with a built-in attack."
+  },
+  "parameters": [
+    {"id": "global.voiceMode", "value": 1.000000},
+    {"id": "engine.sixteensteps.osc1.sawLevel", "value": 0.000000},
+    {"id": "engine.sixteensteps.osc2.sync", "value": 1.000000},
+    {"id": "engine.sixteensteps.filter.cutoff", "value": 900.000000},
+    {"id": "engine.sixteensteps.filter.resonance", "value": 15.000001},
+    {"id": "engine.sixteensteps.filter.drive", "value": 60.000004},
+    {"id": "engine.sixteensteps.env1.attack", "value": 0.002000},
+    {"id": "engine.sixteensteps.env1.sustain", "value": 60.000004},
+    {"id": "engine.sixteensteps.env1.release", "value": 0.060000},
+    {"id": "engine.sixteensteps.env2.decay", "value": 0.180000}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""],
+  "engineState": {
+    "sixteensteps": {"version": 1, "state": {"pins": [[0, 4, 0.300000011920929], [2, 4, 1.0], [8, 5, 1.0], [9, 0, 1.0], [9, 1, 1.0], [10, 13, 1.0], [11, 7, 0.600000023841858], [11, 11, 0.300000011920929]]}}
+  }
+}

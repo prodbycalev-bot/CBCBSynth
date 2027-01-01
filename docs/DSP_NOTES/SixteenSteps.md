@@ -125,3 +125,8 @@ rate, gate length and slew are global destinations; everything else is per voice
 - [ ] Ring modulator with oscillator 3 at audio rate: bells and clangs.
 - [ ] Two keys held with the sequencer gating: both transpose together and stay in step.
 - [ ] Age at 60–100 %: drift and tolerance without going out of tune in an unmusical way.
+- [ ] The factory bank (`resources/presets/factory/sixteensteps`, written from
+      `tools/presets/SixteenStepsBank.h`): 25 patches, 12 with a step pattern. The Sequence
+      patches, Ladder Kick and Noise Hat play their pattern while one key is held; the key
+      transposes it. Levels are checked only to be audible and below full scale by the preset
+      tests, not matched by ear: audition every one.

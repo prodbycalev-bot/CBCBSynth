@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "activeEngine": "sixteensteps",
+  "preset": {
+    "name": "Slewed Melody",
+    "author": "Relic Factory",
+    "engine": "sixteensteps",
+    "category": "Sequence",
+    "character": ["smooth", "singing"],
+    "genre": ["ambient", "cinematic"],
+    "description": "Row A slews between its notes, so the line glides like a slow portamento, at a quarter note per step. A soft triangle and sine pair, with a gentle filter envelope."
+  },
+  "parameters": [
+    {"id": "global.voiceMode", "value": 1.000000},
+    {"id": "engine.sixteensteps.osc1.sawLevel", "value": 40.000000},
+    {"id": "engine.sixteensteps.osc3.pitch", "value": 12.000000},
+    {"id": "engine.sixteensteps.osc3.keyTrack", "value": 1.000000},
+    {"id": "engine.sixteensteps.filter.cutoff", "value": 1500.000122},
+    {"id": "engine.sixteensteps.env1.attack", "value": 0.040000},
+    {"id": "engine.sixteensteps.env1.decay", "value": 0.600000},
+    {"id": "engine.sixteensteps.env1.sustain", "value": 70.000000},
+    {"id": "engine.sixteensteps.env1.release", "value": 0.500000},
+    {"id": "engine.sixteensteps.seq.division", "value": 0.000000},
+    {"id": "engine.sixteensteps.seq.gateLength", "value": 90.000000},
+    {"id": "engine.sixteensteps.seq.slew", "value": 45.000000},
+    {"id": "engine.sixteensteps.seq.gatesEnvelopes", "value": 1.000000},
+    {"id": "fx.slot1.bypass", "value": 0.000000},
+    {"id": "fx.slot1.mix", "value": 40.000000},
+    {"id": "fx.slot3.bypass", "value": 0.000000},
+    {"id": "fx.slot3.mix", "value": 30.000002},
+    {"id": "fx.slot3.p03", "value": 80.463295}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "hall", "", "", "", "", ""],
+  "engineState": {
+    "sixteensteps": {"version": 1, "state": {"pins": [[0, 4, 0.5], [4, 4, 0.600000023841858], [5, 4, 0.5], [8, 5, 1.0], [9, 0, 1.0], [9, 1, 1.0], [10, 13, 1.0], [12, 6, 1.0], [12, 8, 1.0]], "steps": [[0, 1, 0.14583332836628], [0, 2, 0.10416666418314], [0, 3, 0.0625], [0, 5, 0.20833332836628], [0, 6, 0.14583332836628], [0, 7, 0.25], [0, 9, 0.14583332836628], [0, 10, 0.10416666418314], [0, 11, 0.0625], [0, 12, 0.04166666790843], [0, 13, 0.0625], [0, 14, 0.14583332836628], [0, 15, 0.10416666418314], [3, 0, 1.0], [3, 1, 1.0], [3, 2, 1.0], [3, 3, 1.0], [3, 4, 1.0], [3, 5, 1.0], [3, 6, 1.0], [3, 7, 1.0], [3, 8, 1.0], [3, 9, 1.0], [3, 10, 1.0], [3, 11, 1.0], [3, 12, 1.0], [3, 13, 1.0], [3, 14, 1.0], [3, 15, 1.0]]}}
+  }
+}

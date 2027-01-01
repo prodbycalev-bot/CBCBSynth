@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.1.0",
+  "activeEngine": "sixteensteps",
+  "preset": {
+    "name": "Sync Lead",
+    "author": "Relic Factory",
+    "engine": "sixteensteps",
+    "category": "Lead",
+    "character": ["searing", "aggressive"],
+    "genre": ["rock", "electronic"],
+    "description": "The classic sync sweep: envelope 2 drags oscillator 2's pitch down against oscillator 1 at the start of every note."
+  },
+  "parameters": [
+    {"id": "global.voiceMode", "value": 1.000000},
+    {"id": "global.glide", "value": 0.050000},
+    {"id": "engine.sixteensteps.osc1.sawLevel", "value": 0.000000},
+    {"id": "engine.sixteensteps.osc2.pitch", "value": 12.000000},
+    {"id": "engine.sixteensteps.osc2.sync", "value": 1.000000},
+    {"id": "engine.sixteensteps.filter.cutoff", "value": 3999.999512},
+    {"id": "engine.sixteensteps.filter.resonance", "value": 15.000001},
+    {"id": "engine.sixteensteps.env1.decay", "value": 0.400000},
+    {"id": "engine.sixteensteps.env1.release", "value": 0.200000},
+    {"id": "engine.sixteensteps.env2.decay", "value": 0.600000},
+    {"id": "fx.slot2.bypass", "value": 0.000000},
+    {"id": "fx.slot2.mix", "value": 20.000000},
+    {"id": "fx.slot2.p01", "value": 55.497326},
+    {"id": "fx.slot2.p03", "value": 27.272728}
+  ],
+  "fx": ["bbdChorus", "tapeDelay", "plateReverb", "", "", "", "", ""],
+  "engineState": {
+    "sixteensteps": {"version": 1, "state": {"pins": [[2, 4, 1.0], [8, 5, 1.0], [9, 0, 1.0], [9, 1, 1.0], [10, 13, 1.0], [11, 7, 0.5]]}}
+  }
+}

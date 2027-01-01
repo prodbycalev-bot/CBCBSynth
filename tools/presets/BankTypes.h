@@ -21,6 +21,14 @@ struct Pin
     float level = 1.0f;
 };
 
+/** One cell of an engine's step pattern (Engine::stepPattern(), ADR-035): lane, step, value. */
+struct Step
+{
+    int lane = 0;
+    int step = 0;
+    float value = 0.0f;
+};
+
 struct Effect
 {
     int slot = 0;                                           ///< 0-based rack slot
@@ -55,6 +63,10 @@ struct Patch
     /** The engine's pin matrix, for engines that have one. Written through the engine's own
         getState(), so it is byte for byte what the processor saves. */
     std::vector<Pin> pins;
+
+    /** The cells of the engine's step pattern that differ from its default, for engines that have
+        one (ADR-035). Written through the engine's getState(), like the pins. */
+    std::vector<Step> steps = {};
 };
 
 struct Bank
