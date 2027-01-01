@@ -42,6 +42,7 @@
 #include "engines/EngineBase/HostParameters.h"
 #include "engines/EngineBase/PinMatrix.h"
 #include "engines/MatrixVC/MatrixVCParams.h"
+#include "engines/SixteenSteps/SixteenStepsParams.h"
 
 #include <algorithm>
 #include <array>
@@ -879,6 +880,57 @@ std::vector<Result> runAll(const Options& options)
                     pin(Row::StickX, Column::Osc1Pitch, 0.1f);
                     pin(Row::Filter, Column::Osc2Pitch, 0.05f);
                     pin(Row::Trapezoid, Column::Osc3Shape, 0.5f);
+                });
+
+            // Sixteen Steps (ADR-033, as Matrix VC). Its own polyphony is 4.
+            engineCase(
+                "Sixteen Steps, 4 voices, default patch",
+                "osc 1 saw, transistor ladder, env 1 on the amp, sequencer running, 2x live",
+                4,
+                [] {},
+                {},
+                "sixteensteps",
+                noPatch);
+            engineCase(
+                "Sixteen Steps, 8 voices, default patch",
+                "osc 1 saw, transistor ladder, env 1 on the amp, sequencer running, 2x live",
+                8,
+                [] {},
+                {},
+                "sixteensteps",
+                noPatch);
+            engineCase(
+                "Sixteen Steps, 8 voices, sequenced patch",
+                "3 oscillators, noise, ring; sequencer on pitch and cutoff gating the envelopes at "
+                "16 steps/s; env 2 and sample-and-hold on the filter, 2x live",
+                8,
+                [&]
+                {
+                    set("engine.sixteensteps.seq.gatesEnvelopes", 1.0f);
+                    set("engine.sixteensteps.seq.sync", 0.0f);
+                    set("engine.sixteensteps.seq.rate", 16.0f);
+                    set("engine.sixteensteps.seq.slew", 20.0f);
+                    set("engine.sixteensteps.osc2.sync", 1.0f);
+                },
+                {},
+                "sixteensteps",
+                [](relic::PinMatrix& m)
+                {
+                    using relic::sixteensteps::Column;
+                    using relic::sixteensteps::Row;
+                    const auto pin = [&](Row r, Column c, float level)
+                    { m.setPin(static_cast<int>(r), static_cast<int>(c), level); };
+                    pin(Row::Osc1Saw, Column::FilterInput, 0.6f);
+                    pin(Row::Osc2Pulse, Column::FilterInput, 0.4f);
+                    pin(Row::Noise, Column::FilterInput, 0.1f);
+                    pin(Row::Osc1Pulse, Column::RingA, 1.0f);
+                    pin(Row::Osc3Sine, Column::RingB, 1.0f);
+                    pin(Row::Ring, Column::FilterInput, 0.3f);
+                    pin(Row::SeqA, Column::Osc1Pitch, 1.0f);
+                    pin(Row::SeqB, Column::FilterCutoff, 0.3f);
+                    pin(Row::Env2, Column::FilterCutoff, 0.4f);
+                    pin(Row::SampleHold, Column::FilterResonance, 0.2f);
+                    pin(Row::Osc3Triangle, Column::Osc2Width, 0.3f);
                 });
         }
     }

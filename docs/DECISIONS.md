@@ -1330,3 +1330,40 @@ CMakeLists.txt, a layout header and a view, and nothing else: the Matrix VC view
 panel. What did change in shared code is general mechanism: `EngineView`, `EngineAccess`,
 `PinMatrixGrid`, MODEL as a menu, and MainView's region swap. Dream80's panels remain the built-in
 default until RELIC-047.
+
+---
+
+## ADR-035 — A step sequencer's pattern is engine state, in a second PinMatrix
+
+**Status:** accepted (Phase 8, Sixteen Steps)
+
+**Context.** Sixteen Steps has a step sequencer: 16 steps of three control-voltage rows and a gate
+row, 64 values. Like Matrix VC's pins (ADR-033), they are structural and meaningless to automate one
+by one: as host parameters they would be 64 automation lanes, and presets would need them anyway.
+The editor must edit them while the audio thread plays them, and the preset tool must write them.
+`Engine` offered one shared table, `pinMatrix()`, and it was taken by the engine's patch.
+
+**Decision.**
+- `Engine` gains `stepPattern()`, returning a `PinMatrix*` or null, beside `pinMatrix()`. Its rows
+  are the pattern's lanes and its columns its steps; each cell is −1..1, atomic, versioned, written
+  by the editor and read by the engine at a block start when its version changes: exactly the
+  pins' contract. Nothing new is needed to share it between threads.
+- The engine saves it in its own state (`getState`), beside its pins, each written only when it
+  differs from its default, so a default pattern saves nothing. `setState` reads both into scratch
+  tables first and refuses the whole state if either fails, changing nothing.
+- A gate is a cell above ½. Storing it as a value rather than a separate bit array keeps one table
+  type and lets the editor draw the gate row with the same component.
+
+**Rejected.**
+- *Host parameters for each step.* 64 automation lanes per engine, renamed by every pattern.
+- *Put the pattern in the pin matrix's spare rows.* The patch uses all 16 rows; and it would mix
+  two unrelated things in one saved table.
+- *A dedicated `StepPattern` class.* It would duplicate `PinMatrix` exactly: a bounded, atomic,
+  versioned, named grid. The name `PinMatrix` is the one cost: a pattern is not pins.
+- *A general list of named engine tables.* More general than anything needs yet; a third table,
+  when an engine needs one, can generalise this.
+
+**Consequences.** One virtual function in `engines/EngineBase/Engine.h`, with a null default, so
+Dream80 and Matrix VC are unchanged. The preset tool and the editor need a way to reach it (the
+preset bank's step lists, and a pattern editor over `gui::PinAccess`), added with Sixteen Steps'
+presets and view. Future sequencer engines (System Seven, Easel) use the same hook.

@@ -7,6 +7,7 @@ relic_add_test(relic_engine_tests
         Dream80Tests.cpp
         HostParameterTests.cpp
         MatrixVCTests.cpp
+        SixteenStepsTests.cpp
         PinMatrixTests.cpp
     DEPS
         relic_engine_base

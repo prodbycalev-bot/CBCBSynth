@@ -603,3 +603,30 @@ the same run. Before this change, on the same runner: 8 voices 138.5 %, busy pat
 (3.1 to 3.5x). So on that runner eight voices of the default patch fit the budget; on the local
 tier they do not yet (RELIC-048).
 
+## Sixteen Steps (ADR-033, ADR-035)
+
+Linux container (Intel Xeon 2.60 GHz, 4 cores), `ci-release`, three runs in one session with the
+other engines' rows beside them. This container runs about a quarter slower than the one the Matrix
+VC sections were measured on (Dream80's default patch: 82 % here against 56–59 % there), so compare
+rows within this table only. Per host sample at 48 kHz, 2x live oversampling; budget is the brief's
+8 % of one core.
+
+| Case | ns per host sample | Budget |
+|---|---:|---:|
+| Sixteen Steps, 4 voices (its own polyphony), default patch | 1196–1205 | 71.8–72.3 % |
+| Sixteen Steps, 8 voices, default patch | 2176–2183 | 130.5–131.0 % |
+| Sixteen Steps, 8 voices, sequenced patch (3 oscillators, noise, ring, sync; sequencer on pitch and cutoff gating the envelopes at 16 steps/s; envelope 2 and sample-and-hold on the filter) | 3455–3466 | 207.3–208.0 % |
+| Matrix VC, 8 voices, default patch (same runs) | 2041–2050 | 122.4–123.0 % |
+| Matrix VC, 8 voices, busy patch (same runs) | 3271–3278 | 196.3–196.7 % |
+| Dream80, 8 voices, default patch (same runs) | 1372–1374 | 82.3–82.4 % |
+
+- **At its own polyphony (4 voices) Sixteen Steps is within the brief's budget.**
+- **Per voice it costs a little more than a Matrix VC voice** (about 270 against 255 ns per host
+  sample at 8 voices): two envelopes instead of one, oscillator 3 always running as LFO 1, and the
+  sequencer, against a cheaper filter. The transistor ladders already run four voices at a time.
+- **At 8 voices it is over the budget on this tier**, as Matrix VC is; both are RELIC-048.
+
+**Memory**, all three engines held at once (ADR-033): heap allocated from construction through
+`prepare` at 32 voices and 96 kHz, release build, measured with `mallinfo2` in this session:
+Dream80 52.3 KiB, Matrix VC 35.8 KiB, Sixteen Steps 44.0 KiB.
+

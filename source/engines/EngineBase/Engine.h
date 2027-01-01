@@ -129,6 +129,12 @@ public:
     /** The engine's patch pins, for the editor, or null when it patches no other way than its
         parameters. */
     [[nodiscard]] virtual PinMatrix* pinMatrix() noexcept { return nullptr; }
+
+    /** The engine's step-sequencer pattern, for the editor and preset tools, or null when it has
+        none (ADR-035). Rows are the pattern's lanes, columns its steps, each cell -1..1: the same
+        shared, atomic table the pins are, so the editor writes it as it writes pins. Saved in the
+        engine's own state (getState), like the pins. */
+    [[nodiscard]] virtual PinMatrix* stepPattern() noexcept { return nullptr; }
 };
 
 } // namespace relic

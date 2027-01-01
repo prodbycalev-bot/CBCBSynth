@@ -119,8 +119,8 @@ they are.
 
 ## 6. Engine state that is not parameters
 
-An engine with state beyond its parameters (Matrix VC's pins) overrides `Engine::getState()` and
-`Engine::setState()` (ADR-033):
+An engine with state beyond its parameters (Matrix VC's pins, Sixteen Steps' pins and step
+pattern) overrides `Engine::getState()` and `Engine::setState()` (ADR-033):
 
 - `getState()` returns a `juce::var` (an object or array of plain values). The processor stores it in
   the project and in presets under the engine's id, with `stateVersion`.
@@ -129,6 +129,10 @@ An engine with state beyond its parameters (Matrix VC's pins) overrides `Engine:
 - Both run on the message thread while the audio thread may be rendering, so the state they touch must
   be safe to share: atomics, as `PinMatrix` uses. Never rebuild anything the audio thread reads.
 - An engine without such state keeps the defaults, which save nothing.
+- A step sequencer's pattern is a second `PinMatrix`, returned by `Engine::stepPattern()` (ADR-035):
+  rows are lanes, columns steps, cells −1..1. Save it in `getState` beside the pins, and in
+  `setState` read every table into scratch copies first, so a state that fails any of them changes
+  none. `SixteenStepsEngine` is the worked example.
 
 ## 7. Switching engines
 
@@ -138,7 +142,7 @@ Nothing is allocated when the user switches. Two consequences for a new engine:
 
 - **Memory**: the engine's voices exist while another engine plays, so keep per-voice state small.
   Measured as the heap an engine allocates from construction through `prepare` at 32 voices and
-  96 kHz (Linux, release build): Dream80 53 KiB, Matrix VC 38 KiB. Record your engine's figure in
+  96 kHz (Linux, release build): Dream80 52 KiB, Matrix VC 36 KiB, Sixteen Steps 44 KiB. Record your engine's figure in
   `docs/PERFORMANCE.md` next to its CPU numbers.
 - **Shared processor settings**: the oversampler and the mod matrix are prepared once, so every engine
   must use the same `defaultOversamplingLog2` and `controlInterval`. A test in
