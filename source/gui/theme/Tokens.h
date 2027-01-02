@@ -188,6 +188,25 @@ inline constexpr float kFineDragPixels = 2000.0f;
 inline constexpr float kStep = 0.05f;
 } // namespace pins
 
+// ----------------------------------------------------------------------------------- step pattern
+
+/** The step sequencer's pattern editor (components/StepPatternEditor.h). */
+namespace steps
+{
+inline constexpr int kNumberHeight = 16;    ///< the step numbers above the lanes
+inline constexpr int kGateLaneHeight = 24;  ///< a gate lane: one switch per step
+inline constexpr int kLaneGap = 8;          ///< between lanes
+inline constexpr float kBarGap = 3.0f;      ///< between neighbouring steps' bars
+inline constexpr int kMajorEvery = 4;       ///< a stronger rule every this many steps, as on a bar of 16ths
+inline constexpr float kBarAlpha = 0.85f;   ///< a bar's fill
+inline constexpr float kBeyondAlpha = 0.3f; ///< steps past the sequence's length are drawn this faint
+inline constexpr float kHoverAlpha = 0.10f; ///< the hovered step's column highlight
+inline constexpr float kGuideAlpha = 0.5f;  ///< a lane's guide lines (octaves), against its zero line
+inline constexpr float kGateInset = 4.0f;   ///< a gate switch's inset within its cell
+inline constexpr float kStep = 0.05f;       ///< one wheel notch or Page Up / Page Down on a bar
+inline constexpr float kLabelGap = 8.0f;    ///< between a lane's name and the lane
+} // namespace steps
+
 // ------------------------------------------------------------------------------------------ motion
 
 namespace motion

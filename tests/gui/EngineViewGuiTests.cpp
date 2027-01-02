@@ -5,13 +5,17 @@
 #include "GuiTestSupport.h"
 
 #include "components/PinMatrixGrid.h"
+#include "components/StepPatternEditor.h"
 #include "engine_views/MatrixVC/MatrixVCLayout.h"
 #include "engine_views/MatrixVC/MatrixVCView.h"
+#include "engine_views/SixteenSteps/SixteenStepsLayout.h"
+#include "engine_views/SixteenSteps/SixteenStepsView.h"
 #include "panels/EnginePage.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <map>
 #include <set>
 
 using namespace relic;
@@ -384,4 +388,228 @@ TEST_CASE("The joystick pad moves both axes in one gesture each", "[gui][enginev
     pad->mouseUp(test::mouseEventAt(*pad, centre));
     CHECK_THAT(x->binding().value(), WithinAbs(0.5, 1.0e-3));
     CHECK_THAT(y->binding().value(), WithinAbs(0.5, 1.0e-3));
+}
+
+// ------------------------------------------------------------------------------------ Sixteen Steps
+
+namespace
+{
+
+gui::SixteenStepsView& sixteenSteps(const EngineFixture& f)
+{
+    auto* view = dynamic_cast<gui::SixteenStepsView*>(f.view->engineView("sixteensteps"));
+    REQUIRE(view != nullptr);
+    return *view;
+}
+
+/** The y at which a press in row A of @p editor draws @p semitones (row A shows +-24). */
+float rowAY(const gui::StepPatternEditor& editor, float semitones)
+{
+    const auto cell = editor.cellBounds(0, 0);
+    const auto shown = semitones / 24.0f; // -1..1 of the lane's height
+    return cell.getCentreY() - shown * 0.5f * cell.getHeight();
+}
+
+} // namespace
+
+TEST_CASE("Every Sixteen Steps parameter has exactly one control in its view", "[gui][binding][engineview]")
+{
+    test::EditorFixture f;
+
+    std::map<std::string, int> bound;
+    for (const auto* control : f.view->controls().controls)
+        if (control->binding().isBound())
+            ++bound[std::string{ control->binding().spec()->id }];
+
+    int checked = 0;
+    for (int i = 0; i < f.registry.size(); ++i)
+    {
+        const std::string id{ f.registry.spec(i).id };
+        if (!id.starts_with("engine.sixteensteps."))
+            continue;
+
+        CAPTURE(id);
+        CHECK(bound[id] == 1);
+        ++checked;
+    }
+
+    CHECK(checked == 46);
+}
+
+TEST_CASE("MODEL switches to Sixteen Steps, and its page has PINS and STEPS tabs", "[gui][engineview]")
+{
+    EngineFixture f;
+    namespace L = gui::layout;
+
+    const auto ss = indexOf(*f.engines, "sixteensteps");
+    REQUIRE(ss >= 0);
+    f.view->chooseModel(ss + 1);
+
+    CHECK(f.engines->currentEngine() == "sixteensteps");
+    CHECK(f.view->action("header.model")->getButtonText() == "Sixteen Steps");
+    CHECK(f.visibleAt(L::osc::kPanel) == nullptr);
+    CHECK(f.visibleAt(L::sixteensteps::sources::kPanel) != nullptr); // the same box as Matrix VC's
+    CHECK(f.visibleAt(L::sixteensteps::shaper::kPanel) != nullptr);
+    CHECK(f.visibleAt(L::sixteensteps::sequencer::kPanel) != nullptr);
+    CHECK(f.visibleAt(L::centre::kScopePanel) != nullptr); // the shell stays
+
+    auto& view = sixteenSteps(f);
+    REQUIRE(view.grid() != nullptr);
+    REQUIRE(view.steps() != nullptr);
+
+    auto* page = f.view->currentEnginePage();
+    REQUIRE(page != nullptr);
+    CHECK(page->isVisible());
+
+    // It opens on the pins; the tabs swap the pins for the pattern and its switches.
+    CHECK_FALSE(view.stepsShown());
+    CHECK(view.grid()->isVisible());
+    CHECK_FALSE(view.steps()->isVisible());
+    CHECK(f.view->action("ss.page.pins")->getToggleState());
+    CHECK_FALSE(f.view->control("ss.seq.direction")->isVisible());
+
+    f.view->action("ss.page.steps")->onClick();
+    CHECK(view.stepsShown());
+    CHECK_FALSE(view.grid()->isVisible());
+    CHECK(view.steps()->isVisible());
+    CHECK(f.view->action("ss.page.steps")->getToggleState());
+    CHECK_FALSE(f.view->action("ss.page.pins")->getToggleState());
+    CHECK(f.view->control("ss.seq.direction")->isVisible());
+
+    f.view->action("ss.page.pins")->onClick();
+    CHECK_FALSE(view.stepsShown());
+    CHECK(view.grid()->isVisible());
+
+    // CLOSE closes the page, as Matrix VC's does.
+    f.view->action("ss.page.close")->onClick();
+    CHECK_FALSE(page->isVisible());
+    CHECK_FALSE(f.view->action("header.engine.page")->getToggleState());
+}
+
+TEST_CASE("The step pattern draws, snaps and switches gates as undoable edits", "[gui][engineview][steps]")
+{
+    EngineFixture f;
+    auto& view = sixteenSteps(f);
+    REQUIRE(view.steps() != nullptr);
+    auto& editor = *view.steps();
+    auto* pattern = f.engines->steps("sixteensteps");
+    REQUIRE(pattern != nullptr);
+    REQUIRE(pattern->rows() == 4);
+    REQUIRE(pattern->columns() == 16);
+
+    constexpr int kA = 0;
+    constexpr int kB = 1;
+    constexpr int kGate = 3;
+    constexpr float kSemitone = 1.0f / 48.0f;
+
+    // Start from the default pattern: rows at 0, every gate open.
+    for (int s = 0; s < 16; ++s)
+    {
+        for (int l = 0; l < 3; ++l)
+            pattern->setPin(l, s, 0.0f);
+        pattern->setPin(kGate, s, 1.0f);
+    }
+
+    auto& undo = f.view->matrix().undoManager();
+    undo.clearUndoHistory();
+    const auto edits = f.engines->pinEdits();
+
+    SECTION("a stroke across row A draws semitones on every step it crosses, as one undo step")
+    {
+        const auto y = rowAY(editor, 7.0f);
+        const auto from = juce::Point<float>{ editor.cellBounds(kA, 2).getCentreX(), y };
+        const auto to = juce::Point<float>{ editor.cellBounds(kA, 6).getCentreX(), y };
+        editor.mouseDown(test::mouseEventAt(editor, from));
+        editor.mouseDrag(test::mouseEventAt(editor, to));
+        editor.mouseUp(test::mouseEventAt(editor, to));
+
+        for (int s = 2; s <= 6; ++s)
+        {
+            CAPTURE(s);
+            CHECK_THAT(pattern->pin(kA, s), WithinAbs(7.0f * kSemitone, 1.0e-6));
+        }
+        CHECK(pattern->pin(kA, 1) == 0.0f);
+        CHECK(pattern->pin(kA, 7) == 0.0f);
+        CHECK(editor.describe(kA, 4).endsWith("+7 semitones"));
+        CHECK(f.engines->pinEdits() > edits); // the host is told, as for pins
+
+        REQUIRE(undo.undo());
+        for (int s = 2; s <= 6; ++s)
+            CHECK(pattern->pin(kA, s) == 0.0f);
+        CHECK_FALSE(undo.canUndo());
+    }
+
+    SECTION("shift draws between the semitones")
+    {
+        const auto at = juce::Point<float>{ editor.cellBounds(kA, 0).getCentreX(), rowAY(editor, 7.4f) };
+        editor.mouseDown(test::mouseEventAt(editor, at, juce::ModifierKeys::shiftModifier));
+        editor.mouseUp(test::mouseEventAt(editor, at));
+        const auto semitones = pattern->pin(kA, 0) / kSemitone;
+        CHECK(semitones > 7.1f);
+        CHECK(semitones < 7.7f);
+    }
+
+    SECTION("a press on a gate switches it, and a drag paints that state")
+    {
+        const auto y = editor.cellBounds(kGate, 0).getCentreY();
+        editor.mouseDown(test::mouseEventAt(editor, { editor.cellBounds(kGate, 4).getCentreX(), y }));
+        editor.mouseDrag(test::mouseEventAt(editor, { editor.cellBounds(kGate, 7).getCentreX(), y }));
+        editor.mouseUp(test::mouseEventAt(editor, { editor.cellBounds(kGate, 7).getCentreX(), y }));
+
+        for (int s = 4; s <= 7; ++s)
+            CHECK(pattern->pin(kGate, s) == 0.0f);
+        CHECK(pattern->pin(kGate, 3) == 1.0f);
+        CHECK(pattern->pin(kGate, 8) == 1.0f);
+        CHECK(editor.describe(kGate, 5).endsWith("rests"));
+
+        REQUIRE(undo.undo());
+        for (int s = 4; s <= 7; ++s)
+            CHECK(pattern->pin(kGate, s) == 1.0f);
+    }
+
+    SECTION("a double-click resets a bar")
+    {
+        pattern->setPin(kB, 3, 0.5f);
+        editor.mouseDoubleClick(test::mouseEventAt(editor, editor.cellBounds(kB, 3).getCentre()));
+        CHECK(pattern->pin(kB, 3) == 0.0f);
+    }
+
+    SECTION("the keyboard steps row A by semitones, switches gates and resets")
+    {
+        CHECK(editor.keyPressed(juce::KeyPress{ juce::KeyPress::pageUpKey }));
+        CHECK(editor.keyPressed(juce::KeyPress{ '+', {}, '+' }));
+        CHECK_THAT(pattern->pin(kA, 0), WithinAbs(2.0f * kSemitone, 1.0e-6));
+        CHECK(editor.keyPressed(juce::KeyPress{ juce::KeyPress::deleteKey }));
+        CHECK(pattern->pin(kA, 0) == 0.0f);
+
+        // The keys reach past what a drag in row A can (four octaves, not two).
+        for (int i = 0; i < 40; ++i)
+            static_cast<void>(editor.keyPressed(juce::KeyPress{ juce::KeyPress::pageUpKey }));
+        CHECK_THAT(pattern->pin(kA, 0), WithinAbs(40.0f * kSemitone, 1.0e-5));
+
+        CHECK(editor.keyPressed(juce::KeyPress{ juce::KeyPress::rightKey }));
+        for (int i = 0; i < 5; ++i)
+            static_cast<void>(editor.keyPressed(juce::KeyPress{ juce::KeyPress::downKey }));
+        CHECK(editor.cursorLane() == kGate);
+        CHECK(editor.cursorStep() == 1);
+        CHECK(editor.keyPressed(juce::KeyPress{ juce::KeyPress::spaceKey }));
+        CHECK(pattern->pin(kGate, 1) == 0.0f);
+        CHECK(editor.keyPressed(juce::KeyPress{ juce::KeyPress::deleteKey }));
+        CHECK(pattern->pin(kGate, 1) == 1.0f); // a gate's default is open
+
+        CHECK_FALSE(editor.keyPressed(juce::KeyPress{ 'q', {}, 'q' }));
+    }
+
+    SECTION("steps past LENGTH are marked, following the knob")
+    {
+        f.engines->selectEngine("sixteensteps");
+        auto* length = f.view->control("ss.seq.length");
+        REQUIRE(length != nullptr);
+        REQUIRE(length->binding().isBound());
+        length->binding().setAsGesture(7.0f / 15.0f); // 8 steps of 1..16
+        f.pollFrames();
+        CHECK(editor.activeLength() == 8);
+        CHECK(editor.describe(kA, 10).endsWith("(past the length)"));
+        CHECK_FALSE(editor.describe(kA, 7).contains("past"));
+    }
 }

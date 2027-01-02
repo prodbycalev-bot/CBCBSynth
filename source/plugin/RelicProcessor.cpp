@@ -658,6 +658,12 @@ PinMatrix* RelicProcessor::enginePins(const juce::String& id) noexcept
     return index >= 0 ? engines[static_cast<std::size_t>(index)]->pinMatrix() : nullptr;
 }
 
+PinMatrix* RelicProcessor::engineSteps(const juce::String& id) noexcept
+{
+    const auto index = engineIndex(id);
+    return index >= 0 ? engines[static_cast<std::size_t>(index)]->stepPattern() : nullptr;
+}
+
 void RelicProcessor::notifyEngineStateEdited()
 {
     updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));

@@ -1364,6 +1364,10 @@ The editor must edit them while the audio thread plays them, and the preset tool
   when an engine needs one, can generalise this.
 
 **Consequences.** One virtual function in `engines/EngineBase/Engine.h`, with a null default, so
-Dream80 and Matrix VC are unchanged. The preset tool and the editor need a way to reach it (the
-preset bank's step lists, and a pattern editor over `gui::PinAccess`), added with Sixteen Steps'
-presets and view. Future sequencer engines (System Seven, Easel) use the same hook.
+Dream80 and Matrix VC are unchanged. The preset bank lists a patch's changed steps (`Patch::steps`),
+written through the engine like its pins. The editor reaches a pattern as it reaches pins:
+`gui::EngineAccess::steps()` (a null default, so other implementations are unchanged), implemented by
+the plugin's `HostEngineAccess` over `RelicProcessor::engineSteps()`, and handed to a view as
+`EngineViewContext::steps`. The kit gains `StepPatternEditor`, over the same `gui::PinAccess` as
+`PinMatrixGrid`: bipolar lanes drawn as bars, gate lanes as switches, each lane's snap, range and
+readout set by the view. Future sequencer engines (System Seven, Easel) use the same hooks.

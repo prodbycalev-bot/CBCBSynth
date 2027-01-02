@@ -117,6 +117,10 @@ public:
         id is unknown. The matrix lives as long as the processor. Message thread. */
     [[nodiscard]] PinMatrix* enginePins(const juce::String& id) noexcept;
 
+    /** The step pattern of the engine with @p id (ADR-035), or null when it has none or the id is
+        unknown. Lives as long as the processor. Message thread. */
+    [[nodiscard]] PinMatrix* engineSteps(const juce::String& id) noexcept;
+
     /** Tells the host the project changed in a way no parameter shows: the editor calls it after
         a pin edit. Message thread. */
     void notifyEngineStateEdited();

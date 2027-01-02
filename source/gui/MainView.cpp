@@ -146,6 +146,7 @@ MainView::MainView(ParameterAccess* parameters,
             .controls = controlSet,
             .engineId = entry.engineId,
             .pins = engineAccess != nullptr ? engineAccess->pins(entry.engineId) : nullptr,
+            .steps = engineAccess != nullptr ? engineAccess->steps(entry.engineId) : nullptr,
             .undo = &matrixModel.undoManager(),
             // A view's page opens only for a selected engine, so
             // without engines its CLOSE is as unavailable as the page.

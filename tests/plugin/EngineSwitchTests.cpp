@@ -1,6 +1,7 @@
 // Engine switching in the plugin (RELIC-028, ADR-033): every engine is built up front, the audio
 // thread fades the old one out and swaps when silent, and the choice is saved state.
 
+#include "plugin/HostEngineAccess.h"
 #include "plugin/RelicProcessor.h"
 
 #include "engines/EngineBase/PinMatrix.h"
@@ -360,4 +361,35 @@ TEST_CASE("Each engine plays its own polyphony, and Extended Voices raises it", 
         host.run(4);
         CHECK(chord(host, 4) == 4);
     }
+}
+
+TEST_CASE("The editor reaches each engine's pins and step pattern through the host", "[plugin][engines]")
+{
+    // HostEngineAccess is what the editor is given (ADR-034, ADR-035): an engine offers pins and
+    // a pattern only if it has them, and an edit through it is an edit to the engine itself.
+    Host h;
+    relic::HostEngineAccess access{ *h.processor };
+
+    CHECK(access.pins("dream80") == nullptr);
+    CHECK(access.steps("dream80") == nullptr);
+    CHECK(access.pins("matrixvc") != nullptr);
+    CHECK(access.steps("matrixvc") == nullptr);
+    REQUIRE(access.pins("sixteensteps") != nullptr);
+    CHECK(access.steps("nosuchengine") == nullptr);
+
+    auto* steps = access.steps("sixteensteps");
+    REQUIRE(steps != nullptr);
+    CHECK(steps->rows() == 4);
+    CHECK(steps->columns() == 16);
+    CHECK(steps->rowName(0) == "Row A");
+    CHECK(steps->rowName(3) == "Gate");
+    CHECK(steps->columnName(0) == "1");
+
+    auto* pattern = h.processor->engineSteps("sixteensteps");
+    REQUIRE(pattern != nullptr);
+    const auto before = steps->version();
+    steps->setPin(0, 5, 0.25f);
+    CHECK(pattern->pin(0, 5) == 0.25f);
+    CHECK(steps->version() != before);
+    CHECK(steps != access.pins("sixteensteps")); // two tables, not one
 }

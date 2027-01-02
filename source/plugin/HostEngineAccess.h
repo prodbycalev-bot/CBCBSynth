@@ -20,6 +20,10 @@ public:
         for (const auto& id : processor.engineIds())
             if (auto* matrix = processor.enginePins(id))
                 pinAccess.emplace_back(id, std::make_unique<Pins>(*matrix, processor));
+
+        for (const auto& id : processor.engineIds())
+            if (auto* pattern = processor.engineSteps(id))
+                stepAccess.emplace_back(id, std::make_unique<Pins>(*pattern, processor));
     }
 
     [[nodiscard]] std::vector<gui::EngineChoice> engines() const override
@@ -39,6 +43,15 @@ public:
     [[nodiscard]] gui::PinAccess* pins(const juce::String& engineId) override
     {
         for (auto& [id, access] : pinAccess)
+            if (id == engineId)
+                return access.get();
+
+        return nullptr;
+    }
+
+    [[nodiscard]] gui::PinAccess* steps(const juce::String& engineId) override
+    {
+        for (auto& [id, access] : stepAccess)
             if (id == engineId)
                 return access.get();
 
@@ -88,6 +101,7 @@ private:
 
     RelicProcessor& processor;
     std::vector<std::pair<juce::String, std::unique_ptr<Pins>>> pinAccess;
+    std::vector<std::pair<juce::String, std::unique_ptr<Pins>>> stepAccess; ///< the same, over patterns
 };
 
 } // namespace relic

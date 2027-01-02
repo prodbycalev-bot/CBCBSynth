@@ -175,6 +175,9 @@ shared catalogue; spell parameter ids out rather than including engine headers.
 
 A modular engine's patching uses the reusable `PinMatrixGrid` component over the `gui::PinAccess`
 the view is given (the engine's `PinMatrix`, through the processor), with every pin edit undoable.
+An engine with a step pattern (ADR-035) gets it as `EngineViewContext::steps`, and edits it with the
+reusable `StepPatternEditor` over the same interface; `source/gui/engine_views/SixteenSteps` shows
+both on one engine page, as tabs.
 
 ## 9. Before calling it done
 

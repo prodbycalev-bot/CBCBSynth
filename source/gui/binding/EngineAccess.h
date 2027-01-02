@@ -61,6 +61,10 @@ public:
 
     /** The pins of the engine with @p id, or null when it has none. Valid for the access's life. */
     [[nodiscard]] virtual PinAccess* pins(const juce::String& engineId) = 0;
+
+    /** The step pattern of the engine with @p id (ADR-035): rows are its lanes, columns its steps,
+        each cell -1..1, through the same interface as the pins. Null when it has none. */
+    [[nodiscard]] virtual PinAccess* steps(const juce::String& /*engineId*/) { return nullptr; }
 };
 
 } // namespace relic::gui

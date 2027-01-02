@@ -20,6 +20,7 @@ struct EngineViewContext
     ControlSet& controls;              ///< every control the view makes goes in here, to be bound
     juce::String engineId;             ///< the engine the view is for
     PinAccess* pins = nullptr;         ///< the engine's pins; null without a processor (tests)
+    PinAccess* steps = nullptr;        ///< its step pattern (ADR-035); null when it has none
     juce::UndoManager* undo = nullptr; ///< the editor's: pin edits are undoable with the rest
     std::function<void()> closePage;   ///< closes the view's page (its CLOSE button)
     bool dimUnbound = true;            ///< false only in design-comparison renders

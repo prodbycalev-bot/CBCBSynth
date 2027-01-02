@@ -16,6 +16,7 @@ relic_add_module(relic_gui_kit
         binding/ParamBinding.cpp
         components/BindableControl.cpp
         components/PinMatrixGrid.cpp
+        components/StepPatternEditor.cpp
         components/RotaryKnob.cpp
         components/Switches.cpp
         components/Widgets.cpp
@@ -50,6 +51,7 @@ relic_add_module(relic_gui_kit
         binding/RegistryParameterAccess.h
         components/BindableControl.h
         components/PinMatrixGrid.h
+        components/StepPatternEditor.h
         components/RotaryKnob.h
         components/Switches.h
         components/Widgets.h

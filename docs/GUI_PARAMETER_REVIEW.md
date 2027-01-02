@@ -183,6 +183,64 @@ page, listed under "Working action buttons".
 | `mvc.stick.x` | X | `engine.matrixvc.stick.x` | The joystick's X axis (pin row Stick X). Dragging the JOYSTICK pad moves X and Y together. |
 | `mvc.stick.y` | Y | `engine.matrixvc.stick.y` | The joystick's Y axis (pin row Stick Y). |
 
+### Sixteen Steps view
+
+Sixteen Steps' own panels (ADR-034, `source/gui/engine_views/SixteenSteps`), in the same regions as
+Matrix VC's: the oscillators and sources on the left, the filter, envelopes and amplifier on the
+right, and in the filter display's place a sequencer display with an overview of the pattern (row A
+and the gates) and the four knobs played most. Its engine page has two tabs, PINS and STEPS, listed
+under "Working action buttons"; the sequencer's switches and menus are on STEPS. Not in the
+reference image (see "Deviations").
+
+| Control key | Caption | Parameter | Notes |
+|---|---|---|---|
+| `ss.osc1.pitch` | PITCH | `engine.sixteensteps.osc1.pitch` | Semitones from the played note, -96 to +48. With KEY off, from middle C. |
+| `ss.osc1.saw` | SAW | `engine.sixteensteps.osc1.sawLevel` |  |
+| `ss.osc1.pulse` | PULSE | `engine.sixteensteps.osc1.pulseLevel` |  |
+| `ss.osc1.width` | WIDTH | `engine.sixteensteps.osc1.width` | The pulse's width, 5 to 95 %. |
+| `ss.osc1.key` | KEY | `engine.sixteensteps.osc1.keyTrack` | Follows the keyboard, or holds its pitch. |
+| `ss.osc2.pitch` | PITCH | `engine.sixteensteps.osc2.pitch` |  |
+| `ss.osc2.saw` | SAW | `engine.sixteensteps.osc2.sawLevel` |  |
+| `ss.osc2.pulse` | PULSE | `engine.sixteensteps.osc2.pulseLevel` |  |
+| `ss.osc2.width` | WIDTH | `engine.sixteensteps.osc2.width` |  |
+| `ss.osc2.key` | KEY | `engine.sixteensteps.osc2.keyTrack` |  |
+| `ss.osc2.sync` | SYNC | `engine.sixteensteps.osc2.sync` | Hard-syncs oscillator 2 to oscillator 1. |
+| `ss.osc3.pitch` | PITCH | `engine.sixteensteps.osc3.pitch` | Default -72 with KEY off: a 4 Hz LFO (the mod matrix's LFO 1). |
+| `ss.osc3.triangle` | TRI | `engine.sixteensteps.osc3.triangleLevel` |  |
+| `ss.osc3.sine` | SINE | `engine.sixteensteps.osc3.sineLevel` |  |
+| `ss.osc3.key` | KEY | `engine.sixteensteps.osc3.keyTrack` |  |
+| `ss.noise.level` | NOISE | `engine.sixteensteps.noise.level` |  |
+| `ss.noise.colour` | COLOUR | `engine.sixteensteps.noise.colour` |  |
+| `ss.ring.level` | RING | `engine.sixteensteps.ring.level` |  |
+| `ss.hold.rate` | RATE | `engine.sixteensteps.hold.rate` | The sample-and-hold's own clock, 0.1 to 50 Hz. |
+| `ss.hold.clock` | STEP | `engine.sixteensteps.hold.clock` | Lit: the sample-and-hold samples on each sequencer step instead. |
+| `ss.filter.cutoff` | CUTOFF | `engine.sixteensteps.filter.cutoff` |  |
+| `ss.filter.resonance` | RES | `engine.sixteensteps.filter.resonance` |  |
+| `ss.filter.drive` | DRIVE | `engine.sixteensteps.filter.drive` |  |
+| `ss.filter.level` | LEVEL | `engine.sixteensteps.filter.level` |  |
+| `ss.filter.key` | KEY | `engine.sixteensteps.filter.keyTrack` | How far the cutoff follows the keyboard. |
+| `ss.env1.attack` | ATTACK | `engine.sixteensteps.env1.attack` |  |
+| `ss.env1.decay` | DECAY | `engine.sixteensteps.env1.decay` |  |
+| `ss.env1.sustain` | SUSTAIN | `engine.sixteensteps.env1.sustain` |  |
+| `ss.env1.release` | RELEASE | `engine.sixteensteps.env1.release` |  |
+| `ss.env2.attack` | ATTACK | `engine.sixteensteps.env2.attack` |  |
+| `ss.env2.decay` | DECAY | `engine.sixteensteps.env2.decay` |  |
+| `ss.env2.sustain` | SUSTAIN | `engine.sixteensteps.env2.sustain` |  |
+| `ss.env2.release` | RELEASE | `engine.sixteensteps.env2.release` |  |
+| `ss.amp.gain` | GAIN | `engine.sixteensteps.amp.gain` | The amplifier's standing gain, added to what is patched into AMP LEVEL. |
+| `ss.amp.velocity` | VEL | `engine.sixteensteps.amp.velocity` | How much velocity scales the amplifier. |
+| `ss.seq.rate` | RATE | `engine.sixteensteps.seq.rate` | Steps a second, when TEMPO is off. On the sequencer display. |
+| `ss.seq.length` | LENGTH | `engine.sixteensteps.seq.length` | 1 to 16 steps. Steps past it are drawn faint in the pattern. |
+| `ss.seq.gateLength` | GATE | `engine.sixteensteps.seq.gateLength` | How much of each step its gate stays open. |
+| `ss.seq.slew` | SLEW | `engine.sixteensteps.seq.slew` | Glide between steps, as a fraction of a step. |
+| `ss.seq.run` | RUN | `engine.sixteensteps.seq.run` | Runs the sequencer. On the engine page's STEPS tab, with the rest below. |
+| `ss.seq.sync` | TEMPO | `engine.sixteensteps.seq.sync` | Follows the host's tempo at DIVISION instead of RATE. |
+| `ss.seq.division` | DIVISION | `engine.sixteensteps.seq.division` |  |
+| `ss.seq.direction` | DIRECTION | `engine.sixteensteps.seq.direction` |  |
+| `ss.seq.quantize` | QUANT | `engine.sixteensteps.seq.quantize` | Rounds row A to semitones (1/48). |
+| `ss.seq.gatesEnvelopes` | GATING | `engine.sixteensteps.seq.gatesEnvelopes` | The sequencer's gates open and close the held keys' envelopes. |
+| `ss.seq.keyReset` | RESET | `engine.sixteensteps.seq.keyReset` | The first key down restarts the pattern. |
+
 ### Effect type menus
 
 Which effect a slot holds is state, not a host parameter (ADR-007), so these are menus over the
@@ -230,9 +288,10 @@ rather than catalogue controls, so they are not listed by key.
 ### Engine parameters with no control
 
 None: every Dream80 parameter has a control, on its panel or on the engine page, and every Matrix
-VC parameter has one in its view. Two tests (`BindingTests.cpp`, "Every Dream80 parameter has a
-control in the editor", and `EngineViewGuiTests.cpp`, "Every Matrix VC parameter has a control in
-its view") fail when one is added without.
+VC and Sixteen Steps parameter has one in its view. Three tests (`BindingTests.cpp`, "Every Dream80
+parameter has a control in the editor", and in `EngineViewGuiTests.cpp` "Every Matrix VC parameter
+has a control in its view" and "Every Sixteen Steps parameter has exactly one control in its view")
+fail when one is added without.
 
 ## Not bound yet: action buttons
 
@@ -278,6 +337,9 @@ browser opened.
 | `header.engine.page` | ENGINE: opens and closes the selected engine's page, lit while it is open: Dream80's engine page, or Matrix VC's pin matrix. Disabled without an engine |
 | `page.close` | CLOSE on Dream80's engine page: hides it |
 | `mvc.pins.close` | CLOSE on Matrix VC's pin matrix page: hides it |
+| `ss.page.pins` | PINS on Sixteen Steps' engine page: shows the pin matrix (16 sources, 15 destinations). Lit while shown; the page opens on it |
+| `ss.page.steps` | STEPS: shows the step pattern and the sequencer's switches and menus |
+| `ss.page.close` | CLOSE on Sixteen Steps' engine page: hides it |
 
 Matrix VC's pin matrix (`components/PinMatrixGrid.h`) is the patch panel: 16 sources down the side,
 16 destinations along the top, as the engine names them. Click an empty cell for a full pin, click a
@@ -287,6 +349,14 @@ the same: arrows, Space, Page Up / Page Down or + / -, I, Delete. A negative pin
 positive one a disc, and both grow with their level. Every edit is one step on the editor's undo
 history and marks the project changed. Pins are engine state, saved with the project and presets,
 not host parameters (ADR-033).
+
+Sixteen Steps' step pattern (`components/StepPatternEditor.h`, ADR-035) has three lanes of bars
+(rows A, B and C, -100 % to +100 %) and a gate lane, 16 steps. Press and drag to draw, across steps
+as well as up and down; row A snaps to semitones (shift draws between them) and shows two octaves
+either way, with a guide every octave; double-click resets a bar. Click a gate to rest its step,
+drag to rest or open several. The wheel, Page Up / Page Down or + / -, Space and Delete do the same
+from the keyboard, and the arrows move. Each stroke is one undo step and marks the project changed.
+Steps past LENGTH are drawn faint. The pattern is engine state, saved with the project and presets.
 
 ### Mod matrix
 
@@ -317,12 +387,13 @@ like the reference's, for comparing against the image only.
 |---|---|---|---|
 | Voice knob label | ANALOG | AGE | It is `global.age`, the brief's Age control. The project's name wins (handoff: "Project decisions win"). |
 | Effects chain chip | DLV | DLY | The handoff's own text says "CH → DLY → REV"; DLV reads as a typo in the image. |
-| MODEL | "Relic L-70 · 1970 Ladder Mono" | The selected engine, "Dream80" or "Matrix VC", as a menu | The reference's name is not an engine the project has; with two engines MODEL chooses between them (ADR-034). |
+| MODEL | "Relic L-70 · 1970 Ladder Mono" | The selected engine, "Dream80", "Matrix VC" or "Sixteen Steps", as a menu | The reference's name is not an engine the project has; with several engines MODEL chooses between them (ADR-034). |
 | PRESET | A preset name and a previous arrow | The current preset's name, with previous and next arrows | The brief asks for prev/next (§8.2); the next arrow takes the field's right end. |
 | Preset browser | — | A panel over the centre of the editor | The reference does not show what the preset field opens. |
 | MODEL field | Runs to the divider | Ends 54 px sooner, for an ENGINE button | The engine page needs a way in, and MODEL is where the engine is named. |
 | Engine page | — | A page over the centre frame, opened by ENGINE | The reference has no place for 30 of Dream80's parameters (RELIC-045). |
 | Matrix VC | — | Its own panels in the oscillator, LFO, filter, envelope and filter display places, and a pin matrix page | The reference shows one engine's layout. Matrix VC has no LFO or ADSR envelopes and is patched by pins, so it brings its own view in the same plates and knob sizes (ADR-034). |
+| Sixteen Steps | — | Its own panels in the same places as Matrix VC's, a sequencer display in the filter display's place, and an engine page with PINS and STEPS tabs | A patched modular with a step sequencer: the pin matrix as Matrix VC's, plus a step pattern editor and the sequencer's controls (ADR-034, ADR-035). |
 | Voice mode menu | Poly / Mono / Legato | Poly / Mono / Legato / Unison | The menu lists the parameter's choices. |
 | Knob scale labels | The design's numbers (e.g. RANGE 64' to 2', FINE -12 to +12); some garbled ("0,3", "0 5" around RATE) | A bound knob's minimum and maximum, from its parameter (RANGE 32' to 1', FINE -100 to +100); an unbound knob keeps the design's legible labels | A scale has to describe the parameter it controls. Tested in `BindingTests.cpp` |
 | Right-click on a knob | — | "Modulate with" menu, and a dotted modulation ring | Brief §6.3. Dragging a source onto a knob, and the ring showing the live modulated value, are still to come (RELIC-014, RELIC-034). |

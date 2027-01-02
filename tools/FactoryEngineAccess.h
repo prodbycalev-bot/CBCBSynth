@@ -33,6 +33,8 @@ public:
             slot.engine = EngineFactory::create(d.id);
             if (slot.engine != nullptr && slot.engine->pinMatrix() != nullptr)
                 slot.pins = std::make_unique<Pins>(*slot.engine->pinMatrix(), edits);
+            if (slot.engine != nullptr && slot.engine->stepPattern() != nullptr)
+                slot.steps = std::make_unique<Pins>(*slot.engine->stepPattern(), edits);
             slots.push_back(std::move(slot));
         }
 
@@ -75,6 +77,14 @@ public:
         for (auto& slot : slots)
             if (slot.choice.id == engineId)
                 return slot.pins.get();
+        return nullptr;
+    }
+
+    [[nodiscard]] gui::PinAccess* steps(const juce::String& engineId) override
+    {
+        for (auto& slot : slots)
+            if (slot.choice.id == engineId)
+                return slot.steps.get();
         return nullptr;
     }
 
@@ -134,6 +144,7 @@ private:
         gui::EngineChoice choice;
         std::unique_ptr<Engine> engine;
         std::unique_ptr<Pins> pins;
+        std::unique_ptr<Pins> steps; ///< the step pattern, through the same adapter
     };
 
     std::vector<Slot> slots;
